@@ -1,0 +1,27 @@
+name: Validate economic releases
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - name: Keep prior releases intact
+        if: github.event_name == 'pull_request'
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          git diff --exit-code --diff-filter=DMRT "$BASE" HEAD -- economy/releases
+      - run: node --test
+      - run: node scripts/build.js
+      - run: node scripts/impact.js >> "$GITHUB_STEP_SUMMARY"

@@ -1,0 +1,4 @@
+dist/
+events.json
+*.log
+.DS_Store

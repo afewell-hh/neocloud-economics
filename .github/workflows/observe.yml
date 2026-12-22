@@ -1,0 +1,30 @@
+name: Review market evidence
+on:
+  schedule:
+    - cron: '23 13 * * *'
+  workflow_dispatch:
+  repository_dispatch:
+    types: [price_changed, hardware_released, quote_expired, contract_changed]
+permissions:
+  contents: read
+concurrency: neocloud-observations
+jobs:
+  gather:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - run: node scripts/watch.js
+      - uses: actions/upload-artifact@v4
+        with:
+          name: market-events-${{ github.run_id }}
+          path: events.json
+          retention-days: 30
+          if-no-files-found: error
+      - name: Flag unavailable sources after saving evidence
+        run: node -e "if(require('./events.json').events.some(e => e.status==='unavailable'))process.exitCode=1"

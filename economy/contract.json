@@ -1,0 +1,198 @@
+[
+  [
+    "budget",
+    "USD"
+  ],
+  [
+    "debt",
+    "% of initial capital cost"
+  ],
+  [
+    "apr",
+    "% APR"
+  ],
+  [
+    "hurdle",
+    "% per year"
+  ],
+  [
+    "nodes",
+    "nodes"
+  ],
+  [
+    "perNode",
+    "GPUs"
+  ],
+  [
+    "server",
+    "USD per node"
+  ],
+  [
+    "discount",
+    "% off server reference"
+  ],
+  [
+    "freight",
+    "USD per node"
+  ],
+  [
+    "storage",
+    "USD per cluster"
+  ],
+  [
+    "fit",
+    "USD per cluster"
+  ],
+  [
+    "capacity",
+    "kW"
+  ],
+  [
+    "power",
+    "kW per node"
+  ],
+  [
+    "extra",
+    "kW"
+  ],
+  [
+    "idle",
+    "% of full server power"
+  ],
+  [
+    "pue",
+    "facility kWh / IT kWh"
+  ],
+  [
+    "energy",
+    "USD per kWh"
+  ],
+  [
+    "colo",
+    "USD per IT kW-month"
+  ],
+  [
+    "sx",
+    "USD per switch"
+  ],
+  [
+    "oc",
+    "USD per switch"
+  ],
+  [
+    "ib",
+    "USD per switch"
+  ],
+  [
+    "etherMedia",
+    "USD per cluster"
+  ],
+  [
+    "ibMedia",
+    "USD per cluster"
+  ],
+  [
+    "front",
+    "USD per cluster"
+  ],
+  [
+    "sxRun",
+    "USD per month"
+  ],
+  [
+    "sxDelay",
+    "months"
+  ],
+  [
+    "ocRun",
+    "USD per month"
+  ],
+  [
+    "ocDelay",
+    "months"
+  ],
+  [
+    "ibRun",
+    "USD per month"
+  ],
+  [
+    "ibDelay",
+    "months"
+  ],
+  [
+    "staff",
+    "USD per month"
+  ],
+  [
+    "parts",
+    "% of server cost per year"
+  ],
+  [
+    "other",
+    "USD per month"
+  ],
+  [
+    "reserved",
+    "USD per GPU-hour"
+  ],
+  [
+    "haircut",
+    "% below reserve"
+  ],
+  [
+    "fill",
+    "% of capacity hours"
+  ],
+  [
+    "decay",
+    "% per 12 operating months"
+  ],
+  [
+    "premium",
+    "USD per GPU-hour"
+  ],
+  [
+    "managedFill",
+    "% of capacity hours"
+  ],
+  [
+    "buySetup",
+    "USD upfront"
+  ],
+  [
+    "buyTime",
+    "months"
+  ],
+  [
+    "license",
+    "USD per GPU-month"
+  ],
+  [
+    "wage",
+    "USD per person-year"
+  ],
+  [
+    "burden",
+    "times base salary"
+  ],
+  [
+    "buildTeam",
+    "people"
+  ],
+  [
+    "buildTime",
+    "months"
+  ],
+  [
+    "buyTeam",
+    "people"
+  ],
+  [
+    "runTeam",
+    "people"
+  ],
+  [
+    "resale",
+    "% of net server cost"
+  ]
+]

@@ -1,2 +1,34 @@
-# neocloud-economics
-AI infrastructure cost catalog, source monitors and a 36-month HGX B300 cluster simulator for NeoCloud Tycoon.
+# NeoCloud Economics
+
+An open-format reference catalog, a monthly cash-flow model and a static site for exploring the economics of operating GPU infrastructure. NeoCloud Tycoon is the first intended consumer. The model runs without a game server, API keys or an AI agent.
+
+**Research preview.** Snapshot 2026-12-21.1 contains 57 inputs, including 36 scenario assumptions, plus 20 source records. No 32-node purchase or wholesale transaction has been verified. Never promote modeled discounts to observed prices.
+
+## Start locally
+
+Use Node.js 22 or later. There are no packages to install.
+
+```sh
+node --test
+node scripts/build.js
+node scripts/impact.js
+```
+
+Open `dist/index.html`. Try changing reserved IT capacity from 1,000 to 600 kW. Compare the three networks on the same wholesale terms, commission a cluster and decide whether to license or build managed services after first rent. Inspect the ledger and export your scenario before resetting it.
+
+## Update one reference
+
+1. Run `node scripts/watch.js`. The runner writes a local `events.json`. The observation workflow runs daily at 13:23 UTC, on manual dispatch and on the external event types defined in [observe.yml](.github/workflows/observe.yml). External events only request fresh checks. Their supplied prices never enter the model.
+2. Verify a candidate against the [economic standard](STANDARD.md). Compare physical and commercial scope. Record any review gap and update the methodology alongside the evidence.
+3. Copy the current JSON to a new dated file in `economy/releases`. Change its version, asOf, observed dates and affected rows. Leave earlier files intact. Set `economy/CURRENT` to the new identifier and run the three commands above. Compare impact against the base revision.
+4. Open a pull request. Obtain independent review on the exact revision. After acceptance, consumers can opt in. To roll back, change CURRENT to a prior valid release.
+
+### Distribution
+
+The build produces a static `index.html`, a `release.json` pointer, a `model.js` file and versioned catalog JSON. A consuming repository should pin the snapshot and Git revision, verify the model's SHA-256 against the manifest, and save both with the scenario. Keep old snapshots available. No request-time dependency on a changing market feed.
+
+For GitHub Pages choose GitHub Actions as the publishing source, review the site's audience, then manually run **Publish approved research** on main. Distribution includes only dist. A private source repository does not guarantee a private Pages audience. The private ChatGPT Site is a separate preview. No automatic deployment to that preview occurs on push.
+
+## First research ticket
+
+Source two independent, comparable 32-node HGX B300 quotations with matching service scope. Record host adapters, support, lead time, delivery, supplier independence, currency and term. Obtain a separate take-or-pay wholesale offer before modeling discounts as observed. Keep commercial documents and any customer-identifying terms outside Git. Report the change in the three-year decision for each offer.

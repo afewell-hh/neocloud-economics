@@ -1,0 +1,52 @@
+const fs=require('node:fs');
+const {monitor}=require('./monitor');
+const {book,validateAll,due}=require('./catalog');
+const url=book.sources.router.url;
+function proposed(data){
+  if(!Array.isArray(data)) throw Error('Missing models');
+  return book.inputs.filter(x=>x.sku).map(x=>{
+    const match=data.filter(t=>t.id===x.sku);
+    const raw=match.length===1?match[0].pricing?.[x.field]:undefined;
+    if(typeof raw!=='string'||!/^\d+(?:\.\d+)?$/.test(raw)||Number(raw)>0.1)
+      return {source:x.id,status:'unavailable',reason:'check_sku_or_units'};
+    const value=Number((Number(raw)*1e6).toFixed(8));
+    return {source:x.id,url,sku:x.sku,field:x.field,rawUsdPerToken:raw,unit:x.unit,baseline:x.value,value,
+      status:value===x.value?'unchanged':!value||Math.abs(value-x.value)>=.25*x.value?'review':'proposed'};
+  });
+}
+async function tokens(){
+  try{
+    const res=await fetch(url,{signal:AbortSignal.timeout(12000),redirect:'error'});
+    if(!res.ok)throw Error();
+    let size=0;const chunks=[];
+    for await(const bytes of res.body){
+      size+=bytes.length;if(size>12000000)throw Error();
+      chunks.push(bytes);
+    }
+    return proposed(JSON.parse(Buffer.concat(chunks).toString()).data);
+  }catch{return [{source:'router',status:'unavailable',reason:'request_or_schema_failed'}];}
+}
+async function watch(){
+  validateAll();
+  const [r,extra]=await Promise.all([monitor(),tokens()]);
+  r.snapshot=book.version;r.due=due(book,r.checkedAt.slice(0,10));r.events.push(...extra);
+  const reference=book.inputs.find(x=>x.id==='yield3y');
+  const treasury=r.events.find(x=>x.source==='treasury_3year_par_yield');
+  if(treasury?.current){
+    treasury.pinned=reference.value;
+    if(treasury.status!=='review')treasury.status=treasury.current.value===reference.value?'unchanged':'proposed';
+  }
+  for(const e of r.events){
+    const v=e.value??e.current?.value??e.reason;
+    e.eventId=[book.version,e.source,e.current?.date||r.checkedAt.slice(0,10),v].join('/');
+    console.log(e.source,e.status,v);
+  }
+  fs.writeFileSync('events.json',JSON.stringify(r,null,2)+'\n');
+  if(process.env.GITHUB_STEP_SUMMARY){
+    const lines=r.events.map(e=>'- '+e.source+' · '+e.status);
+    lines.push(...r.due.map(x=>'- Due for review · '+x.key+' · '+x.due));
+    fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,lines.join('\n')+'\n');
+  }
+}
+module.exports={proposed};
+if(require.main===module)watch();

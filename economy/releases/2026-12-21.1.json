@@ -1,0 +1,934 @@
+{
+  "version": "2026-12-21.1",
+  "asOf": "2026-12-21",
+  "status": "research preview",
+  "market": "US · USD",
+  "sources": {
+    "nvidia": {
+      "label": "NVIDIA · HGX AI Factory, table 6",
+      "url": "https://docs.nvidia.com/reference-architectures/hgx-ai-factory/network-logical-architecture",
+      "observation": "32 HGX B300 nodes, 256 GPUs. Dual-plane Spectrum-X compute network, eight leaves and four spines. Two 400G links per GPU.",
+      "checked": "2026-12-21",
+      "reviewDays": 90
+    },
+    "oem": {
+      "label": "Supermicro · AS-8126GS-NB3RT",
+      "url": "https://www.supermicro.com/en/products/system/gpu/8u/as-8126gs-nb3rt",
+      "observation": "Eight B300 GPUs and eight ConnectX-8 adapters up to 800 Gb/s. Exact order configuration requires confirmation.",
+      "checked": "2026-12-21",
+      "reviewDays": 90
+    },
+    "am": {
+      "label": "AM Compute · B300 guide",
+      "url": "https://www.amcompute.com/managedgpus/b300",
+      "observation": "US supplier estimate $550,000–650,000 per 8-GPU node before external networking, about 15 kW, $2,500 shipping and a $50,000–90,000 networking allowance per node. No fleet discount stated.",
+      "checked": "2026-12-21",
+      "reviewDays": 14
+    },
+    "mall": {
+      "label": "Servermall · US B300 listings",
+      "url": "https://servermall.com/en-us/sets/servers-with-b300/",
+      "observation": "Observed HGX B300 configurations at $759,472 and $790,375. Configuration and contract differences exclude these from the midpoint. They are an upside cost stress case.",
+      "checked": "2026-12-21",
+      "reviewDays": 14
+    },
+    "eth": {
+      "label": "Hedgehog · Network CapEx",
+      "url": "https://hedgehog.cloud/blog/network-capex-is-the-smallest-line-on-your-ai-cluster-bom-and-the-one-that-determines-what-every-other-dollar-can-earn",
+      "observation": "Vendor estimates $1,500 per Spectrum-X 800G port and $600 for commodity Ethernet. SN5600 estimate $90k–110k. Vendor has a commercial interest.",
+      "checked": "2026-12-21",
+      "reviewDays": 30
+    },
+    "ocp": {
+      "label": "Open Compute Project · Training fabric",
+      "url": "https://www.opencompute.org/documents/ocp-open-cluster-designs-aligned-ai-training-fabric-ra-pdf",
+      "observation": "Open Cluster Designs aligned training fabric. Rail-optimized dual-plane design family. The modeled whitebox count is a comparison assumption.",
+      "checked": "2026-12-21",
+      "reviewDays": 90
+    },
+    "ib": {
+      "label": "IT Bargain Center · Q3400-RA",
+      "url": "https://www.itbargaincenter.com/collections/nvidia-infiniband-switches/products/920-9b36f-00rx-8s0",
+      "observation": "One reseller listing for 920-9B36F-00RX-8S0 at $114,125. 144 XDR ports. Check availability, support and optics before procurement.",
+      "checked": "2026-12-21",
+      "reviewDays": 14
+    },
+    "xdr": {
+      "label": "NVIDIA · XDR switch manual",
+      "url": "https://docs.nvidia.com/nvidia-q32xx-and-q34xx-xdr-800gb-s-infiniband-switch-systems-user-manual.pdf",
+      "observation": "Q3400 has 144 logical 800 Gb/s XDR ports. The illustrative switch count is a port budget, with no validation of rail mapping, media or failover.",
+      "checked": "2026-12-21",
+      "reviewDays": 90
+    },
+    "rent": {
+      "label": "Hedgehog · The Sell Math",
+      "url": "https://hedgehog.cloud/blog/the-sell-math-how-clustermax-2.0-ratings-translate-into-revenue?hs_amp=true",
+      "observation": "Published vendor model for B300 uses $7.00 Bronze and $9.31 Silver per GPU-hour. Tier premiums are hypotheses, not evidence that installing a product earns more.",
+      "checked": "2026-12-21",
+      "reviewDays": 14
+    },
+    "speed": {
+      "label": "Hedgehog · Time to GPU Value",
+      "url": "https://hedgehog.cloud/blog/time-to-gpu-value-what-reference-architecture-zero-touch-provisioning-is-worth",
+      "observation": "Published scenario uses 85% utilization, 730 hours per month and 12% cost of capital. These are planning inputs.",
+      "checked": "2026-12-21",
+      "reviewDays": 30
+    },
+    "runpod": {
+      "label": "Runpod · B300 Secure Cloud",
+      "url": "https://www.runpod.io/gpu-models/b300",
+      "observation": "On-demand, no commitment, $9.29 per GPU-hour. Retail asking price only. Capacity and region are not guaranteed.",
+      "checked": "2026-12-21",
+      "reviewDays": 7
+    },
+    "term": {
+      "label": "Avaron · Dedicated B300",
+      "url": "https://avaron.ai/gpu/b300",
+      "observation": "Single-tenant 8-GPU servers on 1–5 year terms. Quote only. Duration and volume matter. No numerical price inferred.",
+      "checked": "2026-12-21",
+      "reviewDays": 30
+    },
+    "energy": {
+      "label": "US EIA · Electric Power Monthly 5.6.A",
+      "url": "https://www.eia.gov/electricity/monthly/epm_table_grapher.php?t=epmt_5_6_a",
+      "observation": "Nevada industrial average in September 2026 was 10.07 cents/kWh. A regional proxy. Replace with the tariff and demand charge structure.",
+      "checked": "2026-12-21",
+      "reviewDays": 35
+    },
+    "space": {
+      "label": "CBRE · North America H2 2025",
+      "url": "https://www.cbre.com/insights/books/north-america-data-center-trends-h2-2025",
+      "observation": "About $196/kW-month in the 250–500 kW asking-rate discussion. Different size band. Basis of power pass-through needs operator confirmation.",
+      "checked": "2026-12-21",
+      "reviewDays": 90
+    },
+    "space26": {
+      "label": "CBRE · North America H1 2026",
+      "url": "https://www.cbre.com/insights/books/north-america-data-center-trends-h1-2026",
+      "observation": "Reported 7.9% rental growth in the 500 kW–3 MW band. No absolute rate assumed from this change.",
+      "checked": "2026-12-21",
+      "reviewDays": 90
+    },
+    "wage": {
+      "label": "US BLS · Software developers",
+      "url": "https://www.bls.gov/ooh/Computer-and-Information-Technology/Software-developers.htm",
+      "observation": "May 2025 US median annual developer wage $135,980. Using one wage across roles is an approximation.",
+      "checked": "2026-12-21",
+      "reviewDays": 180
+    },
+    "semi": {
+      "label": "SemiAnalysis · AI Cloud TCO Model",
+      "url": "https://newsletter.semianalysis.com/p/ai-cloud-tco-model",
+      "observation": "Public model description identifies capital, energy, borrowing, depreciation and future pricing as distinct drivers. No private workbook inputs used.",
+      "checked": "2026-12-21",
+      "reviewDays": 180
+    },
+    "plan": {
+      "label": "Hedgehog · AI Network Planner",
+      "url": "https://plan.hedgehog.cloud/",
+      "observation": "Method reference for separating network capital, operating costs and business assumptions. No proprietary data imported.",
+      "checked": "2026-12-21",
+      "reviewDays": 90
+    },
+    "router": {
+      "label": "OpenRouter · Models API",
+      "url": "https://openrouter.ai/api/v1/models",
+      "observation": "Model catalog USD per token, scaled by 1,000,000. Routing, cache reads and extra charges can change effective prices. No model hosting performance inferred.",
+      "checked": "2026-12-21",
+      "reviewDays": 3
+    },
+    "ust": {
+      "label": "US Treasury · Daily par yields",
+      "url": "https://home.treasury.gov/resource-center/data-chart-center/interest-rates/pages/xml?data=daily_treasury_yield_curve&field_tdr_date_value_month=202612",
+      "observation": "December 21, 2026, 3-year par yield, BC_3YEAR. Different risk from a GPU-backed loan.",
+      "checked": "2026-12-21",
+      "reviewDays": 3
+    }
+  },
+  "inputs": [
+    {
+      "group": "Capital",
+      "id": "budget",
+      "label": "Founder equity",
+      "value": 25000000,
+      "unit": "USD",
+      "kind": "Assumption",
+      "method": "Cash committed by investors. Borrowing, if selected, replaces part of the equity draw.",
+      "sources": [],
+      "min": 1,
+      "max": 1000000000
+    },
+    {
+      "group": "Capital",
+      "id": "debt",
+      "label": "Debt share",
+      "value": 0,
+      "unit": "% of initial capital cost",
+      "kind": "Assumption",
+      "method": "36 equal monthly payments from month one, no origination fee or refinance.",
+      "sources": [
+        "semi"
+      ],
+      "min": 0,
+      "max": 90
+    },
+    {
+      "group": "Capital",
+      "id": "apr",
+      "label": "Borrowing rate",
+      "value": 10,
+      "unit": "% APR",
+      "kind": "Assumption",
+      "method": "Nominal fixed rate on outstanding principal. Illustrative lender terms.",
+      "sources": [
+        "semi"
+      ],
+      "min": 0,
+      "max": 60
+    },
+    {
+      "group": "Capital",
+      "id": "hurdle",
+      "label": "Project discount rate",
+      "value": 12,
+      "unit": "% per year",
+      "kind": "Model",
+      "method": "Annual effective unlevered hurdle used for net present value.",
+      "sources": [
+        "speed"
+      ],
+      "min": 0,
+      "max": 60
+    },
+    {
+      "group": "Compute",
+      "id": "nodes",
+      "label": "HGX B300 servers",
+      "value": 32,
+      "unit": "nodes",
+      "kind": "Specification",
+      "method": "Fixed first cluster.",
+      "sources": [
+        "nvidia"
+      ],
+      "min": 32,
+      "max": 32
+    },
+    {
+      "group": "Compute",
+      "id": "perNode",
+      "label": "GPUs per server",
+      "value": 8,
+      "unit": "GPUs",
+      "kind": "Specification",
+      "method": "Fixed HGX configuration.",
+      "sources": [
+        "oem",
+        "nvidia"
+      ],
+      "min": 8,
+      "max": 8
+    },
+    {
+      "group": "Compute",
+      "id": "server",
+      "label": "8-GPU B300 server",
+      "value": 600000,
+      "unit": "USD per node",
+      "kind": "Estimate",
+      "method": "Midpoint of one $550k–650k supplier range. Includes host adapters by assumption. Compare the higher reseller listings separately.",
+      "sources": [
+        "am",
+        "mall",
+        "oem"
+      ],
+      "min": 1,
+      "max": 1000000000
+    },
+    {
+      "group": "Compute",
+      "id": "discount",
+      "label": "Fleet purchase discount",
+      "value": 0,
+      "unit": "% off server reference",
+      "kind": "Assumption",
+      "method": "No evidenced matching list and transaction pair. Zero by default. A binding net quote replaces the price with this set to zero.",
+      "sources": [
+        "am"
+      ],
+      "min": 0,
+      "max": 90
+    },
+    {
+      "group": "Compute",
+      "id": "freight",
+      "label": "Delivery",
+      "value": 2500,
+      "unit": "USD per node",
+      "kind": "Estimate",
+      "method": "Extrapolated from single-server shipping.",
+      "sources": [
+        "am"
+      ],
+      "min": 0,
+      "max": 1000000000
+    },
+    {
+      "group": "Compute",
+      "id": "storage",
+      "label": "Storage and control hosts",
+      "value": 480000,
+      "unit": "USD per cluster",
+      "kind": "Assumption",
+      "method": "Allowance for shared storage and management servers. Replace with sized configuration.",
+      "sources": [],
+      "min": 0,
+      "max": 1000000000
+    },
+    {
+      "group": "Compute",
+      "id": "fit",
+      "label": "Rack setup and acceptance",
+      "value": 240000,
+      "unit": "USD per cluster",
+      "kind": "Assumption",
+      "method": "Installation and commissioning services at a partner site. Excludes new site construction.",
+      "sources": [],
+      "min": 0,
+      "max": 1000000000
+    },
+    {
+      "group": "Facility",
+      "id": "capacity",
+      "label": "Reserved IT capacity",
+      "value": 1000,
+      "unit": "kW",
+      "kind": "Assumption",
+      "method": "Capacity contract at the IT boundary. Billed on reservation, separately from energy.",
+      "sources": [],
+      "min": 1,
+      "max": 10000
+    },
+    {
+      "group": "Facility",
+      "id": "power",
+      "label": "Server design draw",
+      "value": 15,
+      "unit": "kW per node",
+      "kind": "Estimate",
+      "method": "Supplier planning estimate at full draw. Confirm the exact server configuration.",
+      "sources": [
+        "am"
+      ],
+      "min": 1,
+      "max": 100
+    },
+    {
+      "group": "Facility",
+      "id": "extra",
+      "label": "Other IT draw",
+      "value": 60,
+      "unit": "kW",
+      "kind": "Assumption",
+      "method": "Storage, fabric and management allowance at constant draw.",
+      "sources": [],
+      "min": 0,
+      "max": 2000
+    },
+    {
+      "group": "Facility",
+      "id": "idle",
+      "label": "Idle power fraction",
+      "value": 35,
+      "unit": "% of full server power",
+      "kind": "Assumption",
+      "method": "Linear interpolation between idle and full draw, with billable occupancy as a proxy.",
+      "sources": [],
+      "min": 0,
+      "max": 100
+    },
+    {
+      "group": "Facility",
+      "id": "pue",
+      "label": "Facility overhead (PUE)",
+      "value": 1.25,
+      "unit": "facility kWh / IT kWh",
+      "kind": "Assumption",
+      "method": "Power usage effectiveness multiplies metered IT energy only.",
+      "sources": [],
+      "min": 1,
+      "max": 3
+    },
+    {
+      "group": "Facility",
+      "id": "energy",
+      "label": "Metered electricity",
+      "value": 0.1007,
+      "unit": "USD per kWh",
+      "kind": "Benchmark",
+      "method": "September 2026 Nevada industrial average divided by 100 to convert cents to dollars.",
+      "sources": [
+        "energy"
+      ],
+      "min": 0,
+      "max": 5
+    },
+    {
+      "group": "Facility",
+      "id": "colo",
+      "label": "Capacity rent",
+      "value": 200,
+      "unit": "USD per IT kW-month",
+      "kind": "Assumption",
+      "method": "Rounded smaller-market proxy modeled excluding electricity. Use zero electricity price for an all-inclusive quote.",
+      "sources": [
+        "space",
+        "space26"
+      ],
+      "min": 0,
+      "max": 1000000000
+    },
+    {
+      "group": "Network",
+      "id": "sx",
+      "label": "Spectrum-X switch",
+      "value": 96000,
+      "unit": "USD per switch",
+      "kind": "Model",
+      "method": "64 × $1,500 per 800G port. Dual-plane SN5600 compute only.",
+      "sources": [
+        "eth",
+        "nvidia"
+      ],
+      "min": 0,
+      "max": 1000000000
+    },
+    {
+      "group": "Network",
+      "id": "oc",
+      "label": "OCP whitebox switch",
+      "value": 38400,
+      "unit": "USD per switch",
+      "kind": "Model",
+      "method": "64 × $600 per 800G port. Match Spectrum-X switch radix for comparison.",
+      "sources": [
+        "eth",
+        "ocp"
+      ],
+      "min": 0,
+      "max": 1000000000
+    },
+    {
+      "group": "Network",
+      "id": "ib",
+      "label": "InfiniBand Q3400-RA",
+      "value": 114125,
+      "unit": "USD per switch",
+      "kind": "Listing",
+      "method": "Single XDR listing. Six switch example has a different radix than Ethernet.",
+      "sources": [
+        "ib",
+        "xdr"
+      ],
+      "min": 0,
+      "max": 1000000000
+    },
+    {
+      "group": "Network",
+      "id": "etherMedia",
+      "label": "Ethernet optics and cabling",
+      "value": 440000,
+      "unit": "USD per cluster",
+      "kind": "Assumption",
+      "method": "Allowance for endpoint and inter-switch media. Replace with route lengths, transceiver types and counts.",
+      "sources": [
+        "nvidia"
+      ],
+      "min": 0,
+      "max": 1000000000
+    },
+    {
+      "group": "Network",
+      "id": "ibMedia",
+      "label": "InfiniBand optics and cabling",
+      "value": 800000,
+      "unit": "USD per cluster",
+      "kind": "Assumption",
+      "method": "Separate XDR optics and cabling allowance pending compatible parts quotes.",
+      "sources": [
+        "xdr"
+      ],
+      "min": 0,
+      "max": 1000000000
+    },
+    {
+      "group": "Network",
+      "id": "front",
+      "label": "Front-end and management fabric",
+      "value": 360000,
+      "unit": "USD per cluster",
+      "kind": "Assumption",
+      "method": "North-south, storage access and out-of-band switching and media. Same across alternatives.",
+      "sources": [
+        "nvidia"
+      ],
+      "min": 0,
+      "max": 1000000000
+    },
+    {
+      "group": "Network",
+      "id": "sxRun",
+      "label": "Spectrum-X support and software",
+      "value": 12000,
+      "unit": "USD per month",
+      "kind": "Assumption",
+      "method": "Equal allowance across fabrics until license, support and labor quotes are available. Excludes managed customer platform.",
+      "sources": [],
+      "min": 0,
+      "max": 1000000000
+    },
+    {
+      "group": "Network",
+      "id": "sxDelay",
+      "label": "Spectrum-X commissioning",
+      "value": 2,
+      "unit": "months",
+      "kind": "Assumption",
+      "method": "Time from funding to billable readiness. Same baseline across suppliers.",
+      "sources": [
+        "speed"
+      ],
+      "min": 0,
+      "max": 12
+    },
+    {
+      "group": "Network",
+      "id": "ocRun",
+      "label": "OCP support and software",
+      "value": 12000,
+      "unit": "USD per month",
+      "kind": "Assumption",
+      "method": "Equal allowance across fabrics until license, support and labor quotes are available. Excludes managed customer platform.",
+      "sources": [],
+      "min": 0,
+      "max": 1000000000
+    },
+    {
+      "group": "Network",
+      "id": "ocDelay",
+      "label": "OCP commissioning",
+      "value": 2,
+      "unit": "months",
+      "kind": "Assumption",
+      "method": "Time from funding to billable readiness. Same baseline across suppliers.",
+      "sources": [
+        "speed"
+      ],
+      "min": 0,
+      "max": 12
+    },
+    {
+      "group": "Network",
+      "id": "ibRun",
+      "label": "InfiniBand support and software",
+      "value": 12000,
+      "unit": "USD per month",
+      "kind": "Assumption",
+      "method": "Equal allowance across fabrics until license, support and labor quotes are available. Excludes managed customer platform.",
+      "sources": [],
+      "min": 0,
+      "max": 1000000000
+    },
+    {
+      "group": "Network",
+      "id": "ibDelay",
+      "label": "InfiniBand commissioning",
+      "value": 2,
+      "unit": "months",
+      "kind": "Assumption",
+      "method": "Time from funding to billable readiness. Same baseline across suppliers.",
+      "sources": [
+        "speed"
+      ],
+      "min": 0,
+      "max": 12
+    },
+    {
+      "group": "Operations",
+      "id": "staff",
+      "label": "Operations payroll",
+      "value": 75000,
+      "unit": "USD per month",
+      "kind": "Assumption",
+      "method": "Base team including on-call and administration. Does not include the optional software team.",
+      "sources": [],
+      "min": 0,
+      "max": 1000000000
+    },
+    {
+      "group": "Operations",
+      "id": "parts",
+      "label": "Repairs and spares",
+      "value": 1.5,
+      "unit": "% of server cost per year",
+      "kind": "Assumption",
+      "method": "Cash allowance on net server price. Excludes network support.",
+      "sources": [],
+      "min": 0,
+      "max": 25
+    },
+    {
+      "group": "Operations",
+      "id": "other",
+      "label": "Transit, insurance and sales",
+      "value": 45000,
+      "unit": "USD per month",
+      "kind": "Assumption",
+      "method": "Flat allowance for other recurring costs. Replace with circuit, policy and sales budgets.",
+      "sources": [],
+      "min": 0,
+      "max": 1000000000
+    },
+    {
+      "group": "Revenue",
+      "id": "reserved",
+      "label": "B300 reserved reference",
+      "value": 7,
+      "unit": "USD per GPU-hour",
+      "kind": "Model",
+      "method": "Vendor model of a Bronze one-year reservation. Not an observed wholesale transaction.",
+      "sources": [
+        "rent",
+        "term"
+      ],
+      "min": 0,
+      "max": 100
+    },
+    {
+      "group": "Revenue",
+      "id": "haircut",
+      "label": "Wholesale channel discount",
+      "value": 10,
+      "unit": "% below reserve",
+      "kind": "Assumption",
+      "method": "What-if reduction on the reference. The market discount is unknown, even when a retail rate is visible.",
+      "sources": [
+        "term",
+        "rent"
+      ],
+      "min": 0,
+      "max": 100
+    },
+    {
+      "group": "Revenue",
+      "id": "fill",
+      "label": "Wholesale sell-through",
+      "value": 85,
+      "unit": "% of capacity hours",
+      "kind": "Model",
+      "method": "Fraction invoiced, separate from silicon utilization.",
+      "sources": [
+        "speed"
+      ],
+      "min": 0,
+      "max": 100
+    },
+    {
+      "group": "Revenue",
+      "id": "decay",
+      "label": "Annual repricing decline",
+      "value": 10,
+      "unit": "% per 12 operating months",
+      "kind": "Assumption",
+      "method": "Applies at each simulated renewal to both rates. No historical forecast asserted.",
+      "sources": [
+        "semi"
+      ],
+      "min": 0,
+      "max": 100
+    },
+    {
+      "group": "Revenue",
+      "id": "retail",
+      "label": "Runpod B300 on demand",
+      "value": 9.29,
+      "unit": "USD per GPU-hour",
+      "kind": "Listing",
+      "method": "External comparison only. Not counted as revenue.",
+      "sources": [
+        "runpod"
+      ],
+      "min": 9.29,
+      "max": 9.29,
+      "contextOnly": true
+    },
+    {
+      "group": "Revenue",
+      "id": "premium",
+      "label": "Managed cloud selling price",
+      "value": 9,
+      "unit": "USD per GPU-hour",
+      "kind": "Assumption",
+      "method": "Illustrative realization below the on-demand listing. No automatic upgrade premium.",
+      "sources": [
+        "runpod",
+        "rent"
+      ],
+      "min": 0,
+      "max": 100
+    },
+    {
+      "group": "Revenue",
+      "id": "managedFill",
+      "label": "Managed sell-through",
+      "value": 75,
+      "unit": "% of capacity hours",
+      "kind": "Assumption",
+      "method": "Demand hypothesis for the new service. Test downside before switching.",
+      "sources": [],
+      "min": 0,
+      "max": 100
+    },
+    {
+      "group": "Platform",
+      "id": "buySetup",
+      "label": "License integration",
+      "value": 300000,
+      "unit": "USD upfront",
+      "kind": "Assumption",
+      "method": "Initial integration and onboarding. Request a vendor quote.",
+      "sources": [],
+      "min": 0,
+      "max": 1000000000
+    },
+    {
+      "group": "Platform",
+      "id": "buyTime",
+      "label": "Integration time",
+      "value": 2,
+      "unit": "months",
+      "kind": "Assumption",
+      "method": "Keep selling wholesale during implementation.",
+      "sources": [],
+      "min": 1,
+      "max": 18
+    },
+    {
+      "group": "Platform",
+      "id": "license",
+      "label": "Platform license",
+      "value": 500,
+      "unit": "USD per GPU-month",
+      "kind": "Assumption",
+      "method": "Assumed price for the full fleet after activation. No supplier quote.",
+      "sources": [],
+      "min": 0,
+      "max": 1000000000
+    },
+    {
+      "group": "Platform",
+      "id": "wage",
+      "label": "Developer wage",
+      "value": 135980,
+      "unit": "USD per person-year",
+      "kind": "Benchmark",
+      "method": "US median, May 2025, before benefits.",
+      "sources": [
+        "wage"
+      ],
+      "min": 1,
+      "max": 1000000000
+    },
+    {
+      "group": "Platform",
+      "id": "burden",
+      "label": "Loaded pay multiplier",
+      "value": 1.6,
+      "unit": "times base salary",
+      "kind": "Assumption",
+      "method": "Benefits, recruiting and overhead proxy.",
+      "sources": [],
+      "min": 1,
+      "max": 4
+    },
+    {
+      "group": "Platform",
+      "id": "buildTeam",
+      "label": "Development team",
+      "value": 10,
+      "unit": "people",
+      "kind": "Assumption",
+      "method": "Full-time engineering headcount while building.",
+      "sources": [],
+      "min": 1,
+      "max": 200
+    },
+    {
+      "group": "Platform",
+      "id": "buildTime",
+      "label": "Development time",
+      "value": 6,
+      "unit": "months",
+      "kind": "Assumption",
+      "method": "Pre-fund the entire development team when starting. Wholesale continues until activation.",
+      "sources": [],
+      "min": 1,
+      "max": 24
+    },
+    {
+      "group": "Platform",
+      "id": "buyTeam",
+      "label": "Licensed service team",
+      "value": 2,
+      "unit": "people",
+      "kind": "Assumption",
+      "method": "Incremental headcount after activation.",
+      "sources": [],
+      "min": 0,
+      "max": 200
+    },
+    {
+      "group": "Platform",
+      "id": "runTeam",
+      "label": "In-house service team",
+      "value": 4,
+      "unit": "people",
+      "kind": "Assumption",
+      "method": "Incremental headcount after activation.",
+      "sources": [],
+      "min": 0,
+      "max": 200
+    },
+    {
+      "id": "resale",
+      "group": "Capital",
+      "label": "Server resale at month 36",
+      "value": 0,
+      "unit": "% of net server cost",
+      "kind": "Assumption",
+      "method": "Exit value for servers only. Conservative zero baseline. Sale at book value after final operations.",
+      "sources": [
+        "semi"
+      ],
+      "min": 0,
+      "max": 100
+    },
+    {
+      "group": "Inference",
+      "id": "token50",
+      "label": "DeepSeek V3.2 · input",
+      "value": 0.26,
+      "unit": "USD per million tokens",
+      "kind": "Listing",
+      "method": "OpenRouter deepseek/deepseek-v3.2 · pricing.prompt × 1,000,000. Reference only. Do not convert to GPU revenue without measured throughput.",
+      "sources": [
+        "router"
+      ],
+      "min": 0,
+      "max": 100000,
+      "sku": "deepseek/deepseek-v3.2",
+      "field": "prompt",
+      "contextOnly": true
+    },
+    {
+      "group": "Inference",
+      "id": "token51",
+      "label": "DeepSeek V3.2 · output",
+      "value": 0.38,
+      "unit": "USD per million tokens",
+      "kind": "Listing",
+      "method": "OpenRouter deepseek/deepseek-v3.2 · pricing.completion × 1,000,000. Reference only. Do not convert to GPU revenue without measured throughput.",
+      "sources": [
+        "router"
+      ],
+      "min": 0,
+      "max": 100000,
+      "sku": "deepseek/deepseek-v3.2",
+      "field": "completion",
+      "contextOnly": true
+    },
+    {
+      "group": "Inference",
+      "id": "token52",
+      "label": "Llama 3.3 70B Instruct · input",
+      "value": 0.59,
+      "unit": "USD per million tokens",
+      "kind": "Listing",
+      "method": "OpenRouter meta-llama/llama-3.3-70b-instruct · pricing.prompt × 1,000,000. Reference only. Do not convert to GPU revenue without measured throughput.",
+      "sources": [
+        "router"
+      ],
+      "min": 0,
+      "max": 100000,
+      "sku": "meta-llama/llama-3.3-70b-instruct",
+      "field": "prompt",
+      "contextOnly": true
+    },
+    {
+      "group": "Inference",
+      "id": "token53",
+      "label": "Llama 3.3 70B Instruct · output",
+      "value": 0.79,
+      "unit": "USD per million tokens",
+      "kind": "Listing",
+      "method": "OpenRouter meta-llama/llama-3.3-70b-instruct · pricing.completion × 1,000,000. Reference only. Do not convert to GPU revenue without measured throughput.",
+      "sources": [
+        "router"
+      ],
+      "min": 0,
+      "max": 100000,
+      "sku": "meta-llama/llama-3.3-70b-instruct",
+      "field": "completion",
+      "contextOnly": true
+    },
+    {
+      "group": "Inference",
+      "id": "token54",
+      "label": "GPT-4.1 mini · input",
+      "value": 0.4,
+      "unit": "USD per million tokens",
+      "kind": "Listing",
+      "method": "OpenRouter openai/gpt-4.1-mini · pricing.prompt × 1,000,000. Reference only. Do not convert to GPU revenue without measured throughput.",
+      "sources": [
+        "router"
+      ],
+      "min": 0,
+      "max": 100000,
+      "sku": "openai/gpt-4.1-mini",
+      "field": "prompt",
+      "contextOnly": true
+    },
+    {
+      "group": "Inference",
+      "id": "token55",
+      "label": "GPT-4.1 mini · output",
+      "value": 1.6,
+      "unit": "USD per million tokens",
+      "kind": "Listing",
+      "method": "OpenRouter openai/gpt-4.1-mini · pricing.completion × 1,000,000. Reference only. Do not convert to GPU revenue without measured throughput.",
+      "sources": [
+        "router"
+      ],
+      "min": 0,
+      "max": 100000,
+      "sku": "openai/gpt-4.1-mini",
+      "field": "completion",
+      "contextOnly": true
+    },
+    {
+      "group": "Capital",
+      "id": "yield3y",
+      "label": "US Treasury · 3 years",
+      "value": 4.86,
+      "unit": "% per year",
+      "kind": "Benchmark",
+      "method": "Reference yield for context only. Borrowing spreads require separate credit evidence.",
+      "sources": [
+        "ust"
+      ],
+      "min": -10,
+      "max": 60,
+      "contextOnly": true
+    }
+  ]
+}
