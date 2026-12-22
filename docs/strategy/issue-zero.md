@@ -18,10 +18,12 @@ The US Energy Information Administration (EIA) published these industrial averag
 
 At a hypothetical $14.50 premium, the cheaper-power option wins in the first row and loses in the second. **These are two historical spreads from the same publication applied to one fixed scenario.** This comparison ranks neither state as a site. It cannot reconstruct the information available in September 2025.
 
-- The example reserves 1,000 kW of IT capacity. At 85% sold hours the current engine estimates 493.2 kW of IT load. Multiply by 1.25 for cooling and other facility overhead to get 616.5 kW at the meter. Peak IT load in this scenario is 540 kW. Reservation, peak and metered load differ.
+- The example reserves 1,000 kW of IT capacity. The engine estimates IT load as 32 × 15 × (0.35 + 0.65 × 0.85) + 60 = 493.2 kW. Multiply by 1.25 for cooling and other facility overhead to get 616.5 kW at the meter. Peak IT load in this scenario is 540 kW. Reservation, peak and metered load differ.
 - Each month represents 730 hours. Multiply 616.5 × 730 × $0.0308 to get $13,861.39. Divide by 1,000 reserved kW. Subtract the hypothetical $14,500 monthly premium to get −$638.61.
 - For the longer comparison, hold that illustrative spread constant. Divide discounted energy savings by discounted reserved kW-months. Rent starts immediately. Lower draw during two commissioning months reduces the affordable premium.
 - The physical profile combines the [NVIDIA reference topology](https://docs.nvidia.com/reference-architectures/hgx-ai-factory/network-logical-architecture), a [supplier's 15 kW/server estimate](https://www.amcompute.com/managedgpus/b300) and planning assumptions. EIA is one source for both price cells. This is a multi-input calculation, never a multi-seller index.
+
+**What if the customer pays but leaves the machines idle?** The current engine uses the same 85% for sold hours and the share of time at full server power. It assumes 35% server power at idle, plus 60 kW for other IT. Keep billing at 85% but hold all servers at idle. Draw falls to (32 × 15 × 0.35 + 60) × 1.25 = 285 kW. At the 2026 spread the steady-month threshold drops to **$6.41 per reserved kW-month**. This separate stress calculation requires no change in revenue. A meter reading can be more useful here than the invoice.
 
 **Ask the facility** for the interval load curve, energy pass-through, minimum bill, demand charges, escalator, metering boundary and first bill date. Replace the proxy with the actual tariff. Reject the comparison if rent includes electricity or the capacity terms differ until those differences are reconciled.
 
@@ -66,6 +68,8 @@ const book = require('./economy/releases/2026-12-21.1.json')
 const run = (fabric, overrides = {}) => E.project(E.params(book, overrides), fabric)
 const pv = (r, fn) => r.rows.reduce((s, row) => s + fn(row) / 1.12 ** (row.m / 12), 0)
 const base = run('oc')
+const idleKW = (32 * 15 * .35 + 60) * 1.25
+console.log('Paid but idle', idleKW * E.hours * .0308 / 1000)
 for (const spread of [.0345, .0308]) {
   const saving = base.rows[2].kw * E.hours * spread
   console.log(saving / 1000, saving - 14500,

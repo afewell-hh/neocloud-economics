@@ -24,15 +24,34 @@ Four role-specific agent reviews and two separate Claude issue runs informed thi
 
 ## One bounded change at a time
 
+**First live rehearsal.** On December 22, [EIA's calendar](https://www.eia.gov/electricity/monthly/) listed December 23, 2026 for the next release. If available, capture the new month and any revision to September separately. Otherwise use the next release or a dated archive. Lock the original power profile and the illustrative $14.50 premium before the check. Record the period, publication time if available, first check, source link, updated threshold and whether the preferred offer changed. An unchanged decision is a valid result. A missing release is a gap. No automatic publication.
+
 | Window and owner | Work to commission after approval | Acceptance evidence |
 |---|---|---|
 | Week 1 · data steward and independent reviewer | **P1. Preserve history.** One monthly EIA series pair with a release calendar, archived reference cells, a rights record, and fixtures for a normal check, a repeated change, an unavailable source, missed run and revision. Check whether earlier first releases can be recovered. | Replay two cutoffs with different permitted knowledge. The old edition is identical after a correction. The same difference on two checks creates one change. A failure cannot refresh the date. |
 | Week 1 · editor | **P2. Test a paper edition.** Use [three short examples](issue-zero.md) with four readers before designing a new homepage. | Record what each reader thinks is an observed price, a scenario, or an open question. Remove any claim likely to be misread before expanding. |
-| Week 2 · model author and independent calculator | **P3. Separate the profile from the economics.** Reproduce the power/rent threshold with just a meter load and contract, and cash timing with a second accelerator-neutral example. Keep the B300 release pinned. | Full precision checks, a zero-interest test, a rent-includes-power refusal and a paid-but-idle case. Preserve the nine original outcomes. No requirement to add another accelerator. |
+| Week 2 · model author and independent reviewer | **P3. Separate the profile from the economics.** Reproduce the power/rent threshold with just a meter load and contract. Reconcile the three-party ledger below. Keep the B300 release pinned. | Vary metered load with fixed billing, then billing with fixed load. Check a zero rate, bundled electricity, deposits and credits. Preserve the nine original outcomes. |
 | Weeks 2–3 · publisher and operator reviewer | **P4. Compare two presentations.** Build one static mobile brief and a desktop comparison with source drill-down, corrections, a previous edition and a printable memo. Keep private inputs out of URLs. | Screen-reader labels, keyboard navigation, narrow phone and desktop checks. Eight readers including the first four, with comparable unseen cases, can use both formats. Log unaided attempts separately. |
 | Week 4 · owner | **P5. Decide.** Inspect return behavior, errors, source coverage and cost. Release only through an explicit owner decision. | Record pass, narrow, revise or stop with counts, time and counterevidence. Decide whether a second data family earns the next ticket. |
 
 P1 and the paper test can proceed independently. Wait for both before building the comparison. Use a short weekly check for *material* updates. A no-change entry is valid. Never fabricate a new observation to sustain a schedule.
+
+## A small test of the twin
+
+Use a synthetic buyer, operator and facility. The buyer commits to 100,000 GPU-hours per quarter at $2 per hour and prepays the fourth quarter at signing. The operator advances $300,000 against the last two quarterly hosting invoices of $150,000 each. Facility charges begin one month before customer acceptance, at an additional $50,000 for that month. The four quarters of service shift together. Ignore other expenses and assume simultaneous settlement at each date.
+
+| Cash flows, thousands of USD | Buyer | Operator | Facility | Cumulative operator cash from zero | Remaining buyer / facility credits¹ |
+|---|---:|---:|---:|---:|---:|
+| Signing | −200 | −100 | +300 | −100 | 200 / 300 |
+| Month 1, reserved and idle | 0 | −50 | +50 | −150 | 200 / 300 |
+| Month 4 | −200 | +50 | +150 | −100 | 200 / 300 |
+| Month 7 | −200 | +50 | +150 | −50 | 200 / 300 |
+| Month 10 | −200 | +200 | 0 | +150 | 200 / 150 |
+| Month 13 | 0 | 0 | 0 | +150 | 0 / 0 |
+
+¹ The first balance is credit owed to the buyer. The second is credit owed by the facility to the operator. Each cash row must sum to zero and each advance must be applied once. Store the individual mirrored transfers behind the net columns. A one-month slip raises peak funding need from $100,000 to $150,000. The operator ends $150,000 ahead on these flows alone, before equipment, payroll and other costs.
+
+Arithmetic is only the first test. With permission, freeze a meter or invoice prediction and scope before an operator independently compares it with a later reading. Record absolute error, missing terms and whether the decision changed. Keep private evidence off the site. Without an independent outcome, label the twin unvalidated even if the publication passes the demand test.
 
 ## How we test demand
 
