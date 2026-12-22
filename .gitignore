@@ -2,3 +2,8 @@ dist/
 events.json
 *.log
 .DS_Store
+/eia-inbox/
+*.sqlite
+*.sqlite-journal
+*.sqlite-shm
+*.sqlite-wal

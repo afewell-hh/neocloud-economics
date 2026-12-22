@@ -1,0 +1,327 @@
+[
+  {
+    "id": "archive-2025-11-25",
+    "capturedAt": "2026-12-22T09:22:25.945Z",
+    "status": "ok",
+    "adapter": "xlsx-v1",
+    "url": "https://www.eia.gov/electricity/monthly/archive/november2025.zip",
+    "calendar": "https://www.eia.gov/electricity/monthly/update/archive/november2025/",
+    "sha256": "a1a3888c3d134cbcc4df64c80798865371d736e12eddbad7d9be4f44570c7b94",
+    "publishedOn": "2025-11-25",
+    "nextReleaseOn": "2025-12-23",
+    "values": [
+      {
+        "period": "2025-09",
+        "quality": "preliminary",
+        "nv": 9.83,
+        "tx": 6.74
+      },
+      {
+        "period": "2024-09",
+        "quality": "final",
+        "nv": 9.65,
+        "tx": 6.1
+      }
+    ]
+  },
+  {
+    "id": "archive-2025-12-23",
+    "capturedAt": "2026-12-22T09:22:25.945Z",
+    "status": "ok",
+    "adapter": "xlsx-v1",
+    "url": "https://www.eia.gov/electricity/monthly/archive/december2025.zip",
+    "calendar": "https://www.eia.gov/electricity/monthly/update/archive/december2025/",
+    "sha256": "8309e3f62446d2e71907c6b3feb273b710c74a83d02e6659d5ecdf91e5012ae1",
+    "publishedOn": "2025-12-23",
+    "nextReleaseOn": "2026-01-23",
+    "values": [
+      {
+        "period": "2025-10",
+        "quality": "preliminary",
+        "nv": 6.81,
+        "tx": 6.66
+      },
+      {
+        "period": "2024-10",
+        "quality": "final",
+        "nv": 7.55,
+        "tx": 5.86
+      }
+    ]
+  },
+  {
+    "id": "archive-2026-01-26",
+    "capturedAt": "2026-12-22T09:22:25.945Z",
+    "status": "ok",
+    "adapter": "xlsx-v1",
+    "url": "https://www.eia.gov/electricity/monthly/archive/january2026.zip",
+    "calendar": "https://www.eia.gov/electricity/monthly/update/archive/january2026/",
+    "sha256": "0572f8c2dd195182f6e847696d4c4e7bd0fc1b1e41047e4f21cb9e5141345a74",
+    "publishedOn": "2026-01-26",
+    "nextReleaseOn": "2026-02-24",
+    "values": [
+      {
+        "period": "2025-11",
+        "quality": "preliminary",
+        "nv": 7.59,
+        "tx": 6.63
+      },
+      {
+        "period": "2024-11",
+        "quality": "final",
+        "nv": 6.49,
+        "tx": 6.08
+      }
+    ]
+  },
+  {
+    "id": "archive-2026-02-24",
+    "capturedAt": "2026-12-22T09:22:25.945Z",
+    "status": "ok",
+    "adapter": "xlsx-v1",
+    "url": "https://www.eia.gov/electricity/monthly/archive/february2026.zip",
+    "calendar": "https://www.eia.gov/electricity/monthly/update/archive/february2026/",
+    "sha256": "2c56cd628cacd30a9560a0011eceb6eb7047476d18728a6ff2a7585e282c3662",
+    "publishedOn": "2026-02-24",
+    "nextReleaseOn": "2026-03-24",
+    "values": [
+      {
+        "period": "2025-12",
+        "quality": "preliminary",
+        "nv": 7.32,
+        "tx": 6.67
+      },
+      {
+        "period": "2024-12",
+        "quality": "final",
+        "nv": 6.92,
+        "tx": 6.23
+      }
+    ]
+  },
+  {
+    "id": "archive-2026-03-24",
+    "capturedAt": "2026-12-22T09:22:25.945Z",
+    "status": "ok",
+    "adapter": "xlsx-v1",
+    "url": "https://www.eia.gov/electricity/monthly/archive/march2026.zip",
+    "calendar": "https://www.eia.gov/electricity/monthly/update/archive/march2026/",
+    "sha256": "5cecb7606fe70a4fef277cc81163ff1956496d9c80ab32da7aef87aa52bcaa6d",
+    "publishedOn": "2026-03-24",
+    "nextReleaseOn": "2026-04-23",
+    "values": [
+      {
+        "period": "2026-01",
+        "quality": "preliminary",
+        "nv": 7.69,
+        "tx": 7.25
+      },
+      {
+        "period": "2025-01",
+        "quality": "preliminary",
+        "nv": 6.65,
+        "tx": 6.63
+      }
+    ]
+  },
+  {
+    "id": "archive-2026-04-23",
+    "capturedAt": "2026-12-22T09:22:25.945Z",
+    "status": "ok",
+    "adapter": "xlsx-v1",
+    "url": "https://www.eia.gov/electricity/monthly/archive/april2026.zip",
+    "calendar": "https://www.eia.gov/electricity/monthly/update/archive/april2026/",
+    "sha256": "6c03920bdea973330da401e556e0bd7af4c593d989865bd15fd32d5acc4b1459",
+    "publishedOn": "2026-04-23",
+    "nextReleaseOn": "2026-05-22",
+    "values": [
+      {
+        "period": "2026-02",
+        "quality": "preliminary",
+        "nv": 7.51,
+        "tx": 7.2
+      },
+      {
+        "period": "2025-02",
+        "quality": "preliminary",
+        "nv": 6.8,
+        "tx": 6.09
+      }
+    ]
+  },
+  {
+    "id": "archive-2026-05-22",
+    "capturedAt": "2026-12-22T09:22:25.945Z",
+    "status": "ok",
+    "adapter": "xlsx-v1",
+    "url": "https://www.eia.gov/electricity/monthly/archive/may2026.zip",
+    "calendar": "https://www.eia.gov/electricity/monthly/update/archive/may2026/",
+    "sha256": "17e8e7f9ca5dd09f9f3290d9adf3ae862b1982b55a1e3683fc053527f5b36673",
+    "publishedOn": "2026-05-22",
+    "nextReleaseOn": "2026-06-24",
+    "values": [
+      {
+        "period": "2026-03",
+        "quality": "preliminary",
+        "nv": 7.66,
+        "tx": 6.26
+      },
+      {
+        "period": "2025-03",
+        "quality": "preliminary",
+        "nv": 7.03,
+        "tx": 6.5
+      }
+    ]
+  },
+  {
+    "id": "archive-2026-06-24",
+    "capturedAt": "2026-12-22T09:22:25.945Z",
+    "status": "ok",
+    "adapter": "xlsx-v1",
+    "url": "https://www.eia.gov/electricity/monthly/archive/june2026.zip",
+    "calendar": "https://www.eia.gov/electricity/monthly/update/archive/june2026/",
+    "sha256": "0a1b977c0938d33d8b35aba04c0993f61cda7c552b275089b396652aa0402041",
+    "publishedOn": "2026-06-24",
+    "nextReleaseOn": "2026-07-23",
+    "values": [
+      {
+        "period": "2026-04",
+        "quality": "preliminary",
+        "nv": 7.58,
+        "tx": 6.33
+      },
+      {
+        "period": "2025-04",
+        "quality": "preliminary",
+        "nv": 7.07,
+        "tx": 6.5
+      }
+    ]
+  },
+  {
+    "id": "archive-2026-07-23",
+    "capturedAt": "2026-12-22T09:22:25.945Z",
+    "status": "ok",
+    "adapter": "xlsx-v1",
+    "url": "https://www.eia.gov/electricity/monthly/archive/july2026.zip",
+    "calendar": "https://www.eia.gov/electricity/monthly/update/archive/july2026/",
+    "sha256": "279f8f20c35193b91b1618d80afc11e1b041a4e5b7e209ae4126e505521be49b",
+    "publishedOn": "2026-07-23",
+    "nextReleaseOn": "2026-08-26",
+    "values": [
+      {
+        "period": "2026-05",
+        "quality": "preliminary",
+        "nv": 7.61,
+        "tx": 6.33
+      },
+      {
+        "period": "2025-05",
+        "quality": "preliminary",
+        "nv": 6.84,
+        "tx": 6.59
+      }
+    ]
+  },
+  {
+    "id": "archive-2026-08-26",
+    "capturedAt": "2026-12-22T09:22:25.945Z",
+    "status": "ok",
+    "adapter": "xlsx-v1",
+    "url": "https://www.eia.gov/electricity/monthly/archive/august2026.zip",
+    "calendar": "https://www.eia.gov/electricity/monthly/update/archive/august2026/",
+    "sha256": "ccb6392e962fc39687e245db4dedc26c9569a3cfb93728beae8fe27b955cdda8",
+    "publishedOn": "2026-08-26",
+    "nextReleaseOn": "2026-09-24",
+    "values": [
+      {
+        "period": "2026-06",
+        "quality": "preliminary",
+        "nv": 10.16,
+        "tx": 6.58
+      },
+      {
+        "period": "2025-06",
+        "quality": "preliminary",
+        "nv": 9.46,
+        "tx": 6.36
+      }
+    ]
+  },
+  {
+    "id": "archive-2026-09-24",
+    "capturedAt": "2026-12-22T09:22:25.945Z",
+    "status": "ok",
+    "adapter": "xlsx-v1",
+    "url": "https://www.eia.gov/electricity/monthly/archive/september2026.zip",
+    "calendar": "https://www.eia.gov/electricity/monthly/update/archive/september2026/",
+    "sha256": "00f165cff771eb47bea104c4608570c9d333921f1d3b6e67dde083e39b247798",
+    "publishedOn": "2026-09-24",
+    "nextReleaseOn": "2026-10-23",
+    "values": [
+      {
+        "period": "2026-07",
+        "quality": "preliminary",
+        "nv": 10.04,
+        "tx": 7.07
+      },
+      {
+        "period": "2025-07",
+        "quality": "preliminary",
+        "nv": 9.83,
+        "tx": 6.61
+      }
+    ]
+  },
+  {
+    "id": "archive-2026-10-23",
+    "capturedAt": "2026-12-22T09:22:25.945Z",
+    "status": "ok",
+    "adapter": "xlsx-v1",
+    "url": "https://www.eia.gov/electricity/monthly/archive/october2026.zip",
+    "calendar": "https://www.eia.gov/electricity/monthly/update/archive/october2026/",
+    "sha256": "7830737eb277be4096b3c0eb491f53c71ff91ce7133e9869b76de61f64f679b9",
+    "publishedOn": "2026-10-23",
+    "nextReleaseOn": "2026-11-24",
+    "values": [
+      {
+        "period": "2026-08",
+        "quality": "preliminary",
+        "nv": 10.2,
+        "tx": 7.21
+      },
+      {
+        "period": "2025-08",
+        "quality": "final",
+        "nv": 9.69,
+        "tx": 6.42
+      }
+    ]
+  },
+  {
+    "id": "archive-2026-11-24",
+    "capturedAt": "2026-12-22T09:22:25.945Z",
+    "status": "ok",
+    "adapter": "xlsx-v1",
+    "url": "https://www.eia.gov/electricity/monthly/current_month/november2026.zip",
+    "calendar": "https://www.eia.gov/electricity/monthly/update/archive/november2026/",
+    "sha256": "136b5c59a42e5a731e79d9a6703b46f2f16bd3c2e39e985f7f236a0a6ba302ed",
+    "publishedOn": "2026-11-24",
+    "nextReleaseOn": "2026-12-23",
+    "values": [
+      {
+        "period": "2026-09",
+        "quality": "preliminary",
+        "nv": 10.07,
+        "tx": 6.99
+      },
+      {
+        "period": "2025-09",
+        "quality": "final",
+        "nv": 10.01,
+        "tx": 6.56
+      }
+    ]
+  }
+]

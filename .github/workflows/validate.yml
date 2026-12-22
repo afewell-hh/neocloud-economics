@@ -22,6 +22,7 @@ jobs:
           BASE: ${{ github.event.pull_request.base.sha }}
         run: |
           git diff --exit-code --diff-filter=DMRT "$BASE" HEAD -- economy/releases
+          git diff --exit-code --no-renames --diff-filter=DMRTUXB "$BASE" HEAD -- history/eia/backfill.json history/eia/checks
       - run: node --test
       - run: node scripts/build.js
       - run: node scripts/impact.js >> "$GITHUB_STEP_SUMMARY"

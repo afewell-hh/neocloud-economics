@@ -1,0 +1,24 @@
+{
+  "id": "epm-20261222T092403362Z",
+  "capturedAt": "2026-12-22T09:24:03.362Z",
+  "adapter": "html-v1",
+  "url": "https://www.eia.gov/electricity/monthly/epm_table_grapher.php?t=epmt_5_6_a",
+  "status": "ok",
+  "sha256": "edee150971c848c36e29a0feb8d9f37fd6bc63c8381660dfb821e5f72c01f206",
+  "publishedOn": "2026-11-24",
+  "nextReleaseOn": "2026-12-23",
+  "values": [
+    {
+      "period": "2026-09",
+      "quality": "preliminary",
+      "nv": 10.07,
+      "tx": 6.99
+    },
+    {
+      "period": "2025-09",
+      "quality": "final",
+      "nv": 10.01,
+      "tx": 6.56
+    }
+  ]
+}
