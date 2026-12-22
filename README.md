@@ -4,9 +4,11 @@ An open-format reference catalog, a monthly cash-flow model and a static site fo
 
 **Research preview.** Snapshot 2026-12-21.1 contains 57 inputs, including 36 scenario assumptions, plus 20 source records. No 32-node purchase or wholesale transaction has been verified. Never promote modeled discounts to observed prices.
 
+**[Electricity history pilot](history/eia/README.md)** · Compare 13 EIA releases, replay a revised month, or generate a local SQLite database. These observations are separate from the published simulator.
+
 ## Start locally
 
-Use Node.js 22 or later. There are no packages to install.
+Use Node.js 22.13 or later. There are no packages to install.
 
 ```sh
 node --test

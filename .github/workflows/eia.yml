@@ -1,0 +1,29 @@
+name: Check EIA electricity prices
+on:
+  schedule:
+    - cron: '41 21 * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  collect:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - name: Check the table and compare it with reviewed history
+        run: node scripts/history.js collect "$RUNNER_TEMP/eia"
+      - name: Keep the normalized check including source failures
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: eia-check-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/eia/epm-*.json
+          if-no-files-found: error
+          retention-days: 60

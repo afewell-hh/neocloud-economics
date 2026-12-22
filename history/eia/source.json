@@ -1,0 +1,26 @@
+{
+  "id": "eia.epm.5.6.a.industrial.nv-tx",
+  "publisher": "U.S. Energy Information Administration",
+  "series": "Electric Power Monthly, Table 5.6.A, average electricity price to industrial customers in Nevada and Texas",
+  "unit": "cents per kilowatt-hour",
+  "scope": "Monthly state averages. One statistical source. No facility tariff or wholesale contract.",
+  "live": "https://www.eia.gov/electricity/monthly/epm_table_grapher.php?t=epmt_5_6_a",
+  "archive": "https://www.eia.gov/electricity/monthly/backissues.php",
+  "workbook": "Table_5_06_A.xlsx",
+  "cells": "F4 and G4 identify the current and year-ago periods. TX is row 49, NV row 55. A67 describes finality.",
+  "rights": {
+    "checkedOn": "2026-12-22",
+    "policy": "https://www.eia.gov/about/copyrights_reuse.php",
+    "scope": "EIA-produced data cells and publication dates only. Exclude third-party materials and imagery.",
+    "allowed": ["retrieve", "retain", "derive", "display", "redistribute", "download"],
+    "credit": "U.S. Energy Information Administration, Electric Power Monthly, Table 5.6.A, with issue date. Calculations by NeoCloud Economics.",
+    "recheck": "On policy or scope change and before adding new uses."
+  },
+  "reference": "archive-2026-11-24",
+  "example": {
+    "meterKW": 616.5,
+    "hours": 730,
+    "reservedITKW": 1000,
+    "premiumUSDPerKWMonth": 14.50
+  }
+}
