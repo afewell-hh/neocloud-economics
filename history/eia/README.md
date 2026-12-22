@@ -47,7 +47,9 @@ node --test test/history.test.js
 
 The [scheduled workflow](../../.github/workflows/eia.yml) runs at 21:41 UTC on the default branch once merged. It reads one public page and saves a small normalized artifact for up to 60 days. The collector fails visibly on unavailable, regressed, inconsistent or overdue data after writing its evidence. Each run compares only with committed history. Two pending artifacts may show the same deviation. Count movements only after replaying the ordered batch.
 
-Run a local check with `node scripts/history.js collect eia-inbox`. For a weekly review, use the trusted workflow run ID from this repository. Download each run in the batch, including failed attempts, into its own fresh subdirectory. For example, set RUN_ID to the numeric run ID in the URL.
+The [weekly review](weekly.md) prepares one batch from the daily artifacts and checks proposals against the original files. The owner reviews the pull request before merging. The daily and weekly workflows use read-only GitHub permissions.
+
+For local inspection or recovery, run a local check with `node scripts/history.js collect eia-inbox`. Keep this local check separate from the download directory for any review. Use the trusted workflow run ID from this repository. Download each run in the batch, including failed attempts, into its own fresh subdirectory. For example, set RUN_ID to the numeric run ID in the URL.
 
 ```sh
 gh run download "$RUN_ID" --repo afewell-hh/neocloud-economics --pattern 'eia-check-*' --dir "eia-inbox/$RUN_ID"
@@ -59,7 +61,7 @@ node --test
 
 Use completed UTC dates for the actual review window. **gaps** reports days without a stored live check. Verify missing artifacts against Actions before attributing a missed run. **changes** includes failures, revisions and new periods, excluding unchanged checks. **stage** validates and copies files locally. It never commits. Identical duplicates are harmless. A conflicting event ID stops the batch. Review the source, permissions, dates, terms and financial effect independently, then open one pull request for the new check files. Never place raw feeds or customer data in the inbox or Git.
 
-Weekly import is a human or agent task. Unimported artifacts can expire. Prior observations are guarded against edit or deletion in pull requests. Correct a value by adding a verified observation. Updating the public site or simulator requires its own owner decision.
+Weekly proposals use a separate assistant to open the pull request. Unimported artifacts can expire. Prior observations are guarded against edit or deletion in pull requests. Correct a value by adding a verified observation. Updating the public site or simulator requires its own owner decision.
 
 ## Why files and SQLite
 

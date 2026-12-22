@@ -1,0 +1,41 @@
+name: Prepare EIA weekly review
+on:
+  schedule:
+    - cron: '17 5 * * 1'
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - history/eia/checks/**
+      - scripts/history/weekly*.js
+      - test/weekly.test.js
+      - .github/workflows/eia-weekly.yml
+
+permissions:
+  actions: read
+  contents: read
+jobs:
+  reconcile:
+    if: github.ref == 'refs/heads/main' || github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - name: Reconcile completed UTC days against the daily main-branch collector
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: node scripts/history/weekly-actions.js
+      - name: Hand off a proposal for independent review
+        if: github.event_name != 'pull_request'
+        uses: actions/upload-artifact@v4
+        with:
+          name: eia-weekly-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/eia-weekly.json
+          if-no-files-found: error
+          retention-days: 14
