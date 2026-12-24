@@ -122,6 +122,16 @@ test('evidence wording is context only and states feasibility and launch assumpt
   for(const re of [/context for the price level only/,/do not confirm this scenario/,/only funding, cash and power capacity/,/not test market demand or returns/,/immediately at launch at the entered fill share/])assert.match(md,re);
 });
 
+test('corrected copy replaces the two inaccurate sentences',()=>{
+  for(const o of [{},{rate:4,fill:40}]){
+    const md=render(analyze(o));
+    assert.doesNotMatch(md,/have no cited source of their own/);
+    assert.doesNotMatch(md,/none is printed/);
+    assert.match(md,/Assumptions are scenario choices\. The source count refers to the original catalog entry\./);
+    assert.match(md,/Figures above the maximum illustrate the shortfall and cannot be achieved within the model\./);
+  }
+});
+
 test('invalid inputs are rejected',()=>{
   for(const o of [{fabric:'xx'},{rate:-1},{rate:101},{fill:-0.1},{fill:100.1},{rate:NaN},{fill:Infinity}])
     assert.throws(()=>analyze(o),o.toString());

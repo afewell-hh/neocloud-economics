@@ -91,7 +91,7 @@ function render(a){
   out.push('**Original project vs the switch.** Full-project NPV includes the '+usd(a.capex)+' initial capital and is the test against the hurdle. Wholesale project NPV is '+usd(w.npv)+'. Incremental NPV is only the change from switching after the capital is committed. A positive increment can sit beside a project NPV that is still below zero: it can make a weak project less bad without making it meet the return requirement.');
   out.push('');
   out.push('### Break-even managed terms');
-  out.push('Each row changes one input and holds the other at the entered value. "Match wholesale" means incremental NPV of zero. "Zero project NPV" means the full project earns exactly the hurdle. Values come from full-precision model results; each crossing inside the catalog range was replayed through the model. Where no value in range works, none is printed.');
+  out.push('Each row changes one input and holds the other at the entered value. "Match wholesale" means incremental NPV of zero. "Zero project NPV" means the full project earns exactly the hurdle. Values come from full-precision model results; each crossing inside the catalog range was replayed through the model. Figures above the maximum illustrate the shortfall and cannot be achieved within the model.');
   out.push('');
   out.push('| Path | Target | Base rate (at fill '+i.fill+'%) | Managed fill (at rate '+usd(i.rate,4)+') |');
   out.push('|---|---|---|---|');
@@ -110,7 +110,7 @@ function render(a){
   out.push('|---|---:|---|---:|');
   for(const x of a.provenance)out.push('| '+x.label+' | '+x.value+' '+x.unit+' | '+x.kind+' | '+x.sources+' |');
   out.push('');
-  out.push('Inputs marked Assumption have no cited source of their own in the catalog. Where the managed price cites sources, they are context for the price level only; they do not confirm this scenario or any rate or fill you enter. Managed price and fill are scenario inputs, not observed market terms.');
+  out.push('Assumptions are scenario choices. The source count refers to the original catalog entry. Where the managed price cites sources, they are context for the price level only; they do not confirm this scenario or any rate or fill you enter. Managed price and fill are scenario inputs, not observed market terms.');
   out.push('');
   out.push('"Model feasible" checks only funding, cash and power capacity. It does not test market demand or returns. Managed billing is assumed to start immediately at launch at the entered fill share, with no ramp.');
   return out.join('\n')+'\n';
