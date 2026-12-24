@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wholesale, license or build? · NeoCloud Economics</title>
+<style>/*styles*/</style>
+</head>
+<body>
+<header>
+  <div class="wrap top">
+    <a class="brand" href="index.html"><svg viewBox="0 0 34 34" width="34" height="34" aria-hidden="true"><rect width="34" height="34" rx="8" fill="#173fff"/><path d="M6 23L13 11L20 23L27 11" stroke="white" fill="none" stroke-width="4"/></svg>NeoCloud <span>Economics</span></a>
+    <nav aria-label="Research"><a href="index.html#market">Market data</a><a href="index.html#sim">Simulator</a><a href="#comparison" aria-current="page">Services</a><a href="#method">Method</a></nav>
+    <span class="tag">Research preview</span>
+  </div>
+</header>
+<main class="wrap" id="comparison">
+  <noscript>Enable JavaScript to calculate and compare scenarios.</noscript>
+  <div class="intro">
+    <div><div class="eyebrow">Operator research &nbsp; / &nbsp; Service economics</div>
+      <h1>Wholesale, license or build?</h1>
+      <p>How much demand would justify turning a wholesale GPU fleet into a managed service?</p>
+    </div>
+    <div id="fleet"></div>
+  </div>
+  <div class="workspace">
+    <section class="controls card" aria-labelledby="assumptions">
+      <div class="row"><h2 id="assumptions">Scenario</h2><button id="reset">Reset</button></div>
+      <div class="presets" aria-label="Example scenarios">
+        <button data-fill="65">65% billed</button><button data-fill="75">75% billed</button>
+        <button data-fill="95">95% billed</button><button data-fill="95" data-gap="yes">95% + gap</button>
+      </div>
+      <label for="fill" class="row">Managed hours billed <output id="share" for="fill"></output></label>
+      <input type="range" id="fill" step="1">
+      <div class="row ends"><span>0%</span><span>100%</span></div>
+      <label for="rate">Managed rate per GPU-hour</label>
+      <div class="price"><span>$</span><input type="number" id="rate" step="0.01" required aria-describedby="error"><span>USD</span></div>
+      <small id="error" role="alert"></small>
+      <label for="fabric">Network fabric</label>
+      <select id="fabric"></select>
+      <label class="gap"><input type="checkbox" id="gap"><span>License launch gap<small id="gapText"></small></span></label>
+    </section>
+    <section class="card results" aria-label="Modeled results">
+      <div class="summary" aria-live="polite" aria-atomic="true">
+        <div><span>Highest project NPV</span><strong id="winner"></strong></div>
+        <div><span>Change vs wholesale</span><strong id="delta"></strong></div>
+        <div><span id="hurdle"></span><strong id="npv"></strong></div>
+        <p id="verdict"></p><a id="override" href="#power" hidden></a>
+      </div>
+      <div class="plot">
+        <div class="row"><h2>When the best option changes</h2><span class="units">Project NPV · USD</span></div>
+        <div class="legend"><span>Wholesale</span><span>License</span><span>Build</span></div>
+        <div id="chart"></div>
+        <div class="caption">Share of managed GPU-hours billed</div>
+        <p id="switches"></p>
+      </div>
+    </section>
+  </div>
+  <section id="power" class="card breakdown">
+    <div class="row"><h2>How much does power matter?</h2><button id="restore">Use catalog price</button></div>
+    <p>Replay a monthly industrial average across all 36 months. Only electricity changes. A facility quote would also need tariffs, demand charges and rent.</p>
+    <div class="energy">
+      <label>State<select id="region"><option value="">Catalog</option><option value="nv">Nevada</option><option value="tx">Texas</option></select></label>
+      <label>Data month and publication<select id="edition"></select></label>
+      <div aria-live="polite"><span id="powerPrice"></span><strong id="impact"></strong></div>
+    </div>
+    <div class="row examples"><button id="prelim">Sep 2025 · preliminary</button><button id="final">Sep 2025 · final</button></div>
+    <p id="powerNote"></p>
+    <small>Source · U.S. Energy Information Administration, <a href="https://www.eia.gov/electricity/monthly/backissues.php">Electric Power Monthly, Table 5.6.A</a>. <span id="vintage"></span> Calculations by NeoCloud Economics.</small>
+  </section>
+  <section class="card breakdown">
+    <h2>Where the money goes</h2>
+    <p id="timing"></p>
+    <table>
+      <caption>Same fleet and investment horizon · USD</caption>
+      <thead><tr><th scope="col">Measure</th><th scope="col">Wholesale</th><th scope="col">License</th><th scope="col">Build</th></tr></thead>
+      <tbody id="metrics"></tbody>
+    </table>
+    <p id="cost"></p>
+    <details>
+      <summary>See the cost breakdown per billed GPU-hour</summary>
+      <table>
+        <caption>USD per billed GPU-hour across the full project · rounded independently</caption>
+        <thead><tr><th scope="col">Cost driver</th><th scope="col">Wholesale</th><th scope="col">License</th><th scope="col">Build</th></tr></thead>
+        <tbody id="items"></tbody>
+      </table>
+      <p>Average revenue includes wholesale sales, later managed sales where applicable, and price declines. Revenue less cost is undiscounted. A positive spread can still miss the return target.</p>
+    </details>
+  </section>
+  <section id="method">
+    <h2>How to read this comparison</h2>
+    <div class="notes">
+      <div><h3>Return test</h3><p id="return"></p></div>
+      <div><h3>Billing and power</h3><p id="billing"></p></div>
+      <div><h3>Evidence and limits</h3><p>These are illustrative assumptions. No transaction verifies this fleet price or customer demand. Platform staffing, licensing and delivery dates all need validation. Network choices carry no assumed sales advantage.</p></div>
+    </div>
+    <details class="evidence">
+      <summary>Check the assumptions and source review dates</summary>
+      <p id="status"></p>
+      <div id="sources"></div>
+    </details>
+    <div class="links"><a id="source">Input snapshot</a><a href="index.html#market">Explore source data</a><a href="https://github.com/afewell-hh/neocloud-economics/issues/31#issuecomment-8025960017">Review the calculation</a></div>
+  </section>
+</main>
+<script>/*code*/</script>
+</body>
+</html>
