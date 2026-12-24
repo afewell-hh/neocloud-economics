@@ -95,7 +95,14 @@ function parse(html) {
   };
 }
 
-async function collect(request = fetch, time = () => new Date().toISOString()) {
+// Diagnostic only: emit a validated three-digit status. Nothing here may alter the recorded result.
+function reportStatus(status, write = text => process.stderr.write(text)) {
+  try {
+    if (Number.isInteger(status) && status >= 100 && status <= 599) write('EIA collection HTTP status ' + status + '\n');
+  } catch {}
+}
+
+async function collect(request = fetch, time = () => new Date().toISOString(), report = reportStatus) {
   let reason = 'network';
   const base = () => {
     const capturedAt = time();
@@ -103,7 +110,7 @@ async function collect(request = fetch, time = () => new Date().toISOString()) {
   };
   try {
     const response = await request(source.live, {signal:AbortSignal.timeout(20000), redirect:'error'});
-    if (!response.ok) { reason = 'http'; throw Error(); }
+    if (!response.ok) { reason = 'http'; try { report(response.status); } catch {} throw Error(); }
     reason = 'format';
     const chunks = [];
     let size = 0;
