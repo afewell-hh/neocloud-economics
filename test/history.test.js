@@ -79,6 +79,32 @@ test('failures, a missed run and a regressed source never refresh evidence', asy
   assert.equal(example(null),null);
 });
 
+test('a non-OK response reports only its validated status and leaves the failed check unchanged', async () => {
+  const body = 'secret-body';
+  const make = status => async()=>new Response(body,{status,headers:{'x-secret':'header-value'}});
+  const seen = [];
+  const baseline = await collect(make(503),()=>time(23),()=>{});
+  const failure = await collect(make(503),()=>time(23),s=>seen.push(s));
+  assert.deepEqual(seen,[503]);
+  assert.deepEqual(failure,baseline);
+  assert.deepEqual(Object.keys(failure).sort(),['adapter','capturedAt','id','reason','status','url','values']);
+  assert.equal(failure.reason,'http');
+  assert.equal(failure.values,null);
+  // A throwing reporter cannot change the observed result.
+  assert.deepEqual(await collect(make(503),()=>time(23),()=>{throw Error('boom');}),baseline);
+  // Default reporter writes one short line to stderr, never body or headers.
+  const writes = [];
+  const original = process.stderr.write;
+  process.stderr.write = chunk => { writes.push(String(chunk)); return true; };
+  try { await collect(make(429),()=>time(23)); } finally { process.stderr.write = original; }
+  assert.deepEqual(writes,['EIA collection HTTP status 429\n']);
+  // Success, transport and parse failures report nothing.
+  const none = [];
+  await collect(async()=>{throw Error('down');},()=>time(23),s=>none.push(s));
+  await collect(async()=>new Response('<html></html>',{status:200}),()=>time(23),s=>none.push(s));
+  assert.deepEqual(none,[]);
+});
+
 test('a new period is distinct from a revision to an old period', () => {
   const next = sample(24);
   next.publishedOn='2026-12-23';
