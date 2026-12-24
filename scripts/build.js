@@ -4,7 +4,8 @@ validateAll();
 const read=x=>fs.readFileSync(x,'utf8');
 const catalog=JSON.stringify(book).replaceAll('<','\\u003c');
 const engine=require('node:crypto').createHash('sha256').update(read('economy/model.js')).digest('hex');
-const script='const ENGINE='+JSON.stringify(engine)+';const CATALOG='+catalog+';\n'+read('economy/model.js')+'\n'+read('web/ui.js');
+const shared='const ENGINE='+JSON.stringify(engine)+';const CATALOG='+catalog+';\n'+read('economy/model.js')+'\n';
+const script=shared+read('web/ui.js');
 new (require('node:vm').Script)(script);
 const html=read('web/index.html').replace('/*styles*/',()=>read('web/style.css')).replace('/*code*/',()=>script);
 fs.mkdirSync('dist/releases',{recursive:true});
@@ -14,3 +15,10 @@ fs.copyFileSync('economy/model.js','dist/model.js');
 for(const file of fs.readdirSync('economy/releases').filter(x=>x.endsWith('.json'))){
   fs.copyFileSync('economy/releases/'+file,'dist/releases/'+file);
 }
+// Only committed EIA publications. Exclude the daily collection and pending evidence.
+const archive=require('./history/ledger').ordered(require('../history/eia/backfill.json'));
+const editions=archive.map(({publishedOn,values})=>({publishedOn,values}));
+const services=shared+'const EDITIONS='+JSON.stringify(editions).replaceAll('<','\\u003c')+';\n'+read('web/services.js');
+new (require('node:vm').Script)(services);
+fs.writeFileSync('dist/services.html',read('web/services.html')
+  .replace('/*styles*/',()=>read('web/services.css')).replace('/*code*/',()=>services));

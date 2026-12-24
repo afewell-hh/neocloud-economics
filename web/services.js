@@ -1,0 +1,269 @@
+// Read-only view of the same fleet and decision month as scripts/service-choice.js.
+function compareServices(E, book, fabric, rate, share, gap, energy) {
+  const p = E.params(book, {premium:rate, managedFill:share, ...(energy === undefined ? {} : {energy})});
+  const decision = p[fabric+'Delay'] + 1;
+  const paths = ['wholesale','buy','build'].map((kind, i) => {
+    const r = E.project(p, fabric, kind, decision);
+    const launch = i ? decision + r.sw.lead + 1 : null;
+    let {npv,tco,billed,lowest,received} = r;
+    const costs = {
+      'Servers less resale': r.q.servers-r.residual,
+      'Network': r.q.fabric+p.front,
+      'Delivery, fit-out and storage': p.nodes*p.freight+p.fit+p.storage,
+      'Facility rent': r.q.rent*E.months,
+      'Staff and other operations': (p.staff+p.other)*E.months,
+      'Support and repairs': (r.q.support+r.q.repairs)*E.months,
+      'Electricity': r.rows.reduce((v,row) => v+row.energy,0),
+      'Platform setup': r.sw.fee,
+      'Platform operations': r.rows.reduce((v,row) => v+row.software,0)
+    };
+    // Replace only the first licensed month. Keep the platform, idle draw and fee.
+    if (gap && kind === 'buy') {
+      const empty = E.project({...p, managedFill:0}, fabric, kind, decision).rows[launch-1];
+      const full = r.rows[launch-1];
+      const change = empty.net - full.net;
+      npv += change / (1+p.hurdle/100)**(launch/12);
+      tco += empty.op - full.op;
+      costs.Electricity += empty.energy - full.energy;
+      received -= full.sales;
+      billed -= full.volume;
+      lowest = Math.min(r.q.cash, ...r.rows.map(row => row.cash + (row.m >= launch ? change : 0)));
+    }
+    return {
+      name:['Wholesale','License','Build'][i], npv, launch, fee:r.sw.fee, monthly:r.sw.monthly,
+      costs, billed, received, cost:billed ? tco/billed : null, feasible:r.q.enough && lowest >= -0.00001
+    };
+  });
+  return {paths, decision, p};
+}
+
+// For a fixed rate the monthly model is affine in billed share, including the gap case.
+function demandCurve(E, book, fabric, rate, gap, energy) {
+  const run = x => compareServices(E, book, fabric, rate, x, gap, energy).paths.map(r => r.npv);
+  const lo = run(0), hi = run(100);
+  const at = share => lo.map((n,i) => n + (hi[i]-n)*share/100);
+  const roots = [0,100];
+  for (let i=0; i<lo.length; i++) {
+    for (let j=0; j<i; j++) {
+      const a = lo[i]-lo[j], b = hi[i]-hi[j];
+      if (a*b < 0) roots.push(100*a/(a-b));
+    }
+  }
+  roots.sort((a,b) => a-b);
+  const leaders = [];
+  for (let i=1; i<roots.length; i++) {
+    if (roots[i] === roots[i-1]) continue;
+    const values = at((roots[i]+roots[i-1])/2);
+    const best = values.indexOf(Math.max(...values));
+    if (best !== leaders.at(-1)?.best) leaders.push({start:roots[i-1],best});
+  }
+  const targets = lo.map((n,i) => n >= 0 ? 0 : hi[i] < 0 ? null : -100*n/(hi[i]-n));
+  return {at, leaders, targets};
+}
+
+function powerPoints(editions) {
+  return editions.flatMap(({publishedOn,values}) => values.map(v => ({
+    publishedOn, period:v.period, quality:v.quality, nv:v.nv/100, tx:v.tx/100
+  }))).sort((a,b) => b.period.localeCompare(a.period) || b.publishedOn.localeCompare(a.publishedOn));
+}
+
+function reviewDate(source) {
+  return new Date(Date.parse(source.checked)+source.reviewDays*86400000).toISOString().slice(0,10);
+}
+
+if (typeof module !== 'undefined') module.exports = {compareServices,demandCurve,powerPoints,reviewDate};
+if (typeof document !== 'undefined') {
+  const E = Economics;
+  const byId = id => document.getElementById(id);
+  const fill = byId('fill'), price = byId('rate'), fabric = byId('fabric'), gap = byId('gap');
+  const defaults = E.params(CATALOG);
+  const money = (n,d=0) => (n<0?'−':'')+'$'+Math.abs(n).toLocaleString('en-US',{minimumFractionDigits:d,maximumFractionDigits:d});
+  const millions = n => Math.abs(n)<100000 ? money(n) : money(n/1e6,2)+'M';
+  const signed = n => (n>0?'+':'')+millions(n);
+  const label = (id,s) => { byId(id).textContent = s; };
+  const graph = byId('chart');
+  let draw = () => {};
+
+  function chart(curve, share) {
+    const w = graph.clientWidth, h = graph.clientHeight;
+    if (!w || !h) return;
+    // Zoom around the crossovers while always keeping the selected point visible.
+    const start = Math.max(0, Math.min(60, Math.floor(share/10)*10,
+      ...curve.leaders.slice(1).map(l=>Math.floor((l.start-5)/10)*10)));
+    const left = 53, right = w-20, top = 30, bottom = h-25;
+    const bounds = [0,...curve.at(start),...curve.at(100)].map(v => v/1e6);
+    const step = [1,2,3,4,5,10,20,25,50,100,200].find(n => n >= (Math.max(...bounds)-Math.min(...bounds))/5);
+    const min = Math.floor(Math.min(...bounds)/step)*step;
+    const max = Math.ceil(Math.max(...bounds)/step)*step;
+    const x = s => left+(right-left)*(s-start)/(100-start);
+    const y = v => bottom-(bottom-top)*(v/1e6-min)/(max-min);
+    let svg = '';
+    for (let n=min; n<=max; n+=step) {
+      const py = y(n*1e6);
+      svg += `<path d="M${left} ${py}H${right}" stroke="${n?'#dce4ee':'#889cb7'}"/>
+        <text x="${left-8}" y="${py+4}" text-anchor="end">${n ? money(n)+'M' : '$0'}</text>`;
+    }
+    const tick = Math.ceil((100-start)/(w<410 ? 40 : 80))*10;
+    for (let n=100; n>=start; n-=tick) {
+      svg += `<text x="${x(n)}" y="${h-6}" text-anchor="middle">${n}%</text>`;
+    }
+    const px = x(share);
+    const mark = Math.min(px,w-24);
+    svg += `<path d="M${px} 24V${bottom}" stroke="#304668" stroke-dasharray="3 3"/>
+      <rect x="${mark-22}" y="1" width="44" height="21" rx="5" fill="#0c2142"/>
+      <text x="${mark}" y="16" text-anchor="middle" fill="white">${share}%</text>`;
+    curve.at(share).forEach((value,i) => {
+      const color = ['var(--gray)','var(--blue)','var(--green)'][i];
+      svg += `<path d="M${left} ${y(curve.at(start)[i])}L${right} ${y(curve.at(100)[i])}" stroke="${color}" stroke-width="3" ${i?'':'stroke-dasharray="6 4"'}/>
+        <circle cx="${px}" cy="${y(value)}" r="5" fill="${color}" stroke="white" stroke-width="2"/>`;
+    });
+    graph.innerHTML = `<svg aria-hidden="true" viewBox="0 0 ${w} ${h}">${svg}</svg>`;
+  }
+
+  const region = byId('region'), edition = byId('edition');
+  const points = powerPoints(EDITIONS);
+  edition.add(new Option('Catalog default',''));
+  points.forEach((v,i) => edition.add(new Option(v.period+' · '+v.quality+' · '+v.publishedOn,i)));
+  const cents = n => (n*100).toFixed(2)+'¢/kWh';
+
+  function evidence() {
+    const today = new Date().toISOString().slice(0,10);
+    label('status','Catalog '+CATALOG.version+' · Review dates evaluated on '+today+' UTC. These are the published inputs. Changing the scenario does not verify an assumption or refresh its sources.');
+    const root = byId('sources');
+    root.replaceChildren();
+    for (const id of ['premium','managedFill','reserved','fill','energy','wage','license','buildTime']) {
+      const field = CATALOG.inputs.find(x => x.id === id);
+      const card = document.createElement('div');
+      const title = document.createElement('b');
+      title.textContent = field.label+' · '+field.value+' '+field.unit;
+      const method = document.createElement('p');
+      method.textContent = field.kind+' · '+field.method;
+      card.append(title,method);
+      if (!field.sources.length) card.append('No external source recorded.');
+      for (const key of field.sources) {
+        const s = CATALOG.sources[key], due = reviewDate(s);
+        const link = document.createElement('a');
+        link.href = s.url;
+        link.textContent = s.label;
+        card.append(link, 'Checked '+s.checked+' · '+(due <= today ? 'Review due since ' : 'Next review ')+due);
+      }
+      root.append(card);
+    }
+  }
+  byId('restore').onclick = () => { region.value = ''; edition.value = ''; update(); };
+  for (const [id,quality] of [['prelim','preliminary'],['final','final']]) {
+    const index = points.findIndex(v=>v.period==='2025-09' && v.quality===quality);
+    byId(id).hidden = index < 0;
+    byId(id).onclick = () => { if (!region.value) region.value = 'nv'; edition.value = String(index); update(); };
+  }
+  region.oninput = () => {
+    if (!region.value) edition.value = '';
+    else if (!edition.value) edition.value = '0';
+    update();
+  };
+  edition.oninput = () => {
+    if (!edition.value) region.value = '';
+    else if (!region.value) region.value = 'nv';
+    update();
+  };
+
+  function update() {
+    const share = fill.valueAsNumber, rate = price.valueAsNumber;
+    label('share',share+'%');
+    const valid = price.validity.valid;
+    label('error', valid ? '' : 'Enter a rate from $'+price.min+' to $'+price.max+' with up to two decimal places.');
+    for (const section of document.querySelectorAll('.results,.breakdown,#method')) section.hidden = !valid;
+    for (const button of document.querySelectorAll('[data-fill]')) {
+      button.setAttribute('aria-pressed',String(+button.dataset.fill === share && !!button.dataset.gap === gap.checked));
+    }
+    if (!valid) return;
+    const point = points[edition.value];
+    const energy = point ? point[region.value] : defaults.energy;
+    const {paths,decision,p} = compareServices(E,CATALOG,fabric.value,rate,share,gap.checked,energy);
+    const curve = demandCurve(E,CATALOG,fabric.value,rate,gap.checked,energy);
+    const best = paths.reduce((a,b) => a.npv >= b.npv ? a : b);
+    const delta = best.npv-paths[0].npv;
+    const base = compareServices(E,CATALOG,fabric.value,rate,share,gap.checked).paths[paths.indexOf(best)];
+    const change = best.npv-base.npv;
+    const location = region.selectedOptions[0].text;
+    byId('override').hidden = !point;
+    if (point) label('override',location+' · '+point.period+' '+point.quality+' · '+cents(energy)+' applied');
+    label('powerPrice',(point ? location : 'Catalog')+' · '+cents(energy));
+    label('impact',point ? best.name+' NPV '+(change>0?'+':'')+money(change)+' vs catalog power' : 'Catalog price in use');
+    label('powerNote',point ? 'All results above and below use this price. The change compares the same '+best.name.toLowerCase()+' path at '+cents(defaults.energy)+' with all other settings held fixed.' :
+      'Choose a month or compare the two September 2025 estimates. The catalog benchmark stays in use until you select an observation.');
+    label('vintage',point ? 'Issue dated '+point.publishedOn+'.' : 'Archived issues from '+EDITIONS[0].publishedOn+' to '+EDITIONS.at(-1).publishedOn+'.');
+    label('winner',best.name);
+    label('delta',signed(delta));
+    label('hurdle','NPV at '+p.hurdle+'% return');
+    label('npv',millions(best.npv));
+    const result = best.npv < 0 ? 'falls short of' : 'meets';
+    const why = best === paths[0] ? 'Wholesale leads at this demand level.' :
+      (best === paths[1] ? 'Licensing' : 'Building')+' adds '+money(delta)+' in present value over wholesale.';
+    label('verdict',why+' The full project '+result+' the '+p.hurdle+'% annual return target.'+
+      (best.feasible ? '' : ' This path fails the cash or power check.'));
+    label('gapText','No license sales in month '+paths[1].launch+'. Costs continue. No wholesale fallback.');
+    label('switches',curve.leaders.map(({start,best},i) =>
+      paths[best].name+(i ? ' above ≈'+start.toFixed(2)+'%' : curve.leaders.length===1 ? ' leads throughout' : ' leads first')
+    ).join('  →  '));
+    label('timing','The fleet starts selling wholesale in month '+decision+'. Pay for the platform at month-end and continue wholesale until managed launch.'+
+      (gap.checked ? ' License billing starts in month '+(paths[1].launch+1)+'.' : ' Both managed paths bill from launch.'));
+    const rows = [
+      ['Managed launch',r => r.launch ? 'Month '+r.launch : '—'],
+      ['Platform setup',r => money(r.fee)],
+      ['Platform / month',r => money(r.monthly)],
+      ['Cost / billed GPU-hour',r => r.cost === null ? '—' : money(r.cost,2)],
+      ['Cash and power check',r => r.feasible ? 'Pass' : 'Fail'],
+      ['Change vs wholesale',r => signed(r.npv-paths[0].npv)],
+      ['Full project NPV',r => millions(r.npv)],
+      ['Billed share for target',(r,i) => !i ? '—' : curve.targets[i] === null ? 'Unreachable' : curve.targets[i].toFixed(2)+'%']
+    ];
+    const tableRows = items => items.map(([name,format]) =>
+      '<tr><th scope="row">'+name+'</th>'+paths.map((r,i)=>'<td>'+format(r,i)+'</td>').join('')+'</tr>'
+    ).join('');
+    byId('metrics').innerHTML = tableRows(rows);
+    const perHour = (r,n) => r.billed ? money(n/r.billed,3) : '—';
+    byId('items').innerHTML = tableRows([
+      ...Object.keys(paths[0].costs).map(key => [key,r => perHour(r,r.costs[key])]),
+      ['Total cost',r => r.cost === null ? '—' : money(r.cost,3)],
+      ['Average revenue',r => perHour(r,r.received)],
+      ['Revenue less cost',r => r.billed ? money(r.received/r.billed-r.cost,3) : '—'],
+      ['Billed GPU-hours',r => Math.round(r.billed).toLocaleString('en-US')]
+    ]);
+    label('cost','Cost per billed GPU-hour divides fleet purchases, operating costs and setup less resale by all billed hours across both service phases, before financing. The target row shows the approximate managed share needed for zero project NPV at '+money(rate,2)+' per GPU-hour. Unreachable means even 100% falls short.');
+    label('return','Net present value (NPV) includes the initial '+money(E.quote(p,fabric.value).capex)+' investment. Future monthly cash flows before financing are discounted at '+p.hurdle+'% annually. Zero earns that return. The change from wholesale isolates the value of switching.');
+    label('billing','Wholesale starts at '+money(p.reserved*(1-p.haircut/100),2)+' per billed GPU-hour with '+p.fill+'% billed. Both prices fall '+p.decay+'% every 12 operating months from the first wholesale month. The billed share also drives power use. Idle equipment still draws power.');
+    draw = () => chart(curve,share);
+    draw();
+  }
+
+  for (const [input,id] of [[price,'premium'],[fill,'managedFill']]) {
+    const spec = CATALOG.inputs.find(x => x.id === id);
+    input.min = spec.min;
+    input.max = spec.max;
+  }
+  for (const [key,f] of Object.entries(E.fabrics)) fabric.add(new Option(f.name,key));
+  byId('fleet').innerHTML = '<b>'+defaults.nodes+' B300 servers · '+defaults.nodes*defaults.perNode+' GPUs</b>'+E.months+' months · US scenario';
+  byId('source').href = 'releases/'+CATALOG.version+'.json';
+  label('source','Input snapshot '+CATALOG.version);
+  function reset() {
+    price.value = defaults.premium.toFixed(2);
+    fill.value = defaults.managedFill;
+    fabric.value = 'sx';
+    region.value = '';
+    edition.value = '';
+    gap.checked = false;
+    update();
+  }
+  for (const input of [price,fill,fabric,gap]) input.addEventListener('input',update);
+  for (const button of document.querySelectorAll('[data-fill]')) button.addEventListener('click',() => {
+    fill.value = button.dataset.fill;
+    gap.checked = !!button.dataset.gap;
+    update();
+  });
+  byId('reset').addEventListener('click',reset);
+  new ResizeObserver(() => draw()).observe(graph);
+  evidence();
+  window.addEventListener('pageshow',evidence);
+  reset();
+}
