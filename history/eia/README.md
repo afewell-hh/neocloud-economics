@@ -79,3 +79,21 @@ ORDER BY published_on, state;
 ```
 
 Keep a single writer through reviewed pull requests. Measure replay and checkout time as coverage grows. If routine replay exceeds five seconds, try an indexed read model or partitioned files first. Reconsider managed storage when we need simultaneous writers, access-controlled evidence, a low-latency API, or persistent collection without weekly review. Compare the maintenance hours, backup and recovery needs and full monthly cost before provisioning. Keep any confidential ingestion entirely separate from the public repository.
+
+## Review a monthly workbook without changing history
+
+An operator can check an official EIA issue separately when the live table is unavailable. This local command writes a review report to standard output. It never stages a record, satisfies a missing daily check, or changes the published simulator. A workbook and an HTML page from the same publisher count as one statistical source.
+
+Use Node.js 22.13 or later plus Python 3.9 or later on PATH as `python3` for the workbook reader and its offline tests. Both use standard libraries only. Run from the repository root. Choose the actual publication date from the [dated EIA update](https://www.eia.gov/electricity/monthly/update/archive/december2026/). A previously announced release date may differ.
+
+```sh
+node scripts/history/monthly.js 2026-12-22 current_month
+node --test test/monthly.test.js
+```
+
+Use `archive` instead of `current_month` for a ZIP listed under [back issues](https://www.eia.gov/electricity/monthly/backissues.php). The command requests only the dated calendar and the selected ZIP. If either is missing, redirected or inconsistent, stop and verify the issuer's links. No automatic retry or substitute feed is used. Raw data stays in memory. Keep any saved report outside the repository.
+
+1. Check the candidate's workbook digest, publication and capture dates, next release and normalized cells against the steps above. The digest identifies the workbook member inside the ZIP. A conflicting record ID requires investigation. A repeated observation is not another monthly sample.
+2. Compare `inDatedEdition` with `existingHistory` and `withCandidate`. The first reports the workbook's leading period. The latter two replay local knowledge at the end of the capture day, before and after adding the candidate in memory. Inspect `changes` separately for each period. A new month and a revision of a year-ago month are separate events. A later observation may supersede the dated value.
+3. Reconstruct the monthly example independently using the kWh load and rent in [source.json](source.json). Report both the rent threshold and whether the decision changes. Escalate disagreements about quality, scope or a reversal. The monthly table cannot establish a facility tariff or a revision for an unlisted month.
+4. Keep failed main-branch attempts in the weekly review. This tool has no path to publication. Accepting new history requires separate review and an owner decision. Never edit the original backfill or place workbook records under `checks/`.
