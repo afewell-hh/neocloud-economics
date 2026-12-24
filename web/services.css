@@ -150,6 +150,12 @@ button:disabled { cursor:default; opacity:.55 }
 #replay p { font-size:14px }
 #replay .tools { margin-top:14px }
 #replay .row { flex-wrap:wrap }
+#rateReview { padding:16px; border:1px solid var(--line); border-radius:12px; margin-bottom:16px }
+#rateReview h3 { margin:0; font-size:18px }
+#rateReview p { margin:6px 0 }
+#ratePair:not([hidden]) { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr)); gap:12px; margin:12px 0 }
+#ratePair div { background:var(--paper); padding:12px; border-radius:8px; font-size:14px }
+#ratePair strong { display:block; font-size:24px; color:#12359c }
 #original { color:var(--ink); font-weight:600 }
 .bridge { display:grid; grid-template-columns:1fr 1fr 1fr; gap:12px; margin:16px 0 }
 .bridge div { padding:14px 18px; border-radius:10px; background:var(--paper) }
