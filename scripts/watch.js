@@ -26,16 +26,24 @@ async function tokens(){
     return proposed(JSON.parse(Buffer.concat(chunks).toString()).data);
   }catch{return [{source:'router',status:'unavailable',reason:'request_or_schema_failed'}];}
 }
+// Daily move keeps the monitor's previous-publication basis. The release basis is separate.
+// Top-level status is the release disposition, escalated to review by either basis.
+function compareRelease(e,pinned){
+  e.daily={basis:'previous_published_observation',status:e.status,changeBps:e.changeBps,baseline:e.baseline};
+  const changeBps=Math.round((e.current.value-pinned)*100);
+  const flagged=Math.abs(changeBps)>=50;
+  e.release={basis:'released_yield',status:flagged?'review':changeBps?'proposed':'unchanged',changeBps,pinned};
+  e.pinned=pinned;
+  e.status=e.daily.status==='review'||flagged?'review':e.release.status;
+  return e;
+}
 async function watch(){
   validateAll();
   const [r,extra]=await Promise.all([monitor(),tokens()]);
   r.snapshot=book.version;r.due=due(book,r.checkedAt.slice(0,10));r.events.push(...extra);
   const reference=book.inputs.find(x=>x.id==='yield3y');
   const treasury=r.events.find(x=>x.source==='treasury_3year_par_yield');
-  if(treasury?.current){
-    treasury.pinned=reference.value;
-    if(treasury.status!=='review')treasury.status=treasury.current.value===reference.value?'unchanged':'proposed';
-  }
+  if(treasury?.current)compareRelease(treasury,reference.value);
   for(const e of r.events){
     const v=e.value??e.current?.value??e.reason;
     e.eventId=[book.version,e.source,e.current?.date||r.checkedAt.slice(0,10),v].join('/');
@@ -43,10 +51,11 @@ async function watch(){
   }
   fs.writeFileSync('events.json',JSON.stringify(r,null,2)+'\n');
   if(process.env.GITHUB_STEP_SUMMARY){
-    const lines=r.events.map(e=>'- '+e.source+' · '+e.status);
+    const lines=r.events.map(e=>'- '+e.source+' · '+e.status+(e.release?
+      ' · vs previous publication '+e.daily.status+' '+e.daily.changeBps+' bp · vs release '+e.release.status+' '+e.release.changeBps+' bp':''));
     lines.push(...r.due.map(x=>'- Due for review · '+x.key+' · '+x.due));
     fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,lines.join('\n')+'\n');
   }
 }
-module.exports={proposed};
+module.exports={proposed,compareRelease};
 if(require.main===module)watch();

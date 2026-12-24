@@ -66,7 +66,11 @@ function b300(json) {
   const item = one(body?.items);
   check(!body.hasMore && item?.partNumber === 'B112237' && /\bGPU\b.*\bB300\b/i.test(item.displayName));
   check(/^GPU Per Hour$/i.test(item.metricName), 'unexpected_unit');
-  const currency = one(item.prices);
+  // The endpoint nests prices under currencyCodeLocalizations; older fixtures use item.prices.
+  // Accept exactly one form, never both.
+  const hasNew = item.currencyCodeLocalizations !== undefined;
+  check(hasNew !== (item.prices !== undefined));
+  const currency = one(hasNew ? item.currencyCodeLocalizations : item.prices);
   check(currency?.currencyCode === 'USD', 'unexpected_unit');
   const price = one(currency.prices);
   check(price?.model === 'PAY_AS_YOU_GO' && price.rangeMin == null &&

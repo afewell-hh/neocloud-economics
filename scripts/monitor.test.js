@@ -80,3 +80,30 @@ test('network and HTTP failures do not expose response bodies or exception text'
   assert.deepEqual(result.events.map(e => e.status), ['unavailable', 'unavailable']);
   assert.doesNotMatch(JSON.stringify(result), /PRIVATE|current/);
 });
+test('accepts the endpoint form and the old form alone, rejecting ambiguity', () => {
+  const real = (value = 15, entries) => JSON.stringify({ items: [{
+    partNumber: 'B112237', displayName: 'Oracle Cloud Infrastructure - Compute - GPU - B300',
+    metricName: 'GPU Per Hour', currencyCodeLocalizations: entries ?? [{ currencyCode: 'USD',
+      prices: [{ model: 'PAY_AS_YOU_GO', value }] }] }] });
+  assert.equal(b300(real(12.5)), 12.5);
+  assert.equal(b300(real('12.5')), 12.5);
+  assert.equal(b300(quote(15)), 15);
+  const usd = { currencyCode: 'USD', prices: [{ model: 'PAY_AS_YOU_GO', value: 15 }] };
+  const both = JSON.parse(real()); both.items[0].prices = [usd];
+  for (const json of [real(15, [usd, usd]), real(15, [usd, { ...usd, currencyCode: 'EUR' }]),
+    real(15, [{ ...usd, currencyCode: 'EUR' }]), real(15, []), real(0), real(-1), real(1e999),
+    real(15, [{ currencyCode: 'USD', prices: [usd.prices[0], usd.prices[0]] }]),
+    real(15, [{ currencyCode: 'USD', prices: [{ model: 'PAY_AS_YOU_GO', value: 15, rangeMin: 1 }] }]),
+    JSON.stringify(both), real().replace('GPU Per Hour', 'Node Per Hour'),
+    real().replace('B112237', 'B110979'), real().replace('GPU - B300', 'GPU - GB300')]) {
+    assert.throws(() => b300(json));
+  }
+});
+test('endpoint-shaped Oracle response flows through monitor', async () => {
+  const body = JSON.stringify({ items: [{ partNumber: 'B112237',
+    displayName: 'Oracle Cloud Infrastructure - Compute - GPU - B300', metricName: 'GPU Per Hour',
+    currencyCodeLocalizations: [{ currencyCode: 'USD', prices: [{ model: 'PAY_AS_YOU_GO', value: 15 }] }] }] });
+  const { events: [, price] } = await simulate(feed(['2026-12-01', 4], ['2026-11-30', 4]), body);
+  assert.equal(price.status, 'unchanged');
+  assert.equal(price.current.value, 15);
+});
