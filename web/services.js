@@ -45,10 +45,60 @@ function compareServices(E, book, fabric, rate, share, gap, energy, ramp=null) {
     }
     return {
       name:['Wholesale','License','Build'][i], npv, launch, fee:r.sw.fee, monthly:r.sw.monthly,
-      costs, billed, received, cost:billed ? tco/billed : null, feasible:r.q.enough && lowest >= -0.00001
+      costs, billed, received, lowest, tco, cost:billed ? tco/billed : null, feasible:r.q.enough && lowest >= -0.00001
     };
   });
+  if (ramp?.campaign) paths.push(earlyBuild(E,p,fabric,decision,ramp,paths[2]));
   return {paths, decision, p};
+}
+
+// Early selling affects only additional build demand during the ramp. At 0%
+// conversion we still pay the agreed fee and follow the original sales path.
+function earlyShare(ramp,steady,age) {
+  const {opening,months,campaign} = ramp;
+  const normal = Math.min(age,months);
+  const extra = Math.min(age+campaign.months,months)-normal;
+  return opening+(steady-opening)*(normal+extra*campaign.conversion/100)/months;
+}
+
+function earlyBuild(E,p,fabric,decision,ramp,base) {
+  const validator = typeof module !== 'undefined' ? require('./decisions') : ServiceDecisions;
+  const {spend} = validator.validateCampaign(ramp.campaign,p);
+  const r = E.project(p,fabric,'build',decision);
+  const discount = m => (1+p.hurdle/100)**(m/12);
+  let billed=0, received=0, energy=0, npv=-r.q.capex, tco=r.q.capex;
+  let cash=r.q.cash, before=cash, after=Infinity;
+  for (const row of r.rows) {
+    const age = row.m-base.launch;
+    // Use the original month, including the fleet's price decay, with its revised load.
+    const x = age>=0 && age<ramp.months ?
+      E.project({...p,managedFill:earlyShare(ramp,p.managedFill,age)},fabric,'build',decision).rows[row.m-1] : row;
+    npv += (x.sales-x.op-x.fee+x.sale)/discount(row.m);
+    billed += x.volume;
+    received += x.sales;
+    energy += x.energy;
+    tco += x.op+x.fee-x.sale;
+    cash += x.net;
+    if (row.m<decision) before = Math.min(before,cash);
+    else after = Math.min(after,cash);
+  }
+  const costs = {...base.costs,Electricity:energy,'Early sales':spend};
+  const available = r.q.enough && before>=0 ? after : null;
+  return {...base,name:'Pre-sell',costs,billed,received,lowest:Math.min(before,after-spend),tco:tco+spend,cost:(tco+spend)/billed,
+    npv:npv-spend/discount(decision), grossNPV:npv, available,
+    feasible:available!==null && available>=spend-1e-5};
+}
+
+// Limits are in nominal dollars at decision close. The best alternative includes
+// building without a campaign, even when that already beats licensing.
+function campaignLimits({paths,p,decision}) {
+  const alternative = paths.slice(0,3).reduce((a,b)=>a.npv>=b.npv ? a : b);
+  const {grossNPV,available} = paths[3];
+  const factor = (1+p.hurdle/100)**(decision/12);
+  const ranking = (grossNPV-alternative.npv)*factor;
+  const target = grossNPV*factor;
+  const limit = Math.min(ranking,target,available??-Infinity);
+  return {alternative,ranking,target,available,ceiling:limit < -1e-5 ? null : Math.max(0,Math.floor(limit+1e-6))};
 }
 
 // For a fixed rate the monthly model is affine in billed share, including the gap case.
@@ -89,13 +139,16 @@ function reviewDate(source) {
   return new Date(Date.parse(source.checked)+source.reviewDays*86400000).toISOString().slice(0,10);
 }
 
-if (typeof module !== 'undefined') module.exports = {compareServices,demandCurve,powerPoints,reviewDate};
+if (typeof module !== 'undefined') module.exports = {campaignLimits,earlyShare,compareServices,demandCurve,powerPoints,reviewDate};
 if (typeof document !== 'undefined') {
   const E = Economics;
   const byId = id => document.getElementById(id);
   const fill = byId('fill'), price = byId('rate'), fabric = byId('fabric'), gap = byId('gap');
   const gradual = byId('gradual'), opening = byId('opening'), duration = byId('duration');
   const defaults = E.params(CATALOG);
+  const early = byId('early'), ahead = byId('ahead'), convert = byId('conversion'), spend = byId('spend');
+  ahead.max = defaults.buildTime-defaults.buyTime;
+  spend.max = defaults.budget;
   const money = (n,d=0) => (n<0?'−':'')+'$'+Math.abs(n).toLocaleString('en-US',{minimumFractionDigits:d,maximumFractionDigits:d});
   const millions = n => Math.abs(n)<100000 ? money(n) : money(n/1e6,2)+'M';
   const signed = n => (n>0?'+':'')+millions(n);
@@ -204,8 +257,12 @@ if (typeof document !== 'undefined') {
     stateName[c.power.region]+' '+c.power.period+' '+c.power.quality+' · '+c.power.issued+' · '+cents(c.power.usdPerKWh) :
     'Catalog electricity · '+cents(defaults.energy);
   const growthLabel = c => c.ramp ? c.ramp.opening+'% at launch, '+c.ramp.months+' months to steady sales' : 'instant sales';
+  const campaignLabel = c => {
+    const a = c.ramp?.campaign;
+    return a ? 'Pre-sell '+a.months+' mo · '+a.conversion+'% conversion · '+money(a.spend) : 'No pre-sales';
+  };
   const describe = c => E.fabrics[c.fabric].name+' · '+money(c.rate,2)+'/GPU-hour · '+c.share+'% billed · '+
-    (c.gap?'license gap':growthLabel(c))+' · '+describePower(c);
+    (c.gap?'license gap':growthLabel(c))+' · '+(c.ramp?.campaign ? campaignLabel(c)+' · ' : '')+describePower(c);
   const lead = paths => paths.reduce((a,b)=>a.npv>=b.npv ? a : b);
   const amount = n => (n>0?'+':'')+money(n);
   function apply(c) {
@@ -214,6 +271,10 @@ if (typeof document !== 'undefined') {
     fabric.value = c.fabric;
     gap.checked = c.gap;
     gradual.checked = !!c.ramp;
+    early.checked = !!c.ramp?.campaign;
+    ahead.value = c.ramp?.campaign?.months ?? 2;
+    convert.value = c.ramp?.campaign?.conversion ?? 80;
+    spend.value = c.ramp?.campaign?.spend ?? 100000;
     opening.max = c.share;
     opening.value = c.ramp?.opening ?? Math.min(75,c.share);
     duration.value = c.ramp?.months ?? 6;
@@ -227,14 +288,14 @@ if (typeof document !== 'undefined') {
     if (!baseline) return;
     const before = library.run(baseline,compareServices);
     const prior = lead(before), latest = lead(paths);
-    const same = paths[before.indexOf(prior)];
+    const same = paths[before.indexOf(prior)] || paths[2];
     const {fields,revised} = ServiceDecisions.changes(baseline,current);
     const target = defaults.hurdle+'% return target';
     const shift = (prior.npv>=0)!==(same.npv>=0);
     const name = prior.name;
     const newer = library.revision(baseline);
     label('category',origin+' · '+(revised?'Same-month revision':fields.length?'Scenario comparison':'Original decision'));
-    const verb = {License:'Licensing',Build:'Building',Wholesale:'Wholesale'};
+    const verb = {'Pre-sell':'Pre-selling',License:'Licensing',Build:'Building',Wholesale:'Wholesale'};
     const title = latest.name===name ? verb[name]+' still leads' : verb[latest.name]+' overtakes '+verb[name].toLowerCase();
     const change = latest.name===name ? ' and now ' : '. '+verb[name]+' now ';
     label('finding',!fields.length ? verb[name]+' leads in the original scenario' :
@@ -243,10 +304,11 @@ if (typeof document !== 'undefined') {
       baseline.power.usdPerKWh,prior.npv,current.power.usdPerKWh,same.npv) : null;
     label('reason',revised ? 'Only the '+stateName[current.power.region]+' electricity price changed. Each run uses one monthly industrial average for 36 months.'+
       (threshold===null?'':' '+verb[name]+' meets the target at about '+(threshold*100).toFixed(3)+'¢/kWh.') :
+      name!==same.name ? 'Pre-sales are off. The current column shows the build without the campaign.' :
       fields.length ? 'The comparison follows the original leader across both scenarios. Each result uses the same catalog and model.' :
       'Change an assumption below to compare the same investment.'+(newer?' A later publication covers the same state and month.':''));
     function metric(id,description,path) {
-      label(id+'Title',description+' · '+name+' NPV');
+      label(id+'Title',description+' · '+path.name+' NPV');
       label(id,amount(path.npv));
       byId(id).dataset.pass = String(path.npv>=0);
       label(id+'Note',(path.npv>=0?'Meets ':'Misses ')+target+(path.feasible?'':' · Cash or power check failed'));
@@ -258,7 +320,7 @@ if (typeof document !== 'undefined') {
     label('differenceNote',revised ? cents(baseline.power.usdPerKWh)+' → '+cents(current.power.usdPerKWh) :
       latest.name===name ? 'Same leading option' : 'New leader · '+latest.name);
     label('original','Original · '+describe(baseline));
-    const edits = {ramp:growthLabel(current),rate:money(current.rate,2)+'/GPU-hour',share:current.share+'% billed',fabric:E.fabrics[current.fabric].name,
+    const edits = {campaign:campaignLabel(current),ramp:growthLabel(current),rate:money(current.rate,2)+'/GPU-hour',share:current.share+'% billed',fabric:E.fabrics[current.fabric].name,
       gap:current.gap?'license gap':'no gap',power:describePower(current)};
     label('edits',fields.length?'Changed to · '+fields.map(k=>edits[k]).join(' · '):'Catalog '+CATALOG.version+' · Original inputs restored');
     byId('revise').hidden = !newer || (revised && newer.power.issued===current.power.issued);
@@ -353,7 +415,7 @@ if (typeof document !== 'undefined') {
     label('profile',opening+'% at launch, reaching '+share+'% after '+period+'. Both shares use total fleet hours.');
     label('needed','Launch sales needed for a '+p.hurdle+'% annual return');
     label('capacity','Your opening month bills '+hours(total*opening/100)+' of '+hours(total)+' GPU-hours. Cash and power are checked separately.');
-    byId('hurdles').innerHTML = paths.map((r,i) => {
+    byId('hurdles').innerHTML = paths.slice(0,3).map((r,i) => {
       if (!i) return '';
       const target = curve.targets[i];
       const minimum = target===null ? 'Unreachable' :
@@ -368,22 +430,85 @@ if (typeof document !== 'undefined') {
         ' '+comparison+'</small></article>';
     }).join('');
     const dates = r => 'month '+r.launch+' to '+(r.launch+months);
-    label('calendar','Licensing grows from '+dates(paths[1])+'. Building grows from '+dates(paths[2])+'. Growth starts at each launch, so a later launch gets no extra sales credit for the wait.');
+    label('calendar',ramp.campaign ?
+      'Licensing opens in month '+paths[1].launch+'. Both build options open in month '+paths[2].launch+'. The bars show the pre-sold build. Only extra billed hours above the ordinary ramp receive the conversion adjustment.' :
+      'Licensing grows from '+dates(paths[1])+'. Building grows from '+dates(paths[2])+'. Growth starts at each launch, so a later launch gets no extra sales credit for the wait.');
     byId('steps').classList.toggle('many',months>7);
     byId('steps').innerHTML = Array.from({length:months+1},(_,j) => {
-      const level = opening+(share-opening)*j/months;
+      const level = ramp.campaign ? earlyShare(ramp,share,j) : opening+(share-opening)*j/months;
       const stamp = j ? '+'+j : 'Start';
       const value = Number(level.toFixed(1))+'%';
       return '<div title="'+stamp+' · '+hours(total*level/100)+' GPU-hours"><b>'+value+'</b>'+
         '<i style="height:'+Math.max(1,level)+'px"></i><span>'+stamp+'</span></div>';
     }).join('');
-    label('assumption','Each step is one month. Sales grow evenly and then stay at '+share+'% through month '+E.months+'. The model keeps platform costs and idle power, with no wholesale fallback. Opening requirements round up to whole billed GPU-hours and depend on this growth assumption.');
+    label('assumption',ramp.campaign ?
+      'Each step is one month. Early selling advances the build sales curve by up to the extra development time. The selected percentage of that monthly increase becomes paid usage. Both build options keep selling wholesale until launch. No early receipts, discounts or deposits. Buyer willingness to wait and pay the same rate is unverified.' :
+      'Each step is one month. Sales grow evenly and then stay at '+share+'% through month '+E.months+'. The model keeps platform costs and idle power, with no wholesale fallback. Opening requirements round up to whole billed GPU-hours and depend on this growth assumption.');
+  }
+
+  function offer(outcome,ramp) {
+    const campaign = ramp?.campaign;
+    const active = !!campaign;
+    byId('offer').hidden = !active;
+    byId('regularPlot').hidden = active;
+    byId('metrics').closest('section').classList.toggle('four',active);
+    for (const head of document.querySelectorAll('.extraColumn')) head.hidden = !active;
+    if (!active) return;
+    byId('requirements').hidden = true;
+    const {paths,p,decision} = outcome;
+    const limits = campaignLimits(outcome);
+    const {alternative,ranking,target,available,ceiling} = limits;
+    const {spend,conversion} = campaign;
+    const early = paths[3];
+    const margin = early.npv-alternative.npv;
+    const noSpend = ['wholesale','licensing','building without pre-sales'][paths.indexOf(alternative)];
+    label('limitValue',ceiling===null ? 'No budget' : money(ceiling));
+    label('limitCaption',ceiling===null ? 'Even free pre-sales would miss at least one requirement.' :
+      'Maximum whole-dollar spend in month '+decision+'. '+money(Math.abs(ceiling-spend))+
+      (spend>ceiling?' over the limit at your budget.':' left at your budget.'));
+    const checks = [['Match '+noSpend,ranking],['Earn the '+p.hurdle+'% return',target],['Stay within cash and power',available]];
+    const max = Math.max(1,...checks.map(([,v])=>v??0));
+    byId('bounds').innerHTML = checks.map(([name,v]) => {
+      const cap = v===null || v < -1e-5 ? null : Math.max(0,Math.floor(v+1e-6));
+      return '<div class="'+(cap===ceiling?'binding':'')+'"><div class="row"><span>'+name+'</span><strong>'+
+        (cap===null?'Fails at $0':money(cap))+'</strong></div><i><b style="width:'+(100*cap/max)+'%"></b></i></div>';
+    }).join('');
+    label('limitNote','The smallest amount sets the limit. The comparison includes wholesale, licensing and building without pre-sales. Spending at the limit leaves no cushion for a miss.');
+    const full = earlyBuild(E,p,fabric.value,decision,{...ramp,campaign:{...campaign,conversion:100}},paths[2]);
+    const uplift = full.grossNPV-paths[2].npv;
+    const required = alternative.npv-paths[2].npv+spend/(1+p.hurdle/100)**(decision/12);
+    const minimum = required<=1e-6 ? 0 : uplift<required-1e-6 ? null : Math.ceil(required*100/uplift-1e-9);
+    const reduced = Math.floor(conversion/2);
+    const stressed = {...ramp,campaign:{...campaign,conversion:reduced}};
+    const stress = earlyBuild(E,p,fabric.value,decision,stressed,paths[2]);
+    const lower = campaignLimits({...outcome,paths:[...paths.slice(0,3),stress]}).ceiling;
+    const match = minimum===null ? 'Even 100% conversion cannot match '+noSpend+' at this cost.' :
+      'At '+money(spend)+', matching '+noSpend+' requires '+minimum+'% of extra hours to sell, rounded up to a whole percent.';
+    label('downside',match+' At '+reduced+'% conversion, the campaign has '+money(Math.abs(stress.npv-alternative.npv))+
+      (stress.npv>=alternative.npv?' more':' less')+' in present value than '+noSpend+'. '+
+      (lower===null?'No budget meets all three limits.':'The spending limit is '+money(lower)+'.'));
+    byId('stress').disabled = reduced===conversion;
+    label('stress','Test '+reduced+'% conversion →');
+    byId('stress').onclick = () => { convert.value = reduced; update(); };
+    const increase = early.billed-paths[2].billed;
+    const first = (earlyShare(ramp,p.managedFill,0)-ramp.opening)*p.nodes*p.perNode*E.hours/100;
+    label('firstLift',Math.round(first).toLocaleString('en-US'));
+    label('totalLift',Math.round(Math.max(0,increase)).toLocaleString('en-US'));
+    label('costLift',increase>1e-6 ? money(spend/increase,2) : 'No extra hours');
+    label('extraValue','After the '+money(spend)+' expense, pre-selling changes NPV by '+amount(early.npv-paths[2].npv)+
+      ' versus an ordinary build'+(alternative===paths[2]?'':' and '+amount(margin)+' versus '+noSpend)+'.');
   }
 
   function update() {
     const share = fill.valueAsNumber, rate = price.valueAsNumber;
     opening.max = share;
     const ramp = gradual.checked ? {opening:opening.valueAsNumber,months:duration.valueAsNumber} : null;
+    if (ramp && early.checked) ramp.campaign = {months:ahead.valueAsNumber,conversion:convert.valueAsNumber,spend:spend.valueAsNumber};
+    const campaign = ramp?.campaign;
+    byId('earlyFields').hidden = !campaign;
+    label('openingLabel',campaign ? 'Base opening' : 'Billed at launch');
+    label('leadTime',ahead.value+' mo');
+    label('sold',convert.value+'%');
     byId('growthFields').hidden = !ramp;
     byId('gapControl').hidden = !!ramp;
     if (ramp) gap.checked = false;
@@ -391,8 +516,9 @@ if (typeof document !== 'undefined') {
     label('share',share+'%');
     label('first',opening.value+'%');
     label('months',duration.value+' mo');
-    const valid = price.validity.valid;
-    label('error', valid ? '' : 'Enter a rate from $'+price.min+' to $'+price.max+' with up to two decimal places.');
+    const valid = price.validity.valid && (!campaign || spend.validity.valid);
+    label('spendError',!campaign || spend.validity.valid ? '' : 'Enter whole dollars from $0 to '+money(defaults.budget)+'.');
+    label('error', price.validity.valid ? '' : 'Enter a rate from $'+price.min+' to $'+price.max+' with up to two decimal places.');
     for (const section of document.querySelectorAll('.results,.breakdown,#method')) section.hidden = !valid;
     for (const button of document.querySelectorAll('[data-fill]')) {
       button.setAttribute('aria-pressed',String(!ramp && +button.dataset.fill === share && !!button.dataset.gap === gap.checked));
@@ -405,9 +531,11 @@ if (typeof document !== 'undefined') {
     }
     const point = points[edition.value];
     const energy = point ? point[region.value] : defaults.energy;
-    const {paths,decision,p} = compareServices(E,CATALOG,fabric.value,rate,share,gap.checked,energy,ramp);
+    const outcome = compareServices(E,CATALOG,fabric.value,rate,share,gap.checked,energy,ramp);
+    const {paths,decision,p} = outcome;
     const curve = demandCurve(E,CATALOG,fabric.value,rate,gap.checked,energy,ramp ? {steady:share,months:ramp.months} : null);
     showRamp(paths,curve,ramp,share,p);
+    offer(outcome,ramp);
     const best = paths.reduce((a,b) => a.npv >= b.npv ? a : b);
     current = library.make({fabric:fabric.value,rate,share,ramp,gap:gap.checked,region:region.value,point});
     showComparison(paths);
@@ -425,11 +553,12 @@ if (typeof document !== 'undefined') {
     label('winner',best.name);
     label('delta',signed(delta));
     label('hurdle','NPV at '+p.hurdle+'% return');
-    label('npv',millions(best.npv));
+    label('npv',campaign && Math.abs(best.npv)<1e6 ? money(best.npv) : millions(best.npv));
     const result = best.npv < 0 ? 'falls short of' : 'meets';
     const why = best === paths[0] ? 'Wholesale leads at this demand level.' :
       (best === paths[1] ? 'Licensing' : 'Building')+' adds '+money(delta)+' in present value over wholesale.';
-    const message = ramp ? 'Assumed sales go from '+ramp.opening+'% to '+share+'% over '+ramp.months+' month'+(ramp.months===1?'':'s')+' after each managed launch. Wholesale stays at '+p.fill+'%.' : why;
+    const message = campaign ?
+      'With a '+money(campaign.spend)+' sales campaign, the build opens at '+earlyShare(ramp,share,0).toFixed(1)+'% billed in month '+paths[2].launch+' versus '+ramp.opening+'% without it.' : ramp ? 'Assumed sales go from '+ramp.opening+'% to '+share+'% over '+ramp.months+' month'+(ramp.months===1?'':'s')+' after each managed launch. Wholesale stays at '+p.fill+'%.' : why;
     label('verdict',message+' The full project '+result+' the '+p.hurdle+'% annual return target.'+
       (best.feasible ? '' : ' This path fails the cash or power check.'));
     label('gapText','No license sales in month '+paths[1].launch+'. Costs continue. No wholesale fallback.');
@@ -445,25 +574,28 @@ if (typeof document !== 'undefined') {
       ['Cost / billed GPU-hour',r => r.cost === null ? '—' : money(r.cost,2)],
       ['Cash and power check',r => r.feasible ? 'Pass' : 'Fail'],
       ['Change vs wholesale',r => signed(r.npv-paths[0].npv)],
-      ['Full project NPV',r => millions(r.npv)],
+      ['Full project NPV',r => campaign && Math.abs(r.npv)<1e6 ? money(r.npv) : millions(r.npv)],
       [(ramp?'Launch share':'Billed share')+' for target',(r,i) => !i ? '—' : curve.targets[i] === null ? 'Unreachable' : curve.targets[i].toFixed(2)+'%']
     ];
+    if (campaign) rows.splice(-1,1,
+      ['Early sales cost',(_,i)=>money(i===3?campaign.spend:0)],
+      ['Total cost',r=>millions(r.tco)],['Lowest cash balance',r=>millions(r.lowest)]);
     const tableRows = items => items.map(([name,format]) =>
       '<tr><th scope="row">'+name+'</th>'+paths.map((r,i)=>'<td>'+format(r,i)+'</td>').join('')+'</tr>'
     ).join('');
     byId('metrics').innerHTML = tableRows(rows);
     const perHour = (r,n) => r.billed ? money(n/r.billed,3) : '—';
     byId('items').innerHTML = tableRows([
-      ...Object.keys(paths[0].costs).map(key => [key,r => perHour(r,r.costs[key])]),
+      ...Object.keys(paths.at(-1).costs).map(key => [key,r => perHour(r,r.costs[key]??0)]),
       ['Total cost',r => r.cost === null ? '—' : money(r.cost,3)],
       ['Average revenue',r => perHour(r,r.received)],
       ['Revenue less cost',r => r.billed ? money(r.received/r.billed-r.cost,3) : '—'],
       ['Billed GPU-hours',r => Math.round(r.billed).toLocaleString('en-US')]
     ]);
-    label('cost','Cost per billed GPU-hour divides fleet purchases, operating costs and setup less resale by all billed hours across both service phases, before financing. The target row shows the approximate '+(ramp?'opening':'managed')+' share needed for zero project NPV at '+money(rate,2)+' per GPU-hour. Unreachable means even '+(ramp?share:100)+'% falls short.');
+    label('cost','Cost per billed GPU-hour divides fleet purchases, operating costs and setup less resale by all billed hours across both service phases, before financing. '+(campaign ? 'Pre-sell includes the one-time campaign cost paid at the close of month '+decision+'.' : 'The target row shows the approximate '+(ramp?'opening':'managed')+' share needed for zero project NPV at '+money(rate,2)+' per GPU-hour. Unreachable means even '+(ramp?share:100)+'% falls short.'));
     label('return','Net present value (NPV) includes the initial '+money(E.quote(p,fabric.value).capex)+' investment. Future monthly cash flows before financing are discounted at '+p.hurdle+'% annually. Zero earns that return. The change from wholesale isolates the value of switching.');
     label('billing','Wholesale starts at '+money(p.reserved*(1-p.haircut/100),2)+' per billed GPU-hour with '+p.fill+'% billed. Both prices fall '+p.decay+'% every 12 operating months from the first wholesale month. The billed share also drives power use. Idle equipment still draws power.');
-    draw = () => chart(curve,ramp ? ramp.opening : share);
+    draw = campaign ? () => {} : () => chart(curve,ramp ? ramp.opening : share);
     draw();
   }
 
@@ -482,19 +614,27 @@ if (typeof document !== 'undefined') {
     fabric.value = 'sx';
     region.value = '';
     edition.value = '';
-    gap.checked = gradual.checked = false;
+    gap.checked = gradual.checked = early.checked = false;
+    ahead.value = 2;
+    convert.value = 80;
+    spend.value = 100000;
     opening.max = defaults.managedFill;
     opening.value = Math.min(75,defaults.managedFill);
     duration.value = 6;
     update();
   }
-  for (const input of [price,fill,fabric,gap,gradual,opening,duration]) input.addEventListener('input',update);
+  for (const input of [price,fill,fabric,gap,gradual,opening,duration,early,ahead,convert,spend]) input.addEventListener('input',update);
   for (const button of document.querySelectorAll('[data-fill]')) button.addEventListener('click',() => {
-    gradual.checked = false;
+    early.checked = gradual.checked = false;
     fill.value = button.dataset.fill;
     gap.checked = !!button.dataset.gap;
     update();
   });
+  byId('advanceDemo').onclick = () => {
+    baseline = null;
+    note('');
+    apply({rate:9,share:95,fabric:'sx',gap:false,ramp:{opening:75,months:6,campaign:{months:2,conversion:80,spend:100000}}});
+  };
   byId('growthDemo').onclick = () => {
     baseline = null;
     note('');
@@ -505,6 +645,7 @@ if (typeof document !== 'undefined') {
   evidence();
   window.addEventListener('pageshow',evidence);
   reset();
+  if (location.hash==='#advance') byId('advanceDemo').click();
   if (location.hash==='#ramp') byId('growthDemo').click();
   if (location.hash==='#revision' && !byId('demo').hidden) byId('demo').click();
 }
