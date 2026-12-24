@@ -22,6 +22,22 @@ To compare a wholesale rate with each cost per billed hour, run `node scripts/re
 
 Open `dist/index.html`. Try changing reserved IT capacity from 1,000 to 600 kW. Compare the three networks on the same wholesale terms, commission a cluster and decide whether to license or build managed services after first rent. Inspect the ledger and export your scenario before resetting it.
 
+## Replay private market checks
+
+Use a full Git checkout, Node, GitHub CLI with Actions read access and `unzip`. Select completed runs from [Review market evidence](https://github.com/afewell-hh/neocloud-economics/actions/workflows/observe.yml), including failures. Before the 30-day archives expire, run these commands from the repository root. Replace the example IDs and dates for a later batch.
+
+```sh
+folder="$HOME/Documents/NeoCloud-Economics/market-review"
+(umask 077 && mkdir -p "$folder")
+gh run list --workflow observe.yml --branch main --limit 60
+node scripts/history/market.js capture "$folder" 51155359370 51421105811 51536309629
+node scripts/history/market.js report "$folder" 2026-12-22 2026-12-23
+```
+
+Capture verifies each selected main-branch run, its artifact digest and the catalog at that commit. A failed run can still contain useful observations. Reruns, expired or missing evidence, and conflicts require review. Keep the private directory outside Git. Identical deliveries leave the file intact. Files saved before an error remain available. Each receipt holds provenance, Treasury dates and changes, source statuses and failure reasons. It omits commercial amounts. Retain the receipts locally for research only.
+
+Report works offline. It groups checks by UTC retrieval day and excludes artifacts created after the last requested UTC day. A repeat marks a Treasury observation already present in the local history. The basis-point columns compare that observation with the preceding publication and with the release, respectively. Router coverage counts individual pricing fields, not independent suppliers. A missing record can also mean an incomplete import. Compare against the run list before concluding a scheduled run was missed. Manual checks do not establish scheduled delivery. Collection grants no approval and changes no release dates.
+
 ## Update one reference
 
 1. Run `node scripts/watch.js`. The runner writes a local `events.json`. The observation workflow runs daily at 13:23 UTC, on manual dispatch and on the external event types defined in [observe.yml](.github/workflows/observe.yml). External events only request fresh checks. Their supplied prices never enter the model.
