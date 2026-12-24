@@ -92,3 +92,52 @@ footer{padding:16px 0 30px;border-top:1px solid var(--rule);font-size:13px;color
  #power-months button:nth-child(even) span { display:none }
  #power-months i { left:16%; width:68% }
 }
+
+/* Two net server offers on the same catalog assumptions */
+#buy { display:grid; grid-template-columns:1fr 1.1fr; gap:20px; align-items:start }
+#buy > * { min-width:0 }
+#buy .card { margin:0 }
+#buy .bidRow { display:grid; grid-template-columns:1.3fr 1fr 1fr; gap:12px; align-items:center; font-size:15px; padding:9px 0; border-bottom:1px solid var(--rule) }
+#buy .bidHead { color:var(--light); font-size:14px; text-align:right; margin-top:8px }
+#buy .bidHead span { text-align:left }
+#buy .bidHead b { padding-right:12px }
+#buy .bidRow small { margin:0; font-size:13px }
+#buy input[type=number] { width:100%; text-align:right; appearance:textfield; min-width:0 }
+#buy input:disabled { color:var(--light); background:var(--paper) }
+#buy input:invalid { border-color:var(--down) }
+#buy .bidRow label { display:flex; justify-content:end; align-items:center; gap:8px; padding-right:12px; cursor:pointer }
+#buy input[type=checkbox] { width:19px; height:19px; min-height:0; padding:0; accent-color:var(--blue) }
+.bidOptions,.bidLimits { display:grid; grid-template-columns:1fr 1fr; gap:12px }
+.bidOptions { font-size:14px; margin-top:16px }
+.bidOptions select { display:block; width:100%; margin-top:5px }
+.bidSummary { padding:24px; color:white; background:var(--navy); border-radius:14px; margin-bottom:16px }
+.bidSummary .label { color:#83d3ff }
+.bidSummary h2 { margin-top:6px; font-size:clamp(24px,2.5vw,32px); overflow-wrap:anywhere }
+.bidSummary p,.bidSummary small { color:#c7d7ed }
+.bidSummary small { margin-top:14px; font-size:13px }
+.bidLimits { margin-top:16px }
+.bidLimits div { background:#142e53; border-radius:10px; padding:14px; color:#c7d7ed; font-size:14px; min-width:0 }
+.bidLimits strong { display:block; color:white; font-size:clamp(21px,1.9vw,28px); letter-spacing:-.6px; overflow-wrap:anywhere }
+.bidLimits .alt { width:100%; background:#bded68; border:none; margin-top:12px; font-size:14px }
+#buy table { margin-top:12px; table-layout:fixed }
+#buy th,#buy td { position:static; padding:8px; overflow-wrap:anywhere; white-space:normal }
+#buy tbody th { background:none; font-weight:500; color:var(--light) }
+.bidSource p { max-width:88ch }
+.bidSource a { text-decoration:underline; text-underline-offset:3px }
+@media(max-width:980px) {
+  #buy { grid-template-columns:1fr }
+  #buy .bidRow { grid-template-columns:1.2fr 1fr 1fr }
+}
+@media(max-width:540px) {
+  #buy .card,.bidSummary { padding:14px }
+  #buy h2 { font-size:21px }
+  #buy .bidRow { gap:6px; font-size:14px }
+  #buy input[type=number] { padding:5px; font-size:16px }
+  #buy .bidRow label { padding-right:6px }
+  #buy .bidHead b { padding-right:6px }
+  .bidOptions { grid-template-columns:1fr }
+  .bidLimits { gap:6px }
+  .bidLimits div { padding:9px }
+  .bidLimits strong { font-size:18px }
+  #buy th,#buy td { font-size:12px; padding:8px 2px }
+}

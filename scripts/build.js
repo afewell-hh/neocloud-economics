@@ -8,7 +8,7 @@ const shared='const ENGINE='+JSON.stringify(engine)+';const CATALOG='+catalog+';
 const archive=require('./history/ledger').ordered(require('../history/eia/backfill.json'));
 const {rows,decisions}=require('../web/outlook').outlook(book,engine,archive);
 const inline=value=>JSON.stringify(value).replaceAll('<','\\u003c');
-const script=shared+'const OUTLOOK='+inline(rows)+';\n'+read('web/ui.js');
+const script=shared+'const OUTLOOK='+inline(rows)+';\n'+read('web/procurement.js')+'\n'+read('web/ui.js');
 new (require('node:vm').Script)(script);
 const html=read('web/index.html').replace('/*styles*/',()=>read('web/style.css')).replace('/*code*/',()=>script);
 fs.mkdirSync('dist/releases',{recursive:true});

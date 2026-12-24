@@ -119,7 +119,7 @@ function market(){
  const v=E.params(B);
  root.innerHTML=`<section class="hero"><div class="intro"><div class="label">US market &nbsp; / &nbsp; ${B.asOf} &nbsp; / &nbsp; USD</div>
  <h1>What does a B300 cluster cost?</h1><p>Trace each number behind a 32-server cloud. Compare network designs, test a wholesale offer and see when managed services pay off.</p>
- <div class="actions"><a class="primary" href="#sim">Run the simulation</a>${button('export','Download data','alt')}</div></div>${picture()}</section>
+ <div class="actions"><a class="primary" href="#sim">Run the simulation</a><a class="alt" href="#procurement">Compare server offers</a>${button('export','Download data','alt')}</div></div>${picture()}</section>
  <div class="stats">
  ${stat('Compute purchase',short(v.server*32),'32 servers · before discounts')}
  ${stat('B300 server',short(v.server),'8 GPUs · supplier midpoint')}
@@ -204,7 +204,7 @@ function compare(){
  const v=p(), sx=E.project(v,'sx'),q=sx.q;
  return `<div class="head"><div class="label">NeoCloud Tycoon &nbsp; / &nbsp; Founder & CEO</div><h1>Build your first 256-GPU cloud</h1>
  <p>You have <b>${short(v.budget)}</b> in equity and no hardware. Order 32 HGX B300 servers and choose a network. Your goal is to recover the investment over 36 months. You’ll start by renting bare servers, then decide whether to sell managed services.</p></div>
- <div class="actions">${button('edit:server','Edit prices and financing') + button('edit:capacity','Size the facility','alt') +button('edit:reserved','Set rental terms','alt')}</div>
+ <div class="actions">${button('edit:server','Edit prices and financing') + button('edit:capacity','Size the facility','alt') +button('edit:reserved','Set rental terms','alt')}<a class="alt" href="#procurement">Compare server offers</a></div>
  <div class="stats">${stat('Net server cost',short(q.servers),v.discount+'% purchase discount')+stat('IT capacity',fmt(v.capacity)+' kW',fmt(q.peak)+' kW design demand')+stat('Wholesale price',usd(v.reserved*(1-v.haircut/100),2),v.fill+'% of hours sold')+stat('Financing',v.debt+'% debt',v.apr+'% annual interest')}</div>
  ${v.capacity<q.peak?'<div class="warn">Reserve at least '+q.peak+' kW of IT capacity to continue.</div>':''}
  <h2>Choose a compute network</h2><p>Compare the entire project on the same wholesale terms. Review each offer before committing capital.</p>
@@ -277,6 +277,7 @@ function render(){
  const page=location.hash.slice(1)||'market';
  document.querySelectorAll('nav a').forEach(a=>a.classList.toggle('active',a.hash==='#'+(page==='study'?'market':page)));
  if(page==='sim')root.innerHTML=state.f?operate():compare();
+ else if(page==='procurement')showProcurement();
  else if(page==='method')root.innerHTML=method();
  else market();
  if(page==='study')document.querySelector('#study').scrollIntoView();
