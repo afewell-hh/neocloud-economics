@@ -95,3 +95,19 @@ test('repeat evidence does not count as a new observation and conflicting IDs st
     capturedAt:captured,id:checkId(captured),values:r.values};
   assert.ok(review([...seed,observed],r).changes.every(c=>c.status==='already recorded'));
 });
+
+test('invalid archive stops with a workbook diagnostic',()=>{
+  assert.throws(()=>readZip(Buffer.from('not a zip')),error=>
+    error.status !== 0 && /Workbook review stopped:/.test(String(error.stderr)) &&
+    !/Traceback|NameError/.test(String(error.stderr)));
+});
+
+test('a same-day observation of an older issue has ambiguous publication timing',()=>{
+  const sameDay=candidate('2026-12-22','current_month',calendar.replace('23,','22,'),
+    {cells:table,sha256:'a'.repeat(64)},captured);
+  const report=review([...seed,live],sameDay);
+  assert.deepEqual(report.timingWarnings.map(w=>w.check),[live.id]);
+  assert.match(report.timingWarnings[0].reason,/Publication time unknown/);
+  assert.deepEqual(review([...seed,live],make()).timingWarnings,[]);
+  assert.equal(report.withCandidate.monthlySavingsUSD,3501.8);
+});

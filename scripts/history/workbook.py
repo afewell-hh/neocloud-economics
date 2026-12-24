@@ -5,7 +5,7 @@ import json
 import re
 import sys
 import xml.etree.ElementTree as ET
-from zipfile import ZipFile
+from zipfile import BadZipFile, ZipFile
 
 
 def require(ok, message):
@@ -60,5 +60,5 @@ if __name__ == "__main__":
     try:
         require(len(payload) <= 64 * 1024 * 1024, "oversized packet")
         print(json.dumps(read(payload)))
-    except (ValueError, IndexError, ET.ParseError, zipfile.BadZipFile) as error:
+    except (ValueError, IndexError, ET.ParseError, BadZipFile) as error:
         sys.exit("Workbook review stopped: " + str(error))

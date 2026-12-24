@@ -72,6 +72,12 @@ function review(records, r) {
   const seen = replay(proposed,'seen',cutoff);
   const printed = replay([r],'issue',r.publishedOn);
   const decision = p => p ? {period:p.period, event:p.eventId, ...example(p)} : null;
+  // The archive supplies a date, not an intraday publication timestamp.
+  // A check of an older issue on that date may have preceded publication.
+  const timingWarnings = records.filter(item=>item.adapter==='html-v1' && item.status==='ok' &&
+    item.capturedAt.slice(0,10)===r.publishedOn && item.publishedOn < r.publishedOn)
+    .map(item=>({check:item.id, capturedAt:item.capturedAt, observedEdition:item.publishedOn,
+      reason:'Same UTC date as release. Publication time unknown. No source regression established.'}));
   const changes = r.values.map(value=>{
     const prior = original.series.get(value.period);
     const after = seen.series.get(value.period);
@@ -81,7 +87,7 @@ function review(records, r) {
     return {period:value.period,status,before:decision(prior),after:decision(after)};
   });
   return {
-    reviewOnly:true, scope:source.scope, unit:source.unit, candidate:r, changes,
+    reviewOnly:true, scope:source.scope, unit:source.unit, candidate:r, changes, timingWarnings,
     inDatedEdition:decision(printed.latest), existingHistory:decision(original.latest),
     withCandidate:decision(seen.latest), dailyChecksAdded:0
   };
