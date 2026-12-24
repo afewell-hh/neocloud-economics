@@ -4,10 +4,19 @@ const ServiceDecisions = (() => {
     const key = 'neocloud.services.v1.'+book.version+'.'+engine;
     const regions = ['nv','tx'];
 
-    function make({fabric,rate,share,gap,region,point}) {
+    function make({fabric,rate,share,gap,region,point,ramp}) {
       const power = point ? {region,period:point.period,issued:point.publishedOn,
         quality:point.quality,usdPerKWh:point[region]} : null;
-      return {format:1,snapshot:book.version,engine,fabric,rate,share,gap,power};
+      const c = {format:1,snapshot:book.version,engine,fabric,rate,share,gap,power};
+      // Earlier readers must reject gradual sales rather than silently assume instant demand.
+      if (ramp) {
+        if (gap || !Number.isInteger(ramp.opening) || ramp.opening<0 || ramp.opening>share ||
+            !Number.isInteger(ramp.months) || ramp.months<1 || ramp.months>12)
+          throw Error('Invalid sales ramp.');
+        c.format = 2;
+        c.ramp = {opening:ramp.opening,months:ramp.months};
+      }
+      return c;
     }
 
     function locate(power) {
@@ -16,17 +25,17 @@ const ServiceDecisions = (() => {
     }
 
     function read(c) {
-      if (c?.format!==1 || c.snapshot!==book.version || c.engine!==engine)
+      if (![1,2].includes(c?.format) || (c.format===2 ? !c.ramp : Object.hasOwn(c,'ramp')) || c.snapshot!==book.version || c.engine!==engine)
         throw Error('This decision needs its original catalog and model edition.');
-      const {fabric,rate,share,gap,power} = c;
+      const {fabric,rate,share,gap,power,ramp} = c;
       if (typeof fabric!=='string' || !Object.hasOwn(E.fabrics,fabric) || typeof gap!=='boolean' ||
           !Number.isInteger(share) || !Number.isFinite(rate) || Number(rate.toFixed(2))!==rate)
         throw Error('Invalid decision settings.');
       E.params(book,{premium:rate,managedFill:share});
-      if (power===null) return make({fabric,rate,share,gap});
+      if (power===null) return make({fabric,rate,share,gap,ramp});
       if (!regions.includes(power?.region) || !locate(power))
         throw Error('The original electricity observation is missing or has changed.');
-      return make({fabric,rate,share,gap,region:power.region,point:locate(power)});
+      return make({fabric,rate,share,gap,ramp,region:power.region,point:locate(power)});
     }
 
     function revision(c) {
@@ -38,7 +47,7 @@ const ServiceDecisions = (() => {
     }
 
     function run(c, compare) {
-      return compare(E,book,c.fabric,c.rate,c.share,c.gap,c.power?.usdPerKWh).paths;
+      return compare(E,book,c.fabric,c.rate,c.share,c.gap,c.power?.usdPerKWh,c.ramp).paths;
     }
 
     return {key, make, read, locate, revision, run};
@@ -46,6 +55,7 @@ const ServiceDecisions = (() => {
 
   function changes(a,b) {
     const fields = ['fabric','rate','share','gap'].filter(k=>a[k]!==b[k]);
+    if (a.ramp?.opening!==b.ramp?.opening || a.ramp?.months!==b.ramp?.months) fields.push('ramp');
     const x=a.power, y=b.power;
     if (JSON.stringify(x)!==JSON.stringify(y)) fields.push('power');
     const revised = fields.length===1 && fields[0]==='power' && !!x && !!y &&

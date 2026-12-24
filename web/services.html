@@ -30,6 +30,7 @@
       <button id="export">Download inputs</button>
       <button id="import">Open file</button>
       <input type="file" id="upload" accept=".json,application/json" hidden>
+      <button id="growthDemo">Try a sales ramp →</button>
       <button id="demo">Try a price revision →</button>
     </div>
     <small id="message" role="status"></small>
@@ -63,15 +64,23 @@
         <button data-fill="65">65% billed</button><button data-fill="75">75% billed</button>
         <button data-fill="95">95% billed</button><button data-fill="95" data-gap="yes">95% + gap</button>
       </div>
-      <label for="fill" class="row">Managed hours billed <output id="share" for="fill"></output></label>
+      <label for="fill" class="row"><span id="fillLabel">Managed hours billed</span> <output id="share" for="fill"></output></label>
       <input type="range" id="fill" step="1">
       <div class="row ends"><span>0%</span><span>100%</span></div>
+      <label class="option"><input type="checkbox" id="gradual" aria-controls="growthFields"> Gradual sales ramp</label>
+      <div id="growthFields" hidden>
+        <label for="opening" class="row">Billed at launch <output id="first" for="opening"></output></label>
+        <input type="range" id="opening" min="0" max="100" step="1" value="75">
+        <label for="duration" class="row">Time to steady sales <output id="months" for="duration"></output></label>
+        <input type="range" id="duration" min="1" max="12" step="1" value="6">
+        <small id="profile"></small>
+      </div>
       <label for="rate">Managed rate per GPU-hour</label>
       <div class="price"><span>$</span><input type="number" id="rate" step="0.01" required aria-describedby="error"><span>USD</span></div>
       <small id="error" role="alert"></small>
       <label for="fabric">Network fabric</label>
       <select id="fabric"></select>
-      <label class="gap"><input type="checkbox" id="gap"><span>License launch gap<small id="gapText"></small></span></label>
+      <label class="gap" id="gapControl"><input type="checkbox" id="gap"><span>License launch gap<small id="gapText"></small></span></label>
     </section>
     <section class="card results" aria-label="Modeled results">
       <div class="summary" aria-live="polite" aria-atomic="true">
@@ -81,14 +90,25 @@
         <p id="verdict"></p><a id="override" href="#power" hidden></a>
       </div>
       <div class="plot">
-        <div class="row"><h2>When the best option changes</h2><span class="units">Project NPV · USD</span></div>
+        <div class="row"><h2 id="plotTitle">When the best option changes</h2><span class="units">Project NPV · USD</span></div>
         <div class="legend"><span>Wholesale</span><span>License</span><span>Build</span></div>
         <div id="chart"></div>
-        <div class="caption">Share of managed GPU-hours billed</div>
+        <div class="caption" id="axis">Share of managed GPU-hours billed</div>
         <p id="switches"></p>
       </div>
+      <section id="requirements" hidden aria-labelledby="needed">
+        <h2 id="needed"></h2>
+        <p id="capacity"></p>
+        <div id="hurdles"></div>
+      </section>
     </section>
   </div>
+  <section id="schedule" class="card breakdown" hidden>
+    <div class="row"><h2>From first sale to steady demand</h2><span class="units">Billed share of fleet capacity</span></div>
+    <p id="calendar"></p>
+    <div id="steps" aria-label="Monthly sales growth"></div>
+    <p id="assumption"></p>
+  </section>
   <section id="power" class="card breakdown">
     <div class="row"><h2>How much does power matter?</h2><button id="restore">Use catalog price</button></div>
     <p>Replay a monthly industrial average across all 36 months. Only electricity changes. A facility quote would also need tariffs, demand charges and rent.</p>
