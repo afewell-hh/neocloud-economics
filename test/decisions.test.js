@@ -68,3 +68,39 @@ test('a small power revision can move a project below target while the same path
   assert.ok(Math.abs(a[1].npv-b[1].npv-kWhPV*0.0018)<0.00001);
   assert.equal(zeroPrice(1,10,2,5),null);
 });
+
+test('other editions are export-only and retain original text without resolving current evidence',()=>{
+  const data = {};
+  const raw = c => '  '+JSON.stringify(c,null,2)+'\n';
+  const put = (c,id) => { data['neocloud.services.v1.'+c.snapshot+'.'+c.engine+'/'+id] = raw(c); };
+  put(nv,'current');
+  const oldCatalog = {...nv,snapshot:'2025-01-01.1',power:{...nv.power,usdPerKWh:0.12}};
+  const oldModel = {...nv,engine:'prior-model'};
+  put(oldCatalog,'catalog');
+  put(oldModel,'model');
+  const before = {...data};
+  const saved = lib.saved({...data,getItem:key=>data[key]});
+  assert.deepEqual(saved.current,[nv]);
+  assert.equal(saved.unreadable,0);
+  assert.equal(saved.archived.length,2);
+  for (const c of [oldCatalog,oldModel]) {
+    const item = saved.archived.find(a=>a.snapshot===c.snapshot && a.model===c.engine);
+    assert.equal(item.raw,raw(c));
+    assert.throws(()=>lib.read(JSON.parse(item.raw)),/original catalog and model/);
+  }
+  assert.deepEqual(data,before);
+});
+
+test('corrupt saves and mismatched keys cannot hide valid decisions or bypass edition checks',()=>{
+  const data = {
+    unrelated:'other app',
+    [lib.key+'/valid']:JSON.stringify(nv),
+    [lib.key+'/corrupt']:'{',
+    [lib.key+'/changed']:JSON.stringify({...nv,power:{...nv.power,usdPerKWh:1}}),
+    [lib.key+'/foreign']:JSON.stringify({...nv,engine:'older'}),
+    [lib.key+'2/wrong']:JSON.stringify(nv),
+    [lib.key+'2/broken']:'null'
+  };
+  assert.deepEqual(lib.saved({...data,getItem:key=>data[key]}),{current:[nv],archived:[],unreadable:5});
+  assert.throws(()=>lib.saved({...data,getItem(){ throw Error('Storage unavailable'); }}),/unavailable/);
+});

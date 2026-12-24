@@ -28,7 +28,8 @@ const ServiceDecisions = (() => {
   }
 
   function library(E, book, engine, points) {
-    const key = 'neocloud.services.v1.'+book.version+'.'+engine;
+    const prefix = 'neocloud.services.v1.';
+    const key = prefix+book.version+'.'+engine;
     const regions = ['nv','tx'];
 
     function make({fabric,rate,share,gap,region,point,ramp}) {
@@ -86,7 +87,34 @@ const ServiceDecisions = (() => {
       return compare(E,book,c.fabric,c.rate,c.share,c.gap,c.power?.usdPerKWh,c.ramp).paths;
     }
 
-    return {key, make, read, locate, revision, run};
+    // Only the matching edition can validate settings and resolve evidence.
+    // For other editions inspect the envelope and retain the exact stored text.
+    function saved(storage) {
+      const current = [], archived = [];
+      let unreadable = 0;
+      for (const id of Object.keys(storage).filter(k=>k.startsWith(prefix)).sort()) {
+        const raw = storage.getItem(id);
+        try {
+          const c = JSON.parse(raw);
+          if (id.startsWith(key+'/')) {
+            current.push(read(c));
+            continue;
+          }
+          const {snapshot,engine:model,fabric,rate,share} = c;
+          const edition = prefix+snapshot+'.'+model;
+          if (![snapshot,model,fabric].every(v=>typeof v==='string' && v && !v.includes('/')) ||
+              !id.startsWith(edition+'/') || !Number.isInteger(c.format) ||
+              !Number.isFinite(rate) || !Number.isFinite(share)) {
+            unreadable++;
+            continue;
+          }
+          archived.push({snapshot,model,fabric,rate,share,raw});
+        } catch { unreadable++; }
+      }
+      return {current,archived,unreadable};
+    }
+
+    return {key, make, read, locate, revision, run, saved};
   }
 
   function changes(a,b) {
