@@ -1,11 +1,24 @@
 // Saved cases contain inputs and stable source identifiers. Always recompute results.
 const ServiceDecisions = (() => {
-  function validateCampaign(campaign,p) {
+  // Fleet age starts at wholesale. The last discounted month is the cheapest.
+  function maxCents(p,duration) {
+    const years = Math.floor((p.buildTime+duration)/12);
+    return Math.floor(100*p.premium*(1-p.decay/100)**years+1e-8);
+  }
+
+  function validateCampaign(campaign,p,duration) {
     const {months,conversion,spend} = campaign;
     if (!Number.isInteger(months) || months<1 || months>p.buildTime-p.buyTime ||
         !Number.isInteger(conversion) || conversion<0 || conversion>100 ||
         !Number.isSafeInteger(spend) || spend<0 || spend>p.budget) throw Error('Check early sales terms.');
-    return {months,conversion,spend};
+    const terms = {months,conversion,spend};
+    if (Object.hasOwn(campaign,'discount')) {
+      const {scope,cents} = campaign.discount || {};
+      if (!['extra','all'].includes(scope) || !Number.isSafeInteger(cents) || cents<0 ||
+          !Number.isInteger(duration) || cents>maxCents(p,duration)) throw Error('Check the hourly discount.');
+      terms.discount = {scope,cents};
+    }
+    return terms;
   }
 
   function library(E, book, engine, points) {
@@ -24,8 +37,8 @@ const ServiceDecisions = (() => {
         c.format = 2;
         c.ramp = {opening:ramp.opening,months:ramp.months};
         if (Object.hasOwn(ramp,'campaign')) {
-          c.format = 3;
-          c.ramp.campaign = validateCampaign(ramp.campaign,E.params(book));
+          c.ramp.campaign = validateCampaign(ramp.campaign,E.params(book,{premium:rate}),ramp.months);
+          c.format = c.ramp.campaign.discount ? 4 : 3;
         }
       }
       return c;
@@ -37,8 +50,9 @@ const ServiceDecisions = (() => {
     }
 
     function read(c) {
-      if (![1,2,3].includes(c?.format) || (c.format===1 ? Object.hasOwn(c,'ramp') : !c.ramp) ||
-          (c.format===3)!==Object.hasOwn(c.ramp||{},'campaign') || c.snapshot!==book.version || c.engine!==engine)
+      if (![1,2,3,4].includes(c?.format) || (c.format===1 ? Object.hasOwn(c,'ramp') : !c.ramp) ||
+          (c.format>=3)!==Object.hasOwn(c.ramp||{},'campaign') ||
+          (c.format===4)!==Object.hasOwn(c.ramp?.campaign||{},'discount') || c.snapshot!==book.version || c.engine!==engine)
         throw Error('This decision needs its original catalog and model edition.');
       const {fabric,rate,share,gap,power,ramp} = c;
       if (typeof fabric!=='string' || !Object.hasOwn(E.fabrics,fabric) || typeof gap!=='boolean' ||
@@ -81,6 +95,6 @@ const ServiceDecisions = (() => {
     if (first===last || (first>=0)===(last>=0)) return null;
     return x+(y-x)*first/(first-last);
   }
-  return {library,changes,zeroPrice,validateCampaign};
+  return {library,changes,zeroPrice,validateCampaign,maxCents};
 })();
 if (typeof module!=='undefined') module.exports = ServiceDecisions;

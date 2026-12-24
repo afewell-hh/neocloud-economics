@@ -30,9 +30,10 @@
       <button id="export">Download inputs</button>
       <button id="import">Open file</button>
       <input type="file" id="upload" accept=".json,application/json" hidden>
-      <button id="advanceDemo">Test pre-sales →</button>
-      <button id="growthDemo">Try a sales ramp →</button>
-      <button id="demo">Try a price revision →</button>
+      <button id="discountDemo">Discounts →</button>
+      <button id="advanceDemo">Pre-sales →</button>
+      <button id="growthDemo">Sales ramp →</button>
+      <button id="demo">Price revision →</button>
     </div>
     <small id="message" role="status"></small>
     <section id="replay" hidden aria-label="Decision comparison">
@@ -85,6 +86,12 @@
           <label for="spend">One-time sales cost · USD</label>
           <input type="number" id="spend" value="100000" min="0" step="1" required aria-describedby="spendError">
           <small id="spendError" role="alert"></small>
+          <label class="option campaignToggle"><input type="checkbox" id="rebate" aria-controls="rebateFields"> Discount ramp hours</label>
+          <div id="rebateFields" hidden>
+            <label for="off">US cents off per GPU-hour</label>
+            <input type="number" id="off" min="0" step="1" required aria-describedby="offError">
+            <small id="offError" role="alert"></small>
+          </div>
         </div>
       </div>
       <label for="rate">Managed rate per GPU-hour</label>
@@ -102,6 +109,16 @@
         <p id="verdict"></p><a id="override" href="#power" hidden></a>
       </div>
       <section id="offer" hidden aria-labelledby="offerTitle">
+        <section id="pricing" hidden aria-labelledby="scopeTitle">
+          <div class="eyebrow" id="period"></div>
+          <h2 id="scopeTitle"></h2>
+          <p id="reference"></p>
+          <div id="offers" role="group" aria-label="Choose which managed hours get the discount">
+            <button id="extra" type="button"></button>
+            <button id="all" type="button"></button>
+          </div>
+          <small id="terms"></small>
+        </section>
         <div class="eyebrow">Build with early sales</div>
         <h2 id="offerTitle">What can you spend to win customers?</h2>
         <div id="limitBox" aria-live="polite">
@@ -119,9 +136,9 @@
         <div id="lift">
           <div><small>Extra launch hours</small><strong id="firstLift"></strong></div>
           <div><small>Extra hours over 36 months</small><strong id="totalLift"></strong></div>
-          <div><small>Sales cost per extra hour</small><strong id="costLift"></strong></div>
+          <div><small>Upfront cost per extra hour</small><strong id="costLift"></strong></div>
         </div>
-        <small>Hours are billed GPU-hours. The modeled gain assumes buyers wait for launch and pay the same rate.</small>
+        <small>Hours are billed GPU-hours. The upfront cost excludes discounts. Buyer willingness to wait and pay the modeled price is unverified.</small>
       </section>
       <div class="plot" id="regularPlot">
         <div class="row"><h2 id="plotTitle">When the best option changes</h2><span class="units">Project NPV · USD</span></div>

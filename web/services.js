@@ -63,11 +63,15 @@ function earlyShare(ramp,steady,age) {
 
 function earlyBuild(E,p,fabric,decision,ramp,base) {
   const validator = typeof module !== 'undefined' ? require('./decisions') : ServiceDecisions;
-  const {spend} = validator.validateCampaign(ramp.campaign,p);
+  const {spend,discount:offer} = validator.validateCampaign(ramp.campaign,p,ramp.months);
+  const exposure = () => ({hours:0,pvHours:0,cashCap:Infinity});
+  const scopes = {extra:exposure(),all:exposure()};
+  const selected = scopes[offer?.scope];
+  const off = (offer?.cents ?? 0)/100;
   const r = E.project(p,fabric,'build',decision);
   const discount = m => (1+p.hurdle/100)**(m/12);
   let billed=0, received=0, energy=0, npv=-r.q.capex, tco=r.q.capex;
-  let cash=r.q.cash, before=cash, after=Infinity;
+  let cash=r.q.cash, before=cash, after=Infinity, fullLow=cash;
   for (const row of r.rows) {
     const age = row.m-base.launch;
     // Use the original month, including the fleet's price decay, with its revised load.
@@ -80,11 +84,31 @@ function earlyBuild(E,p,fabric,decision,ramp,base) {
     tco += x.op+x.fee-x.sale;
     cash += x.net;
     if (row.m<decision) before = Math.min(before,cash);
-    else after = Math.min(after,cash);
+    else {
+      fullLow = Math.min(fullLow,cash-spend);
+      // The same cents come off each eligible hour after fleet price decay.
+      if (age>=0 && age<ramp.months) {
+        const ordinary = ramp.opening+(p.managedFill-ramp.opening)*age/ramp.months;
+        const extra = Math.max(0,earlyShare(ramp,p.managedFill,age)-ordinary)*r.q.gpus*E.hours/100;
+        scopes.extra.hours += extra;
+        scopes.extra.pvHours += extra/discount(row.m);
+        scopes.all.hours += x.volume;
+        scopes.all.pvHours += x.volume/discount(row.m);
+      }
+      // Lost receipts still reduce cash after the offer expires.
+      for (const scope of Object.values(scopes)) {
+        if (scope.hours>0) scope.cashCap = Math.min(scope.cashCap,(cash-spend)/scope.hours);
+      }
+      after = Math.min(after,cash-off*(selected?.hours ?? 0));
+    }
   }
+  const invoice = {scopes,maxCents:validator.maxCents(p,ramp.months),
+    fullNPV:npv-spend/discount(decision),funded:r.q.enough && Math.min(before,fullLow)>=-1e-5};
+  received -= off*(selected?.hours ?? 0);
+  npv -= off*(selected?.pvHours ?? 0);
   const costs = {...base.costs,Electricity:energy,'Early sales':spend};
   const available = r.q.enough && before>=0 ? after : null;
-  return {...base,name:'Pre-sell',costs,billed,received,lowest:Math.min(before,after-spend),tco:tco+spend,cost:(tco+spend)/billed,
+  return {...base,name:'Pre-sell',invoice,costs,billed,received,lowest:Math.min(before,after-spend),tco:tco+spend,cost:(tco+spend)/billed,
     npv:npv-spend/discount(decision), grossNPV:npv, available,
     feasible:available!==null && available>=spend-1e-5};
 }
@@ -99,6 +123,18 @@ function campaignLimits({paths,p,decision}) {
   const target = grossNPV*factor;
   const limit = Math.min(ranking,target,available??-Infinity);
   return {alternative,ranking,target,available,ceiling:limit < -1e-5 ? null : Math.max(0,Math.floor(limit+1e-6))};
+}
+
+function discountLimits(outcome,cents) {
+  const {alternative} = campaignLimits(outcome);
+  const {scopes,maxCents,fullNPV,funded} = outcome.paths[3].invoice;
+  const room = fullNPV-Math.max(0,alternative.npv);
+  return Object.entries(scopes).map(([scope,{hours,pvHours,cashCap}]) => {
+    const cap = Math.min(maxCents,100*cashCap,100*room/pvHours);
+    const ceiling = !funded || room < -1e-5 || !hours ? null : Math.max(0,Math.floor(cap+1e-8));
+    const npv = fullNPV-cents/100*pvHours;
+    return {scope,hours,ceiling,loss:cents/100*hours,npv,margin:npv-alternative.npv};
+  });
 }
 
 // For a fixed rate the monthly model is affine in billed share, including the gap case.
@@ -139,7 +175,7 @@ function reviewDate(source) {
   return new Date(Date.parse(source.checked)+source.reviewDays*86400000).toISOString().slice(0,10);
 }
 
-if (typeof module !== 'undefined') module.exports = {campaignLimits,earlyShare,compareServices,demandCurve,powerPoints,reviewDate};
+if (typeof module !== 'undefined') module.exports = {discountLimits,campaignLimits,earlyShare,compareServices,demandCurve,powerPoints,reviewDate};
 if (typeof document !== 'undefined') {
   const E = Economics;
   const byId = id => document.getElementById(id);
@@ -147,6 +183,9 @@ if (typeof document !== 'undefined') {
   const gradual = byId('gradual'), opening = byId('opening'), duration = byId('duration');
   const defaults = E.params(CATALOG);
   const early = byId('early'), ahead = byId('ahead'), convert = byId('conversion'), spend = byId('spend');
+  const rebate = byId('rebate'), off = byId('off');
+  let scope = 'extra';
+  for (const key of ['extra','all']) byId(key).onclick = () => { scope = key; update(); };
   ahead.max = defaults.buildTime-defaults.buyTime;
   spend.max = defaults.budget;
   const money = (n,d=0) => (n<0?'−':'')+'$'+Math.abs(n).toLocaleString('en-US',{minimumFractionDigits:d,maximumFractionDigits:d});
@@ -259,7 +298,8 @@ if (typeof document !== 'undefined') {
   const growthLabel = c => c.ramp ? c.ramp.opening+'% at launch, '+c.ramp.months+' months to steady sales' : 'instant sales';
   const campaignLabel = c => {
     const a = c.ramp?.campaign;
-    return a ? 'Pre-sell '+a.months+' mo · '+a.conversion+'% conversion · '+money(a.spend) : 'No pre-sales';
+    return a ? 'Pre-sell '+a.months+' mo · '+a.conversion+'% conversion · '+money(a.spend)+
+      (a.discount ? ' · '+a.discount.cents+'¢ off '+(a.discount.scope==='extra'?'extra':'all')+' ramp hours' : '') : 'No pre-sales';
   };
   const describe = c => E.fabrics[c.fabric].name+' · '+money(c.rate,2)+'/GPU-hour · '+c.share+'% billed · '+
     (c.gap?'license gap':growthLabel(c))+' · '+(c.ramp?.campaign ? campaignLabel(c)+' · ' : '')+describePower(c);
@@ -275,6 +315,10 @@ if (typeof document !== 'undefined') {
     ahead.value = c.ramp?.campaign?.months ?? 2;
     convert.value = c.ramp?.campaign?.conversion ?? 80;
     spend.value = c.ramp?.campaign?.spend ?? 100000;
+    const discount = c.ramp?.campaign?.discount;
+    rebate.checked = !!discount;
+    scope = discount?.scope ?? 'extra';
+    off.value = discount?.cents ?? 10;
     opening.max = c.share;
     opening.value = c.ramp?.opening ?? Math.min(75,c.share);
     duration.value = c.ramp?.months ?? 6;
@@ -442,8 +486,36 @@ if (typeof document !== 'undefined') {
         '<i style="height:'+Math.max(1,level)+'px"></i><span>'+stamp+'</span></div>';
     }).join('');
     label('assumption',ramp.campaign ?
-      'Each step is one month. Early selling advances the build sales curve by up to the extra development time. The selected percentage of that monthly increase becomes paid usage. Both build options keep selling wholesale until launch. No early receipts, discounts or deposits. Buyer willingness to wait and pay the same rate is unverified.' :
+      'Each step is one month. Early selling advances the build sales curve by up to the extra development time. The selected percentage of that monthly increase becomes paid usage. Both build options keep selling wholesale until launch. No early receipts or deposits. The assumed sales volume stays fixed when the price changes.' :
       'Each step is one month. Sales grow evenly and then stay at '+share+'% through month '+E.months+'. The model keeps platform costs and idle power, with no wholesale fallback. Opening requirements round up to whole billed GPU-hours and depend on this growth assumption.');
+  }
+
+  function pricing(outcome,ramp,alternative) {
+    const {discount,spend} = ramp.campaign;
+    byId('pricing').hidden = !discount;
+    if (!discount) return;
+    const {launch,invoice} = outcome.paths[3];
+    const {cents,scope} = discount;
+    const last = launch+ramp.months-1;
+    label('period','Pre-sold build · '+(launch===last?'Month '+launch:'Months '+launch+'–'+last));
+    label('scopeTitle','Which hours get the '+cents+'¢ discount?');
+    label('reference','At full price, pre-selling is '+amount(invoice.fullNPV-alternative.npv)+
+      ' in NPV vs '+alternative.name+' after '+money(spend)+' in sales costs. Select an offer to apply it below.');
+    for (const row of discountLimits(outcome,cents)) {
+      const active = row.scope===scope;
+      const button = byId(row.scope);
+      const limit = !row.hours ? 'No eligible hours' : row.ceiling===null ? 'Fails even at full price' :
+        'Maximum discount · '+row.ceiling+'¢ per GPU-hour';
+      button.setAttribute('aria-pressed',String(active));
+      button.innerHTML = '<span class="row">'+(row.scope==='extra'?'Extra hours only':'All ramp hours')+
+        '<b>'+(active?'✓ Applied':'Apply →')+'</b></span>'+
+        '<strong class="'+(row.margin<0?'behind':'')+'">'+amount(row.margin)+'</strong>'+
+        '<small>NPV vs '+alternative.name+'</small><small>'+Math.round(row.hours).toLocaleString('en-US')+
+        ' GPU-hours · '+money(row.loss)+' revenue lost</small><em>'+limit+'</em>';
+    }
+    label('terms','Extra hours are modeled above the ordinary build ramp. A contract would need an agreed baseline. '+
+      'The discount comes off the prevailing rate until month '+(last+1)+' begins. Sales volume stays fixed. '+
+      'The whole-cent limit preserves the ranking, return, cash and power tests and keeps prices nonnegative.');
   }
 
   function offer(outcome,ramp) {
@@ -459,11 +531,12 @@ if (typeof document !== 'undefined') {
     const limits = campaignLimits(outcome);
     const {alternative,ranking,target,available,ceiling} = limits;
     const {spend,conversion} = campaign;
+    pricing(outcome,ramp,alternative);
     const early = paths[3];
     const margin = early.npv-alternative.npv;
     const noSpend = ['wholesale','licensing','building without pre-sales'][paths.indexOf(alternative)];
     label('limitValue',ceiling===null ? 'No budget' : money(ceiling));
-    label('limitCaption',ceiling===null ? 'Even free pre-sales would miss at least one requirement.' :
+    label('limitCaption',ceiling===null ? 'Even $0 in upfront spend would miss a requirement.' :
       'Maximum whole-dollar spend in month '+decision+'. '+money(Math.abs(ceiling-spend))+
       (spend>ceiling?' over the limit at your budget.':' left at your budget.'));
     const checks = [['Match '+noSpend,ranking],['Earn the '+p.hurdle+'% return',target],['Stay within cash and power',available]];
@@ -475,8 +548,10 @@ if (typeof document !== 'undefined') {
     }).join('');
     label('limitNote','The smallest amount sets the limit. Only the build gets an early sales campaign. Alternatives are wholesale, licensing and an ordinary build. Spending at the limit leaves no cushion for a miss.');
     const full = earlyBuild(E,p,fabric.value,decision,{...ramp,campaign:{...campaign,conversion:100}},paths[2]);
-    const uplift = full.grossNPV-paths[2].npv;
-    const required = alternative.npv-paths[2].npv+spend/(1+p.hurdle/100)**(decision/12);
+    // A discount on all hours still reduces revenue at zero conversion.
+    const zero = earlyBuild(E,p,fabric.value,decision,{...ramp,campaign:{...campaign,conversion:0}},paths[2]);
+    const uplift = full.grossNPV-zero.grossNPV;
+    const required = alternative.npv-zero.grossNPV+spend/(1+p.hurdle/100)**(decision/12);
     const minimum = required<=1e-6 ? 0 : uplift<required-1e-6 ? null : Math.ceil(required*100/uplift-1e-9);
     const reduced = Math.floor(conversion/2);
     const stressed = {...ramp,campaign:{...campaign,conversion:reduced}};
@@ -505,6 +580,9 @@ if (typeof document !== 'undefined') {
     const ramp = gradual.checked ? {opening:opening.valueAsNumber,months:duration.valueAsNumber} : null;
     if (ramp && early.checked) ramp.campaign = {months:ahead.valueAsNumber,conversion:convert.valueAsNumber,spend:spend.valueAsNumber};
     const campaign = ramp?.campaign;
+    if (campaign && rebate.checked) campaign.discount = {scope,cents:off.valueAsNumber};
+    byId('rebateFields').hidden = !campaign?.discount;
+    off.max = price.validity.valid ? ServiceDecisions.maxCents({...defaults,premium:rate},duration.valueAsNumber) : 0;
     byId('earlyFields').hidden = !campaign;
     label('openingLabel',campaign ? 'Base opening' : 'Billed at launch');
     label('leadTime',ahead.value+' mo');
@@ -516,7 +594,9 @@ if (typeof document !== 'undefined') {
     label('share',share+'%');
     label('first',opening.value+'%');
     label('months',duration.value+' mo');
-    const valid = price.validity.valid && (!campaign || spend.validity.valid);
+    const valid = price.validity.valid && (!campaign || spend.validity.valid) && (!campaign?.discount || off.validity.valid);
+    label('offError',!campaign?.discount || !price.validity.valid || off.validity.valid ? '' :
+      'Enter whole cents from 0 to '+off.max+' to keep every ramp price nonnegative.');
     label('spendError',!campaign || spend.validity.valid ? '' : 'Enter whole dollars from $0 to '+money(defaults.budget)+'.');
     label('error', price.validity.valid ? '' : 'Enter a rate from $'+price.min+' to $'+price.max+' with up to two decimal places.');
     for (const section of document.querySelectorAll('.results,.breakdown,#method')) section.hidden = !valid;
@@ -615,6 +695,9 @@ if (typeof document !== 'undefined') {
     region.value = '';
     edition.value = '';
     gap.checked = gradual.checked = early.checked = false;
+    rebate.checked = false;
+    scope = 'extra';
+    off.value = 10;
     ahead.value = 2;
     convert.value = 80;
     spend.value = 100000;
@@ -623,7 +706,7 @@ if (typeof document !== 'undefined') {
     duration.value = 6;
     update();
   }
-  for (const input of [price,fill,fabric,gap,gradual,opening,duration,early,ahead,convert,spend]) input.addEventListener('input',update);
+  for (const input of [price,fill,fabric,gap,gradual,opening,duration,early,ahead,convert,spend,rebate,off]) input.addEventListener('input',update);
   for (const button of document.querySelectorAll('[data-fill]')) button.addEventListener('click',() => {
     early.checked = gradual.checked = false;
     fill.value = button.dataset.fill;
@@ -635,6 +718,11 @@ if (typeof document !== 'undefined') {
     note('');
     apply({rate:9,share:95,fabric:'sx',gap:false,ramp:{opening:75,months:6,campaign:{months:2,conversion:80,spend:100000}}});
   };
+  byId('discountDemo').onclick = () => {
+    byId('advanceDemo').click();
+    rebate.checked = true;
+    update();
+  };
   byId('growthDemo').onclick = () => {
     baseline = null;
     note('');
@@ -645,6 +733,7 @@ if (typeof document !== 'undefined') {
   evidence();
   window.addEventListener('pageshow',evidence);
   reset();
+  if (location.hash==='#discount') byId('discountDemo').click();
   if (location.hash==='#advance') byId('advanceDemo').click();
   if (location.hash==='#ramp') byId('growthDemo').click();
   if (location.hash==='#revision' && !byId('demo').hidden) byId('demo').click();
