@@ -359,8 +359,15 @@ if (typeof document !== 'undefined') {
   const growthLabel = c => c.ramp ? c.ramp.opening+'% at launch, '+c.ramp.months+' months to steady sales' : 'instant sales';
   const campaignLabel = c => {
     const a = c.ramp?.campaign;
-    return a ? 'Pre-sell '+a.months+' mo · '+a.conversion+'% conversion · '+money(a.spend)+
-      (a.discount ? ' · '+a.discount.cents+'¢ off '+({extra:'extra hours',all:'all ramp hours',fixed:'hours above '+hoursText(a.discount.threshold)+' per month'})[a.discount.scope] : '') : 'No pre-sales';
+    if (!a) return 'No pre-sales';
+    const terms = 'Pre-sell '+a.months+' mo · '+a.conversion+'% conversion · '+money(a.spend);
+    if (!a.discount) return terms;
+    const {scope,cents,threshold} = a.discount;
+    const basis = scope==='fixed' ? 'hours above '+hoursText(threshold)+' per month' :
+      scope==='extra' ? 'extra hours' : 'all ramp hours';
+    const comparison = scope!=='fixed' && threshold!==undefined ?
+      ' · Comparison threshold only · '+hoursText(threshold)+' h/month' : '';
+    return terms+' · '+cents+'¢ off '+basis+comparison;
   };
   const describe = c => E.fabrics[c.fabric].name+' · '+money(c.rate,2)+'/GPU-hour · '+c.share+'% billed · '+
     (c.gap?'license gap':growthLabel(c))+' · '+(c.ramp?.campaign ? campaignLabel(c)+' · ' : '')+describePower(c);
