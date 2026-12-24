@@ -6,7 +6,7 @@ const ServiceDecisions = (() => {
     return Math.floor(100*p.premium*(1-p.decay/100)**years+1e-8);
   }
 
-  function validateCampaign(campaign,p,duration) {
+  function validateCampaign(campaign,p,duration,hours) {
     const {months,conversion,spend} = campaign;
     if (!Number.isInteger(months) || months<1 || months>p.buildTime-p.buyTime ||
         !Number.isInteger(conversion) || conversion<0 || conversion>100 ||
@@ -14,9 +14,15 @@ const ServiceDecisions = (() => {
     const terms = {months,conversion,spend};
     if (Object.hasOwn(campaign,'discount')) {
       const {scope,cents} = campaign.discount || {};
-      if (!['extra','all'].includes(scope) || !Number.isSafeInteger(cents) || cents<0 ||
+      if (!['extra','fixed','all'].includes(scope) || !Number.isSafeInteger(cents) || cents<0 ||
           !Number.isInteger(duration) || cents>maxCents(p,duration)) throw Error('Check the hourly discount.');
       terms.discount = {scope,cents};
+      if (scope==='fixed' || Object.hasOwn(campaign.discount,'threshold')) {
+        const {threshold} = campaign.discount;
+        if (!Number.isSafeInteger(threshold) || threshold<0 || !Number.isFinite(hours) ||
+            threshold>p.nodes*p.perNode*hours) throw Error('Check the monthly GPU-hour threshold.');
+        terms.discount.threshold = threshold;
+      }
     }
     return terms;
   }
@@ -37,8 +43,9 @@ const ServiceDecisions = (() => {
         c.format = 2;
         c.ramp = {opening:ramp.opening,months:ramp.months};
         if (Object.hasOwn(ramp,'campaign')) {
-          c.ramp.campaign = validateCampaign(ramp.campaign,E.params(book,{premium:rate}),ramp.months);
-          c.format = c.ramp.campaign.discount ? 4 : 3;
+          c.ramp.campaign = validateCampaign(ramp.campaign,E.params(book,{premium:rate}),ramp.months,E.hours);
+          const {discount} = c.ramp.campaign;
+          c.format = !discount ? 3 : Object.hasOwn(discount,'threshold') ? 5 : 4;
         }
       }
       return c;
@@ -50,9 +57,11 @@ const ServiceDecisions = (() => {
     }
 
     function read(c) {
-      if (![1,2,3,4].includes(c?.format) || (c.format===1 ? Object.hasOwn(c,'ramp') : !c.ramp) ||
+      if (![1,2,3,4,5].includes(c?.format) || (c.format===1 ? Object.hasOwn(c,'ramp') : !c.ramp) ||
           (c.format>=3)!==Object.hasOwn(c.ramp||{},'campaign') ||
-          (c.format===4)!==Object.hasOwn(c.ramp?.campaign||{},'discount') || c.snapshot!==book.version || c.engine!==engine)
+          (c.format>=4)!==Object.hasOwn(c.ramp?.campaign||{},'discount') ||
+          (c.format===5)!==Object.hasOwn(c.ramp?.campaign?.discount||{},'threshold') ||
+          c.snapshot!==book.version || c.engine!==engine)
         throw Error('This decision needs its original catalog and model edition.');
       const {fabric,rate,share,gap,power,ramp} = c;
       if (typeof fabric!=='string' || !Object.hasOwn(E.fabrics,fabric) || typeof gap!=='boolean' ||

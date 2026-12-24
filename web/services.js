@@ -61,11 +61,18 @@ function earlyShare(ramp,steady,age) {
   return opening+(steady-opening)*(normal+extra*campaign.conversion/100)/months;
 }
 
+function defaultThreshold(E,p) {
+  return Math.round(.75*p.nodes*p.perNode*E.hours);
+}
+
 function earlyBuild(E,p,fabric,decision,ramp,base) {
   const validator = typeof module !== 'undefined' ? require('./decisions') : ServiceDecisions;
-  const {spend,discount:offer} = validator.validateCampaign(ramp.campaign,p,ramp.months);
+  const {spend,discount:offer} = validator.validateCampaign(ramp.campaign,p,ramp.months,E.hours);
   const exposure = () => ({hours:0,pvHours:0,cashCap:Infinity});
   const scopes = {extra:exposure(),all:exposure()};
+  const threshold = offer?.threshold ?? defaultThreshold(E,p);
+  const months = [];
+  if (offer) scopes.fixed = exposure();
   const selected = scopes[offer?.scope];
   const off = (offer?.cents ?? 0)/100;
   const r = E.project(p,fabric,'build',decision);
@@ -92,6 +99,12 @@ function earlyBuild(E,p,fabric,decision,ramp,base) {
         const extra = Math.max(0,earlyShare(ramp,p.managedFill,age)-ordinary)*r.q.gpus*E.hours/100;
         scopes.extra.hours += extra;
         scopes.extra.pvHours += extra/discount(row.m);
+        if (offer) {
+          const eligible = Math.max(0,x.volume-threshold);
+          scopes.fixed.hours += eligible;
+          scopes.fixed.pvHours += eligible/discount(row.m);
+          months.push({month:row.m,billed:x.volume,eligible,rate:x.rate});
+        }
         scopes.all.hours += x.volume;
         scopes.all.pvHours += x.volume/discount(row.m);
       }
@@ -102,7 +115,7 @@ function earlyBuild(E,p,fabric,decision,ramp,base) {
       after = Math.min(after,cash-off*(selected?.hours ?? 0));
     }
   }
-  const invoice = {scopes,maxCents:validator.maxCents(p,ramp.months),
+  const invoice = {scopes,months,threshold,maxCents:validator.maxCents(p,ramp.months),
     fullNPV:npv-spend/discount(decision),funded:r.q.enough && Math.min(before,fullLow)>=-1e-5};
   received -= off*(selected?.hours ?? 0);
   npv -= off*(selected?.pvHours ?? 0);
@@ -135,6 +148,50 @@ function discountLimits(outcome,cents) {
     const npv = fullNPV-cents/100*pvHours;
     return {scope,hours,ceiling,loss:cents/100*hours,npv,margin:npv-alternative.npv};
   });
+}
+
+// Raising the threshold can only restore receipts, including cash in later
+// months. Replay the same ledger to find the first whole hour that passes.
+function minimumThreshold(E,fabric,outcome,ramp) {
+  const {p,paths,decision} = outcome;
+  const {alternative} = campaignLimits(outcome);
+  const {campaign} = ramp;
+  const target = Math.max(0,alternative.npv);
+  const {invoice} = paths[3];
+  if (!invoice.funded || invoice.fullNPV<target) return null;
+  let low = 0, high = p.nodes*p.perNode*E.hours;
+  while (low<high) {
+    const threshold = Math.floor((low+high)/2);
+    const discount = {...campaign.discount,scope:'fixed',threshold};
+    const candidate = earlyBuild(E,p,fabric,decision,{...ramp,campaign:{...campaign,discount}},paths[2]);
+    if (candidate.feasible && candidate.npv>=target) high = threshold;
+    else low = threshold+1;
+  }
+  return low;
+}
+
+// Each month crosses its own threshold. Interpolating two discounted NPVs
+// would move the crossing, so reprice monthly hours at each whole percentage.
+function minimumConversion(E,p,fabric,decision,ramp,base,alternative) {
+  const {campaign} = ramp;
+  const at = conversion => earlyBuild(E,p,fabric,decision,
+    {...ramp,campaign:{...campaign,conversion}},base);
+  const zero = at(0), full = at(100);
+  const offer = campaign.discount;
+  for (let n=0; n<=100; n++) {
+    const mix = (a,b) => a+(b-a)*n/100;
+    let npv = mix(zero.npv,full.npv);
+    if (offer?.scope==='fixed') {
+      npv = mix(zero.invoice.fullNPV,full.invoice.fullNPV);
+      for (const [i,row] of zero.invoice.months.entries()) {
+        const billed = mix(row.billed,full.invoice.months[i].billed);
+        const loss = Math.max(0,billed-offer.threshold)*offer.cents/100;
+        npv -= loss/(1+p.hurdle/100)**(row.month/12);
+      }
+    }
+    if (npv>=alternative.npv-1e-6) return n;
+  }
+  return null;
 }
 
 // For a fixed rate the monthly model is affine in billed share, including the gap case.
@@ -175,7 +232,7 @@ function reviewDate(source) {
   return new Date(Date.parse(source.checked)+source.reviewDays*86400000).toISOString().slice(0,10);
 }
 
-if (typeof module !== 'undefined') module.exports = {discountLimits,campaignLimits,earlyShare,compareServices,demandCurve,powerPoints,reviewDate};
+if (typeof module !== 'undefined') module.exports = {minimumThreshold,minimumConversion,discountLimits,campaignLimits,earlyShare,compareServices,demandCurve,powerPoints,reviewDate};
 if (typeof document !== 'undefined') {
   const E = Economics;
   const byId = id => document.getElementById(id);
@@ -184,8 +241,12 @@ if (typeof document !== 'undefined') {
   const defaults = E.params(CATALOG);
   const early = byId('early'), ahead = byId('ahead'), convert = byId('conversion'), spend = byId('spend');
   const rebate = byId('rebate'), off = byId('off');
+  const threshold = byId('threshold'), capacity = defaults.nodes*defaults.perNode*E.hours;
+  threshold.max = capacity;
+  const hoursText = n => Math.round(n).toLocaleString('en-US');
   let scope = 'extra';
-  for (const key of ['extra','all']) byId(key).onclick = () => { scope = key; update(); };
+  threshold.oninput = () => { scope = 'fixed'; update(); };
+  for (const key of ['extra','fixed','all']) byId(key).onclick = () => { scope = key; update(); };
   ahead.max = defaults.buildTime-defaults.buyTime;
   spend.max = defaults.budget;
   const money = (n,d=0) => (n<0?'−':'')+'$'+Math.abs(n).toLocaleString('en-US',{minimumFractionDigits:d,maximumFractionDigits:d});
@@ -299,12 +360,12 @@ if (typeof document !== 'undefined') {
   const campaignLabel = c => {
     const a = c.ramp?.campaign;
     return a ? 'Pre-sell '+a.months+' mo · '+a.conversion+'% conversion · '+money(a.spend)+
-      (a.discount ? ' · '+a.discount.cents+'¢ off '+(a.discount.scope==='extra'?'extra':'all')+' ramp hours' : '') : 'No pre-sales';
+      (a.discount ? ' · '+a.discount.cents+'¢ off '+({extra:'extra hours',all:'all ramp hours',fixed:'hours above '+hoursText(a.discount.threshold)+' per month'})[a.discount.scope] : '') : 'No pre-sales';
   };
   const describe = c => E.fabrics[c.fabric].name+' · '+money(c.rate,2)+'/GPU-hour · '+c.share+'% billed · '+
     (c.gap?'license gap':growthLabel(c))+' · '+(c.ramp?.campaign ? campaignLabel(c)+' · ' : '')+describePower(c);
   const lead = paths => paths.reduce((a,b)=>a.npv>=b.npv ? a : b);
-  const amount = n => (n>0?'+':'')+money(n);
+  const amount = n => (n>0?'+':'')+money(n,n!==0 && Math.abs(n)<1 ? 2 : 0);
   function apply(c) {
     price.value = c.rate.toFixed(2);
     fill.value = c.share;
@@ -319,6 +380,7 @@ if (typeof document !== 'undefined') {
     rebate.checked = !!discount;
     scope = discount?.scope ?? 'extra';
     off.value = discount?.cents ?? 10;
+    threshold.value = discount?.threshold ?? defaultThreshold(E,defaults);
     opening.max = c.share;
     opening.value = c.ramp?.opening ?? Math.min(75,c.share);
     duration.value = c.ramp?.months ?? 6;
@@ -499,23 +561,47 @@ if (typeof document !== 'undefined') {
     const last = launch+ramp.months-1;
     label('period','Pre-sold build · '+(launch===last?'Month '+launch:'Months '+launch+'–'+last));
     label('scopeTitle','Which hours get the '+cents+'¢ discount?');
-    label('reference','At full price, pre-selling is '+amount(invoice.fullNPV-alternative.npv)+
-      ' in NPV vs '+alternative.name+' after '+money(spend)+' in sales costs. Select an offer to apply it below.');
-    for (const row of discountLimits(outcome,cents)) {
+    label('reference','Full-price NPV vs '+alternative.name+' is '+amount(invoice.fullNPV-alternative.npv)+
+      ' after '+money(spend)+' in sales costs. Select an offer to compare.');
+    const rows = discountLimits(outcome,cents);
+    const titles = {extra:'Extra hours only',fixed:'Fixed threshold',all:'All ramp hours'};
+    for (const row of rows) {
       const active = row.scope===scope;
       const button = byId(row.scope);
       const limit = !row.hours ? 'No eligible hours' : row.ceiling===null ? 'Fails even at full price' :
-        'Maximum discount · '+row.ceiling+'¢ per GPU-hour';
+        'Limit · '+row.ceiling+'¢ per GPU-hour';
       button.setAttribute('aria-pressed',String(active));
-      button.innerHTML = '<span class="row">'+(row.scope==='extra'?'Extra hours only':'All ramp hours')+
+      button.innerHTML = '<span class="row">'+titles[row.scope]+
         '<b>'+(active?'✓ Applied':'Apply →')+'</b></span>'+
         '<strong class="'+(row.margin<0?'behind':'')+'">'+amount(row.margin)+'</strong>'+
         '<small>NPV vs '+alternative.name+'</small><small>'+Math.round(row.hours).toLocaleString('en-US')+
-        ' GPU-hours · '+money(row.loss)+' revenue lost</small><em>'+limit+'</em>';
+        ' GPU-hours<br>'+money(row.loss)+' revenue lost</small><em>'+limit+'</em>';
     }
-    label('terms','Extra hours are modeled above the ordinary build ramp. A contract would need an agreed baseline. '+
-      'The discount comes off the prevailing rate until month '+(last+1)+' begins. Sales volume stays fixed. '+
-      'The whole-cent limit preserves the ranking, return, cash and power tests and keeps prices nonnegative.');
+    byId('invoice').hidden = scope!=='fixed';
+    if (scope==='fixed') {
+      const fixed = rows.find(r=>r.scope==='fixed');
+      const extra = rows.find(r=>r.scope==='extra');
+      const delta = fixed.hours-extra.hours;
+      label('invoiceTitle','Discount only the hours above '+hoursText(invoice.threshold)+' each month');
+      label('invoiceNote','The count resets monthly. No minimum purchase or carryover. '+
+        (Math.abs(delta)<1e-6 ? 'Both thresholds cover the same total hours.' :
+        hoursText(Math.abs(delta))+(delta>0?' more':' fewer')+' hours qualify than under the extra-hours offer.')+
+        ' Sales volume stays fixed.');
+      const minimum = minimumThreshold(E,fabric.value,outcome,ramp);
+      const tryLimit = byId('tryLimit');
+      tryLimit.hidden = minimum===null || minimum===invoice.threshold;
+      tryLimit.onclick = () => { threshold.value = minimum; update(); };
+      label('minimum',minimum===null ? 'Even full price misses a requirement.' :
+        minimum===0 ? 'The offer passes even when all hours qualify.' :
+        'At '+cents+'¢ off, the lowest threshold that passes all checks is '+hoursText(minimum)+' GPU-hours per month.');
+      const peak = Math.max(1,...invoice.months.map(m=>m.eligible));
+      byId('invoiceRows').innerHTML = invoice.months.map(m=>
+        '<tr><th scope="row">'+m.month+'</th><td>'+money(m.rate,2)+'</td><td>'+hoursText(m.billed)+
+        '</td><td><span class="meter" aria-hidden="true"><i style="width:'+100*m.eligible/peak+'%"></i></span>'+
+        hoursText(m.eligible)+'</td><td>'+money(m.eligible*cents/100)+'</td></tr>').join('');
+    }
+    label('terms','Extra hours use a forecast of ordinary sales. The fixed offer uses the same billed-hour threshold each month. '+
+      'Discounts end before month '+(last+1)+'. Each limit keeps prices nonnegative and meets the ranking, return, cash and power tests at unchanged demand.');
   }
 
   function offer(outcome,ramp) {
@@ -547,12 +633,7 @@ if (typeof document !== 'undefined') {
         (cap===null?'Fails at $0':money(cap))+'</strong></div><i><b style="width:'+(100*cap/max)+'%"></b></i></div>';
     }).join('');
     label('limitNote','The smallest amount sets the limit. Only the build gets an early sales campaign. Alternatives are wholesale, licensing and an ordinary build. Spending at the limit leaves no cushion for a miss.');
-    const full = earlyBuild(E,p,fabric.value,decision,{...ramp,campaign:{...campaign,conversion:100}},paths[2]);
-    // A discount on all hours still reduces revenue at zero conversion.
-    const zero = earlyBuild(E,p,fabric.value,decision,{...ramp,campaign:{...campaign,conversion:0}},paths[2]);
-    const uplift = full.grossNPV-zero.grossNPV;
-    const required = alternative.npv-zero.grossNPV+spend/(1+p.hurdle/100)**(decision/12);
-    const minimum = required<=1e-6 ? 0 : uplift<required-1e-6 ? null : Math.ceil(required*100/uplift-1e-9);
+    const minimum = minimumConversion(E,p,fabric.value,decision,ramp,paths[2],alternative);
     const reduced = Math.floor(conversion/2);
     const stressed = {...ramp,campaign:{...campaign,conversion:reduced}};
     const stress = earlyBuild(E,p,fabric.value,decision,stressed,paths[2]);
@@ -580,7 +661,13 @@ if (typeof document !== 'undefined') {
     const ramp = gradual.checked ? {opening:opening.valueAsNumber,months:duration.valueAsNumber} : null;
     if (ramp && early.checked) ramp.campaign = {months:ahead.valueAsNumber,conversion:convert.valueAsNumber,spend:spend.valueAsNumber};
     const campaign = ramp?.campaign;
-    if (campaign && rebate.checked) campaign.discount = {scope,cents:off.valueAsNumber};
+    if (campaign && rebate.checked) {
+      campaign.discount = {scope,cents:off.valueAsNumber};
+      if (scope==='fixed' || threshold.valueAsNumber!==defaultThreshold(E,defaults))
+        campaign.discount.threshold = threshold.valueAsNumber;
+    }
+    label('thresholdNote',threshold.validity.valid ?
+      (100*threshold.valueAsNumber/capacity).toFixed(1)+'% of '+hoursText(capacity)+' fleet hours. Editing selects the fixed offer.' : '');
     byId('rebateFields').hidden = !campaign?.discount;
     off.max = price.validity.valid ? ServiceDecisions.maxCents({...defaults,premium:rate},duration.valueAsNumber) : 0;
     byId('earlyFields').hidden = !campaign;
@@ -594,7 +681,9 @@ if (typeof document !== 'undefined') {
     label('share',share+'%');
     label('first',opening.value+'%');
     label('months',duration.value+' mo');
-    const valid = price.validity.valid && (!campaign || spend.validity.valid) && (!campaign?.discount || off.validity.valid);
+    const valid = price.validity.valid && (!campaign || spend.validity.valid) && (!campaign?.discount || (off.validity.valid && threshold.validity.valid));
+    label('thresholdError',!campaign?.discount || threshold.validity.valid ? '' :
+      'Enter whole GPU-hours from 0 to '+hoursText(capacity)+'.');
     label('offError',!campaign?.discount || !price.validity.valid || off.validity.valid ? '' :
       'Enter whole cents from 0 to '+off.max+' to keep every ramp price nonnegative.');
     label('spendError',!campaign || spend.validity.valid ? '' : 'Enter whole dollars from $0 to '+money(defaults.budget)+'.');
@@ -698,6 +787,7 @@ if (typeof document !== 'undefined') {
     rebate.checked = false;
     scope = 'extra';
     off.value = 10;
+    threshold.value = defaultThreshold(E,defaults);
     ahead.value = 2;
     convert.value = 80;
     spend.value = 100000;
@@ -723,6 +813,10 @@ if (typeof document !== 'undefined') {
     rebate.checked = true;
     update();
   };
+  byId('thresholdDemo').onclick = () => {
+    byId('discountDemo').click();
+    byId('fixed').click();
+  };
   byId('growthDemo').onclick = () => {
     baseline = null;
     note('');
@@ -733,6 +827,7 @@ if (typeof document !== 'undefined') {
   evidence();
   window.addEventListener('pageshow',evidence);
   reset();
+  if (location.hash==='#threshold') byId('thresholdDemo').click();
   if (location.hash==='#discount') byId('discountDemo').click();
   if (location.hash==='#advance') byId('advanceDemo').click();
   if (location.hash==='#ramp') byId('growthDemo').click();

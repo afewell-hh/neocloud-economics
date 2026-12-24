@@ -30,6 +30,7 @@
       <button id="export">Download inputs</button>
       <button id="import">Open file</button>
       <input type="file" id="upload" accept=".json,application/json" hidden>
+      <button id="thresholdDemo">Contract →</button>
       <button id="discountDemo">Discounts →</button>
       <button id="advanceDemo">Pre-sales →</button>
       <button id="growthDemo">Sales ramp →</button>
@@ -91,6 +92,10 @@
             <label for="off">US cents off per GPU-hour</label>
             <input type="number" id="off" min="0" step="1" required aria-describedby="offError">
             <small id="offError" role="alert"></small>
+            <label for="threshold">Monthly threshold · GPU-hours</label>
+            <input type="number" id="threshold" min="0" step="1" required aria-describedby="thresholdError thresholdNote">
+            <small id="thresholdError" role="alert"></small>
+            <small id="thresholdNote"></small>
           </div>
         </div>
       </div>
@@ -115,7 +120,18 @@
           <p id="reference"></p>
           <div id="offers" role="group" aria-label="Choose which managed hours get the discount">
             <button id="extra" type="button"></button>
+            <button id="fixed" type="button"></button>
             <button id="all" type="button"></button>
+          </div>
+          <div id="invoice" hidden>
+            <h3 id="invoiceTitle"></h3>
+            <p id="invoiceNote"></p>
+            <div id="counter"><span id="minimum" aria-live="polite"></span><button type="button" id="tryLimit">Test this limit →</button></div>
+            <table aria-labelledby="invoiceTitle">
+              <thead><tr><th scope="col">Month</th><th scope="col">Base rate</th><th scope="col">Billed hours</th><th scope="col">Discounted hours</th><th scope="col">Revenue lost</th></tr></thead>
+              <tbody id="invoiceRows"></tbody>
+            </table>
+            <small>GPU-hours and dollars are rounded for display. Totals use unrounded amounts.</small>
           </div>
           <small id="terms"></small>
         </section>
