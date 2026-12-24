@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>What changes with fleet size? · NeoCloud Economics</title>
+<style>
+*{box-sizing:border-box}
+body{background:#f5f6f0;color:#132e34;font:16px/1.45 system-ui,sans-serif;margin:0}
+main{max-width:1160px;margin:auto;padding:16px 26px}
+header,nav,.row{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+header{border-bottom:1px solid #bbc9c5;padding-bottom:14px}
+header b{font-size:19px}
+header b:before{content:"";display:inline-block;width:11px;height:11px;border:4px solid #006557;vertical-align:-2px;margin-right:9px}
+h1,h2,p{margin:0 0 8px}
+h1{font:normal clamp(32px,4vw,49px)/1.15 Georgia;letter-spacing:-.025em}
+h2{font:normal 26px Georgia}
+.tag{font:600 12px/1.5 monospace;color:#006557;letter-spacing:1.1px;text-transform:uppercase;margin:14px 0 6px}
+section{background:white;border:1px solid #d5ded9;padding:18px 22px;border-radius:12px;margin:15px 0}
+select{background:white;color:inherit;border:1px solid #abc1b8;font:inherit;padding:6px 8px;border-radius:6px;max-width:100%}
+label{font-size:14px;font-weight:600;display:grid;gap:4px}
+small,.note{font-size:14px;color:#4b6267}
+a{color:#006557}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:17px}
+.card{border-radius:8px;background:#e6f3eb;padding:15px 18px}
+.card strong{display:block;font:normal 32px Georgia;letter-spacing:-.6px;margin:7px 0}
+.card:first-child{background:#15393c;color:white}
+.card:first-child small{color:#d5ece6}
+table{border-collapse:collapse;width:100%;white-space:nowrap;font-size:14px;font-variant-numeric:tabular-nums}
+td,th{text-align:right;border-bottom:1px solid #dce6e2;padding:10px 6px}
+td:first-child,th:first-child{text-align:left}
+th{font-size:13px;color:#4b6267}
+.scroll{overflow:auto;margin:8px 0 11px}
+[hidden]{display:none}
+@media(max-width:740px){main{padding:12px}section{padding:12px}.grid{grid-template-columns:1fr}nav{justify-content:flex-start}label{width:100%}.card strong{font-size:26px}}
+</style>
+</head>
+<body><main>
+<header><b>NeoCloud Economics</b><small>Research draft &nbsp; / &nbsp; Deployment scale &nbsp; / &nbsp; December 2026</small></header>
+<div class="tag">Infrastructure costs &nbsp; / &nbsp; Alternative new orders</div>
+<h1>When does a larger fleet cost less per GPU?</h1>
+<p>Compare documented designs, then isolate the effects of a price break and a capacity commitment.</p>
+<section>
+<nav>
+<label>Configuration family<select id="family"><option value="b300">HGX B300 · 8 GPUs per node</option><option value="rtx">RTX PRO · 2-8-5-200</option></select></label>
+<label id="disc">Server discount at 64+ nodes<select id="discount"><option value="0">None · base case</option><option value="5">5% · hypothetical</option><option value="10">10% · hypothetical</option></select></label>
+<label id="blocks">IT block size · kW, assumed<select id="block"><option>250</option><option>500</option><option>1000</option></select></label>
+</nav>
+<div id="cards" class="grid" aria-live="polite"></div>
+<div class="scroll"><table id="metrics"></table></div>
+<small id="summary"></small>
+</section>
+<section>
+<h2 id="heading"></h2>
+<div class="scroll"><table id="physical"></table></div>
+<p class="note" id="note"></p>
+</section>
+<p class="note">Sources &nbsp; <a href="https://docs.nvidia.com/reference-architectures/hgx-ai-factory/network-logical-architecture">HGX Tables 6–7</a> · <a href="https://docs.nvidia.com/reference-architectures/hgx-ai-factory/appendix-node-configurations">Appendix Table 9</a> · <a href="https://docs.nvidia.com/reference-architectures/enterprise-reference-architecture-overview/reference-architectures-deep-dive">RTX Figure 4</a> · <a href="https://github.com/afewell-hh/neocloud-economics/blob/main/economy/releases/2026-12-21.1.json">Cost inputs</a></p>
+<a href="decision.html">Explore the separate 32-node managed service example →</a>
+</main>
+<script>
+/* inputs */
+/* engine */
+const get = id => document.getElementById(id);
+const dollars = (n, digits=0) => n.toLocaleString('en-US',
+  {style:'currency', currency:'USD', minimumFractionDigits:digits, maximumFractionDigits:digits});
+function table(id, headings, rows) {
+  const wrap = (values, tag) => '<tr>'+values.map(v=>'<'+tag+'>'+v+'</'+tag+'>').join('')+'</tr>';
+  get(id).innerHTML='<thead>'+wrap(headings,'th')+'</thead><tbody>'+
+    rows.map(row=>wrap(row,'td')).join('')+'</tbody>';
+}
+function card(heading, value, note) {
+  return '<div class="card"><b>'+heading+'</b><strong>'+value+'</strong><small>'+note+'</small></div>';
+}
+function render() {
+  const family=get('family').value;
+  const unpriced=family==='rtx';
+  get('disc').hidden=get('blocks').hidden=unpriced;
+  const rows=compare(book,family,{discount:+get('discount').value,blockKW:+get('block').value});
+  if (unpriced) {
+    get('cards').innerHTML=card('Design range','4–32 nodes','Eight documented steps')+
+      card('Last shared fabric','16 nodes','128 installed GPUs')+
+      card('First split fabric','20 nodes','160 installed GPUs');
+    table('metrics',['Servers','Installed GPUs','Four-node units','Fabric','Economics'],
+      rows.map(r=>[r.nodes,r.gpus,r.nodes/4,r.fabric,'Unpriced']));
+    get('summary').textContent='This design family needs its own server, switch, power and service terms.';
+    get('heading').textContent='The 16 → 20 node transition';
+    get('physical').innerHTML='';
+    get('note').textContent='The reference separates north–south and east–west networks above 16 nodes. Price both designs before projecting cost per GPU through this change.';
+    return;
+  }
+  get('cards').innerHTML=rows.map(r=>card(r.nodes+' servers · '+r.gpus+' GPUs',
+    dollars(r.costs.perGPU,2), 'per installed GPU · partial purchase')).join('');
+  table('metrics',['Servers','Server spend','Freight','E/W switches','Subtotal','Δ spend','Δ per added GPU'],
+    rows.map(({nodes,costs:c,difference:d})=>[nodes,dollars(c.servers),dollars(c.freight),
+      dollars(c.switching),dollars(c.subtotal),d?dollars(d.delta):'—',d?dollars(d.perGPU,2):'—']));
+  get('summary').textContent='Estimated $600,000 per server + $2,500 delivery. Compute switches modeled at $96,000 each. Discounts apply to all servers in a qualifying order. Differences compare separate purchases. Excludes optics, other networks, storage, fit-out and operating expenses.';
+  get('heading').textContent='Network quantities and server-only power reservations';
+  table('physical',['Servers','E/W leaf + spine','N/S inter-switch cables','Server kW','Reserved kW','Rent / month','Rent / GPU-mo'],
+    rows.map(r=>[r.nodes,r.leaf+' + '+r.spine,r.cables,r.costs.kw,r.costs.reserved,
+      dollars(r.costs.rent),dollars(r.costs.rentPerGPU,2)]));
+  get('note').textContent='Scenario only · 15 kW per server rounded in aggregate to the selected kW block at $200 per kW-month. Excludes electricity and other equipment. North–south cable counts are unpriced. Sources disagree on north–south switch counts.';
+}
+for (const el of document.querySelectorAll('select')) el.onchange=render;
+render();
+</script></body></html>
