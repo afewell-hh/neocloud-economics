@@ -34,6 +34,16 @@ node scripts/history/market.js capture "$folder" 51155359370 51421105811 5153630
 node scripts/history/market.js report "$folder" 2026-12-22 2026-12-23
 ```
 
+To recover everything in a window without choosing run IDs, fetch main first so each run's commit is present (`git fetch origin main`), then sync by run **creation** date. The dates are explicit, inclusive UTC days, at most 30. Report dates are a different thing: they are UTC evidence cutoffs, so a later report can cover fewer or more days than the sync.
+
+```sh
+git fetch origin main
+node scripts/history/market.js sync "$folder" 2026-12-20 2026-12-24   # runs created 20–24 Dec
+node scripts/history/market.js report "$folder" 2026-12-22 2026-12-23 # evidence cutoff 23 Dec
+```
+
+Sync lists observe.yml runs on main with read-only `gh api` requests, 10 runs per page to stay under the 256 KiB output limit. It rejects incomplete, duplicate, shifting or out-of-scope listings, and writes nothing in that case. Every listed run keeps its row, scheduled or manual, whatever its conclusion. Each completed success or failure goes through the same checks as capture and is never trusted by file name; one failed import does not stop the others. Pending runs are marked deferred and cancelled or skipped runs have no evidence. Those do not fail the command. A failed collector with a verified artifact is saved and labelled as such. Any import that cannot be verified (expired or missing artifact, rerun, missing commit, conflicting file) prints `IMPORT FAILED` and gives exit status 1. Repeat the same command safely: identical receipts stay untouched. The second table counts scheduled runs per creation day; "No scheduled run in the selected list" is a gap in that list, not proof of a source outage. Output holds IDs, dates, states and counts, no prices.
+
 Capture verifies each selected main-branch run, its artifact digest and the catalog at that commit. A failed run can still contain useful observations. Reruns, expired or missing evidence, and conflicts require review. Keep the private directory outside Git. Identical deliveries leave the file intact. Files saved before an error remain available. Each receipt holds provenance, Treasury dates and changes, source statuses and failure reasons. It omits commercial amounts. Retain the receipts locally for research only.
 
 Report works offline. It groups checks by UTC retrieval day and excludes artifacts created after the last requested UTC day. A repeat marks a Treasury observation already present in the local history. The basis-point columns compare that observation with the preceding publication and with the release, respectively. Router coverage counts individual pricing fields, not independent suppliers. A missing record can also mean an incomplete import. Compare against the run list before concluding a scheduled run was missed. Manual checks do not establish scheduled delivery. Collection grants no approval and changes no release dates.

@@ -176,8 +176,95 @@ function render(days) {
   return lines.join('\n');
 }
 
+// Run discovery. Each run object is several KiB and `gh api` output is capped at 256 KiB,
+// so request small pages and let a buffer overflow reject the listing instead of truncating it.
+const PAGE = 10, MAX_DAYS = 30, MAX_LISTED = 1000;
+const day = ms => new Date(ms).toISOString().slice(0,10);
+const settled = ['cancelled','skipped'];
+
+function list(from, through, get = api) {
+  assert(date(from) && date(through) && from <= through, 'expected two ordered UTC creation dates');
+  const span = (Date.parse(through) - Date.parse(from)) / 86400000 + 1;
+  assert(span <= MAX_DAYS, 'select at most ' + MAX_DAYS + ' days');
+  // Query one extra day on each side; the exact UTC window is applied locally below.
+  const window = day(Date.parse(from) - 86400000) + '..' + day(Date.parse(through) + 86400000);
+  const raw = [], seen = new Set();
+  let total = null;
+  for (let page = 1; ; page++) {
+    assert(page <= MAX_LISTED / PAGE, 'run listing is too long to verify');
+    const res = get('workflows/observe.yml/runs?branch=main&exclude_pull_requests=true&per_page=' + PAGE +
+      '&page=' + page + '&created=' + window);
+    assert(Number.isSafeInteger(res.total_count) && res.total_count >= 0 && res.total_count < MAX_LISTED &&
+      Array.isArray(res.workflow_runs), 'incomplete run listing');
+    assert(total === null || total === res.total_count, 'run listing changed during paging');
+    total = res.total_count;
+    assert(res.workflow_runs.length <= PAGE, 'oversized page');
+    for (const r of res.workflow_runs) {
+      assert(id(r.id) && !seen.has(r.id), 'duplicate or invalid run in listing');
+      assert(r.path === '.github/workflows/observe.yml' && r.head_branch === 'main' &&
+        r.repository?.full_name === repo && r.head_repository?.full_name === repo &&
+        typeof r.event === 'string' && typeof r.status === 'string' && stamp(r.created_at) &&
+        Number.isSafeInteger(r.run_attempt), 'run outside the observe.yml main scope');
+      seen.add(r.id);
+      raw.push(r);
+    }
+    if (raw.length >= total) break;
+    assert(res.workflow_runs.length === PAGE, 'incomplete run listing');
+  }
+  assert(raw.length === total, 'incomplete run listing');
+  return raw.filter(r => r.created_at.slice(0,10) >= from && r.created_at.slice(0,10) <= through)
+    .sort((a,b) => Date.parse(a.created_at) - Date.parse(b.created_at) || a.id - b.id);
+}
+
+function sync(dir, from, through, get = api, gather = runId => collect(runId, get)) {
+  const runs = list(from, through, get);
+  const days = new Map();
+  for (let ms = Date.parse(from); ms <= Date.parse(through); ms += 86400000)
+    days.set(day(ms), {day:day(ms), scheduled:0, manual:0, imported:0});
+  const results = [];
+  for (const r of runs) {
+    const row = days.get(r.created_at.slice(0,10));
+    if (r.event === 'schedule') row.scheduled++; else row.manual++;
+    const out = {runId:r.id, created:r.created_at.slice(0,10), trigger:r.event, status:r.status,
+      conclusion:r.conclusion || null};
+    if (r.status !== 'completed') Object.assign(out, {result:'deferred', note:'not completed (' + r.status + ')'});
+    else if (settled.includes(r.conclusion)) Object.assign(out, {result:'no evidence', note:r.conclusion});
+    else {
+      try {
+        const receipt = gather(r.id);
+        const stored = store(dir, receipt);
+        row.imported++;
+        const lost = Object.keys(receipt.failures).length;
+        Object.assign(out, {result:stored, note:r.conclusion === 'failure' ?
+          'collector failed; evidence verified, ' + lost + ' fields unavailable' : null});
+      } catch (err) {
+        const known = fs.existsSync(path.join(dir, r.id + '.json'));
+        const why = String(err.message).split('\n')[0].replace(/[^\x20-\x7e]/g,'?').slice(0,120);
+        Object.assign(out, {result:'IMPORT FAILED', note:why + (known ? ' (existing local file not re-verified)' : '')});
+      }
+    }
+    results.push(out);
+  }
+  return {results, days:[...days.values()], failed:results.filter(x => x.result === 'IMPORT FAILED').length};
+}
+
+function renderSync({results, days, failed}) {
+  const lines = ['Run | Created (UTC) | Trigger | GitHub state | Result', '---|---|---|---|---'];
+  for (const x of results) lines.push([x.runId, x.created, x.trigger, x.status + (x.conclusion ? '/' + x.conclusion : ''),
+    x.result + (x.note ? ' · ' + x.note : '')].join(' | '));
+  if (!results.length) lines.push('No observe.yml runs listed on main | — | — | — | —');
+  lines.push('', 'Created (UTC) | Scheduled runs listed | Manual or event runs | Imported', '---|---|---|---');
+  for (const d of days) lines.push([d.day, d.scheduled || 'No scheduled run in the selected list', d.manual, d.imported].join(' | '));
+  const n = name => results.filter(x => x.result === name).length;
+  lines.push('', 'saved ' + n('saved') + ', already verified ' + n('already verified') + ', deferred ' + n('deferred') +
+    ', no evidence ' + n('no evidence') + ', import failed ' + failed +
+    '. A missing scheduled day means no scheduled run in this list, not a source outage.');
+  return lines.join('\n');
+}
+
 function main([cmd, folder, ...args]) {
-  assert(folder && ['capture','report'].includes(cmd), 'use capture DIR RUN_ID... or report DIR FROM THROUGH');
+  assert(folder && ['capture','report','sync'].includes(cmd),
+    'use capture DIR RUN_ID..., sync DIR FROM THROUGH or report DIR FROM THROUGH');
   const dir = fs.realpathSync(folder);
   const stat = fs.statSync(dir);
   assert(stat.isDirectory() && !(stat.mode & 0o077), 'use a private directory (mode 700)');
@@ -188,6 +275,11 @@ function main([cmd, folder, ...args]) {
   if (cmd === 'capture') {
     assert(args.length && args.every(s => /^[1-9]\d*$/.test(s)), 'supply run IDs');
     for (const s of args) console.log(s, store(dir, collect(Number(s))));
+  } else if (cmd === 'sync') {
+    assert.equal(args.length, 2, 'expected FROM THROUGH run creation dates');
+    const out = sync(dir, ...args);
+    console.log(renderSync(out));
+    if (out.failed) process.exitCode = 1;
   } else {
     assert.equal(args.length, 2, 'expected FROM THROUGH');
     const receipts = fs.readdirSync(dir).filter(f => f.endsWith('.json')).map(f => {
@@ -202,4 +294,4 @@ if (require.main === module) {
   try { main(process.argv.slice(2)); }
   catch (err) { console.error(err.message); process.exitCode = 1; }
 }
-module.exports = {unpack, collect, summarize, store, replay, render};
+module.exports = {unpack, collect, summarize, store, replay, render, list, sync, renderSync};
