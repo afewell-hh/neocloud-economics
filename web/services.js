@@ -167,6 +167,148 @@ if (typeof document !== 'undefined') {
     update();
   };
 
+  const library = ServiceDecisions.library(E,CATALOG,ENGINE,points);
+  const menu = byId('saved');
+  const records = [];
+  let baseline, current, origin;
+  const note = s => label('message',s);
+  const stateName = {nv:'Nevada',tx:'Texas'};
+  const describePower = c => c.power ?
+    stateName[c.power.region]+' '+c.power.period+' '+c.power.quality+' · '+c.power.issued+' · '+cents(c.power.usdPerKWh) :
+    'Catalog electricity · '+cents(defaults.energy);
+  const describe = c => E.fabrics[c.fabric].name+' · '+money(c.rate,2)+'/GPU-hour · '+c.share+'% billed · '+
+    (c.gap?'license gap':'no gap')+' · '+describePower(c);
+  const lead = paths => paths.reduce((a,b)=>a.npv>=b.npv ? a : b);
+  const amount = n => (n>0?'+':'')+money(n);
+  function apply(c) {
+    price.value = c.rate.toFixed(2);
+    fill.value = c.share;
+    fabric.value = c.fabric;
+    gap.checked = c.gap;
+    region.value = c.power?.region || '';
+    edition.value = c.power ? String(points.indexOf(library.locate(c.power))) : '';
+    update();
+  }
+
+  function showComparison(paths) {
+    byId('replay').hidden = !baseline;
+    if (!baseline) return;
+    const before = library.run(baseline,compareServices);
+    const prior = lead(before), latest = lead(paths);
+    const same = paths[before.indexOf(prior)];
+    const {fields,revised} = ServiceDecisions.changes(baseline,current);
+    const target = defaults.hurdle+'% return target';
+    const shift = (prior.npv>=0)!==(same.npv>=0);
+    const name = prior.name;
+    const newer = library.revision(baseline);
+    label('category',origin+' · '+(revised?'Same-month revision':fields.length?'Scenario comparison':'Original decision'));
+    const verb = {License:'Licensing',Build:'Building',Wholesale:'Wholesale'};
+    const title = latest.name===name ? verb[name]+' still leads' : verb[latest.name]+' overtakes '+verb[name].toLowerCase();
+    const change = latest.name===name ? ' and now ' : '. '+verb[name]+' now ';
+    label('finding',!fields.length ? verb[name]+' leads in the original scenario' :
+      title+(shift ? change+(same.npv<0?'misses the ':'meets the ')+target+'.' : '.'));
+    const threshold = revised && shift ? ServiceDecisions.zeroPrice(
+      baseline.power.usdPerKWh,prior.npv,current.power.usdPerKWh,same.npv) : null;
+    label('reason',revised ? 'Only the '+stateName[current.power.region]+' electricity price changed. Each run uses one monthly industrial average for 36 months.'+
+      (threshold===null?'':' '+verb[name]+' meets the target at about '+(threshold*100).toFixed(3)+'¢/kWh.') :
+      fields.length ? 'The comparison follows the original leader across both scenarios. Each result uses the same catalog and model.' :
+      'Change an assumption below to compare the same investment.'+(newer?' A later publication covers the same state and month.':''));
+    function metric(id,description,path) {
+      label(id+'Title',description+' · '+name+' NPV');
+      label(id,amount(path.npv));
+      byId(id).dataset.pass = String(path.npv>=0);
+      label(id+'Note',(path.npv>=0?'Meets ':'Misses ')+target+(path.feasible?'':' · Cash or power check failed'));
+    }
+    metric('then','Original',prior);
+    metric('now','Current',same);
+    label('differenceTitle','Change in '+name+' NPV');
+    label('difference',amount(same.npv-prior.npv));
+    label('differenceNote',revised ? cents(baseline.power.usdPerKWh)+' → '+cents(current.power.usdPerKWh) :
+      latest.name===name ? 'Same leading option' : 'New leader · '+latest.name);
+    label('original','Original · '+describe(baseline));
+    const edits = {rate:money(current.rate,2)+'/GPU-hour',share:current.share+'% billed',fabric:E.fabrics[current.fabric].name,
+      gap:current.gap?'license gap':'no gap',power:describePower(current)};
+    label('edits',fields.length?'Changed to · '+fields.map(k=>edits[k]).join(' · '):'Catalog '+CATALOG.version+' · Original inputs restored');
+    byId('revise').hidden = !newer || (revised && newer.power.issued===current.power.issued);
+    byId('recover').disabled = !fields.length;
+  }
+
+  function reopen(c,source) {
+    baseline = c;
+    origin = source;
+    menu.value = '';
+    note('');
+    apply(c);
+  }
+  function listCase(c) {
+    const title = describe(c);
+    const option = new Option(title,String(records.length));
+    option.title = title;
+    records.push(c);
+    menu.insertBefore(option,menu.options[1] || null);
+  }
+  // Browser storage is optional, including when opened directly from disk.
+  try {
+    const keys = Object.keys(localStorage).filter(k=>k.startsWith(library.key+'/')).sort();
+    for (const key of keys) {
+      try { listCase(library.read(JSON.parse(localStorage.getItem(key)))); }
+      catch { note('An older decision could not be restored. Its original record is unchanged.'); }
+    }
+  } catch { note('Browser storage is unavailable. Use Download inputs to keep a copy.'); }
+  menu.onchange = () => {
+    if (menu.value) reopen(records[Number(menu.value)],'Saved decision');
+  };
+  byId('save').onclick = () => {
+    if (!current) return;
+    const c = current;
+    reopen(c,'Saved decision');
+    const data = JSON.stringify(c);
+    if (records.some(r=>JSON.stringify(r)===data)) {
+      note('Already saved in this browser. Change the inputs below to compare.');
+      return;
+    }
+    try {
+      localStorage.setItem(library.key+'/'+Date.now()+'-'+Math.random().toString(36).slice(2),data);
+      listCase(c);
+      note('Saved in this browser for catalog '+CATALOG.version+'. Download inputs to keep a portable copy.');
+    } catch {
+      origin = 'Session only';
+      update();
+      note('Could not save in this browser. Download the original before leaving this page.');
+    }
+  };
+  function download(c) {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([JSON.stringify(c,null,2)],{type:'application/json'}));
+    a.download = 'service-'+c.snapshot+'-'+c.fabric+'-'+c.share+'pct.json';
+    a.click();
+    setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+  }
+  byId('export').onclick = () => download(current);
+  byId('backup').onclick = () => download(baseline);
+  byId('import').onclick = () => byId('upload').click();
+  byId('upload').onchange = async event => {
+    const file = event.target.files[0];
+    event.target.value = '';
+    if (!file) return;
+    try {
+      if (file.size>16384) throw Error('Choose a decision file downloaded from this page.');
+      reopen(library.read(JSON.parse(await file.text())),'Opened file');
+    } catch (e) { note(e instanceof SyntaxError ? 'Choose a valid decision file.' : e.message); }
+  };
+  byId('dismiss').onclick = () => { baseline = null; note(''); update(); };
+  byId('recover').onclick = () => apply(baseline);
+  byId('revise').onclick = () => apply(library.revision(baseline));
+  const example = library.make({fabric:'sx',rate:8.71,share:95,gap:false,region:'nv',
+    point:points.find(p=>p.period==='2025-09' && p.publishedOn==='2025-11-25')});
+  byId('demo').hidden = !library.revision(example);
+  byId('demo').onclick = () => {
+    baseline = example;
+    origin = 'Illustrative example';
+    note('This example uses a hypothetical rate chosen near break-even.');
+    apply(library.revision(example));
+  };
+
   function update() {
     const share = fill.valueAsNumber, rate = price.valueAsNumber;
     label('share',share+'%');
@@ -176,12 +318,19 @@ if (typeof document !== 'undefined') {
     for (const button of document.querySelectorAll('[data-fill]')) {
       button.setAttribute('aria-pressed',String(+button.dataset.fill === share && !!button.dataset.gap === gap.checked));
     }
-    if (!valid) return;
+    byId('save').disabled = byId('export').disabled = !valid;
+    if (!valid) {
+      current = null;
+      byId('replay').hidden = true;
+      return;
+    }
     const point = points[edition.value];
     const energy = point ? point[region.value] : defaults.energy;
     const {paths,decision,p} = compareServices(E,CATALOG,fabric.value,rate,share,gap.checked,energy);
     const curve = demandCurve(E,CATALOG,fabric.value,rate,gap.checked,energy);
     const best = paths.reduce((a,b) => a.npv >= b.npv ? a : b);
+    current = library.make({fabric:fabric.value,rate,share,gap:gap.checked,region:region.value,point});
+    showComparison(paths);
     const delta = best.npv-paths[0].npv;
     const base = compareServices(E,CATALOG,fabric.value,rate,share,gap.checked).paths[paths.indexOf(best)];
     const change = best.npv-base.npv;
@@ -266,4 +415,5 @@ if (typeof document !== 'undefined') {
   evidence();
   window.addEventListener('pageshow',evidence);
   reset();
+  if (location.hash==='#revision' && !byId('demo').hidden) byId('demo').click();
 }

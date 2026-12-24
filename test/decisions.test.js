@@ -1,0 +1,70 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const E = require('../economy/model');
+const {book} = require('../scripts/catalog');
+const {compareServices,powerPoints} = require('../web/services');
+const {library,changes,zeroPrice} = require('../web/decisions');
+const points = powerPoints(require('../history/eia/backfill.json'));
+const lib = library(E,book,'engine',points);
+const settings = {fabric:'sx',rate:8.71,share:95,gap:false};
+const nv = lib.make({...settings,region:'nv',point:points.find(p=>p.publishedOn==='2025-11-25' && p.period==='2025-09')});
+
+test('saved cases replay by source identity even if array order changes',()=>{
+  const other = library(E,book,'engine',[...points].reverse());
+  for (const fabric of Object.keys(E.fabrics)) for (const gap of [true,false]) {
+    for (const region of ['nv','tx','']) {
+      const c = lib.make({...settings,fabric,gap,region,point:region && points[0]});
+      const file = JSON.stringify(c);
+      const restored = other.read(JSON.parse(file));
+      assert.deepEqual(restored,c);
+      assert.deepEqual(other.run(restored,compareServices),lib.run(c,compareServices));
+    }
+  }
+});
+
+test('missing or changed evidence and mismatched releases never silently use defaults',()=>{
+  for (const bad of [null,{}, {...nv,engine:'older'},{...nv,snapshot:'older'},{...nv,format:2},
+    {...nv,rate:0.001},{...nv,share:101},{...nv,share:75.2},{...nv,gap:1},{...nv,fabric:'unknown'},
+    {...nv,power:{...nv.power,region:'xyz'}},{...nv,power:{...nv.power,usdPerKWh:0.1}},
+    {...nv,power:{...nv.power,quality:'final'}},{...nv,power:undefined}]) {
+    assert.throws(()=>lib.read(bad));
+  }
+  assert.throws(()=>library(E,book,'engine',[]).read(nv));
+  assert.deepEqual(lib.read({...nv,npv:20000000}),nv);
+});
+
+test('only a later publication for the same state, month and unchanged terms counts as a revision',()=>{
+  const final = lib.revision(nv);
+  assert.equal(final.power.issued,'2026-11-24');
+  assert.equal(final.power.quality,'final');
+  assert.equal(nv.power.issued,'2025-11-25');
+  assert.deepEqual(changes(nv,final),{fields:['power'],revised:true});
+  assert.equal(lib.revision(final),null);
+  assert.equal(lib.revision(lib.make(settings)),null);
+  const tx = lib.make({...settings,region:'tx',point:lib.locate(nv.power)});
+  assert.equal(lib.revision(tx).power.region,'tx');
+  assert.equal(changes(final,nv).revised,false);
+  for (const other of [lib.make(settings),lib.revision(tx),{...final,rate:9},{...final,share:75},
+      {...final,fabric:'oc'},{...final,gap:true},lib.make({...settings,region:'nv',point:points[0]})]) {
+    assert.equal(changes(nv,other).revised,false);
+  }
+});
+
+test('a small power revision can move a project below target while the same path leads',()=>{
+  const final = lib.revision(nv);
+  const [a,b] = [nv,final].map(c=>lib.run(c,compareServices));
+  for (const paths of [a,b]) {
+    assert.equal(Math.max(...paths.map(p=>p.npv)),paths[1].npv);
+    assert.equal(paths[1].feasible,true);
+  }
+  assert.equal(a[1].npv.toFixed(2),'15397.72');
+  assert.equal(b[1].npv.toFixed(2),'-9656.85');
+  const price = zeroPrice(nv.power.usdPerKWh,a[1].npv,final.power.usdPerKWh,b[1].npv);
+  assert.ok(price>0.0983 && price<0.1001);
+  const p = E.params(book,{premium:8.71,managedFill:95,energy:price});
+  const replay = E.project(p,'sx','buy',p.sxDelay+1);
+  assert.ok(Math.abs(replay.npv)<0.00001);
+  const kWhPV = replay.rows.reduce((v,r)=>v+r.kw*E.hours/(1+p.hurdle/100)**(r.m/12),0);
+  assert.ok(Math.abs(a[1].npv-b[1].npv-kWhPV*0.0018)<0.00001);
+  assert.equal(zeroPrice(1,10,2,5),null);
+});

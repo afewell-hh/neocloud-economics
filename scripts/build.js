@@ -18,7 +18,7 @@ for(const file of fs.readdirSync('economy/releases').filter(x=>x.endsWith('.json
 // Only committed EIA publications. Exclude the daily collection and pending evidence.
 const archive=require('./history/ledger').ordered(require('../history/eia/backfill.json'));
 const editions=archive.map(({publishedOn,values})=>({publishedOn,values}));
-const services=shared+'const EDITIONS='+JSON.stringify(editions).replaceAll('<','\\u003c')+';\n'+read('web/services.js');
+const services=shared+'const EDITIONS='+JSON.stringify(editions).replaceAll('<','\\u003c')+';\n'+read('web/decisions.js')+'\n'+read('web/services.js');
 new (require('node:vm').Script)(services);
 fs.writeFileSync('dist/services.html',read('web/services.html')
   .replace('/*styles*/',()=>read('web/services.css')).replace('/*code*/',()=>services));

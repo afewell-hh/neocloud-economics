@@ -23,6 +23,39 @@
     </div>
     <div id="fleet"></div>
   </div>
+  <section id="decisions" class="card" aria-label="Saved decisions">
+    <div class="tools">
+      <button id="save" class="solid">Save scenario</button>
+      <select id="saved" aria-label="Reopen a saved scenario"><option value="">Saved in this browser</option></select>
+      <button id="export">Download inputs</button>
+      <button id="import">Open file</button>
+      <input type="file" id="upload" accept=".json,application/json" hidden>
+      <button id="demo">Try a price revision →</button>
+    </div>
+    <small id="message" role="status"></small>
+    <section id="replay" hidden aria-label="Decision comparison">
+      <div class="row">
+        <div class="eyebrow" id="category"></div>
+        <button id="dismiss">Close comparison</button>
+      </div>
+      <div aria-live="polite" aria-atomic="true">
+        <h2 id="finding"></h2>
+        <p id="reason"></p>
+      </div>
+      <div class="bridge">
+        <div><span id="thenTitle"></span><strong id="then"></strong><small id="thenNote"></small></div>
+        <div><span id="nowTitle"></span><strong id="now"></strong><small id="nowNote"></small></div>
+        <div><span id="differenceTitle"></span><strong id="difference"></strong><small id="differenceNote"></small></div>
+      </div>
+      <p id="original"></p>
+      <p id="edits"></p>
+      <div class="tools">
+        <button id="recover">Restore original</button>
+        <button id="revise">Replay original with updated price</button>
+        <button id="backup">Download original</button>
+      </div>
+    </section>
+  </section>
   <div class="workspace">
     <section class="controls card" aria-labelledby="assumptions">
       <div class="row"><h2 id="assumptions">Scenario</h2><button id="reset">Reset</button></div>
