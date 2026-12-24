@@ -1,0 +1,31 @@
+{
+  "type": [
+    "research",
+    "data",
+    "model",
+    "product",
+    "incident",
+    "editorial",
+    "coordination"
+  ],
+  "area": [
+    "facilities",
+    "compute",
+    "network",
+    "storage",
+    "workforce",
+    "services",
+    "finance",
+    "market",
+    "platform",
+    "cross-cutting"
+  ],
+  "state": [
+    "intake",
+    "ready",
+    "active",
+    "review",
+    "blocked",
+    "done"
+  ]
+}

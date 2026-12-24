@@ -6,6 +6,8 @@ An open-format reference catalog, a monthly cash-flow model and a static site fo
 
 **[Electricity history pilot](history/eia/README.md)** · Compare 13 EIA releases, replay a revised month, or generate a local SQLite database. These observations are separate from the published simulator.
 
+**[Find or claim work](CONTRIBUTING.md)** · [Choose a specialist](docs/agents/README.md) · [Open intake](https://github.com/afewell-hh/neocloud-economics/issues/new?template=work.yml) · [Current issues](https://github.com/afewell-hh/neocloud-economics/issues)
+
 ## Start locally
 
 Use Node.js 22.13 or later. There are no packages to install.
