@@ -20,6 +20,8 @@ node scripts/impact.js
 
 To compare a wholesale rate with each cost per billed hour, run `node scripts/rental-cost.js --fabric sx --rate 6 --fill 60` from the repository root. It prints a read-only Markdown report. `--fabric` takes `sx` (default), `ib` or `oc`. `--rate` is USD per GPU-hour before concessions. `--fill` and optional `--resale` are percentages.
 
+To ask when the same fleet should stay wholesale, license a managed service or build one, run `node scripts/service-choice.js --fabric sx --rate 9 --fill 75`. It is read-only and defaults to Spectrum-X with the decision at the close of the first selling month. `--rate` is the managed base USD per billed GPU-hour before operating-age decay and `--fill` is the managed share billed, in percent. The report shows each path's launch month, fees, project NPV and incremental NPV, and the rate or fill at which a managed path matches wholesale or reaches zero project NPV. It is a comparison, not an investment recommendation.
+
 Open `dist/index.html`. Try changing reserved IT capacity from 1,000 to 600 kW. Compare the three networks on the same wholesale terms, commission a cluster and decide whether to license or build managed services after first rent. Inspect the ledger and export your scenario before resetting it.
 
 ## Replay private market checks
