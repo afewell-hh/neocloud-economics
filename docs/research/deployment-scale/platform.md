@@ -26,7 +26,7 @@ The [service example](decision.png) embeds the [released catalog](https://github
 | 75% | −$8.07M | −$6.46M | −$5.59M | +$2.48M |
 | 65% | −$8.07M | −$10.27M | −$8.79M | −$0.72M |
 
-With other assumptions fixed the two paths cross around 67.2% sold. This is a relative threshold. Every path above misses the 12% hurdle. The model presumes purchase in all paths. A new investor also needs a defer or decline option. An operator with an existing fleet needs incremental cash flows from today, with sunk costs excluded and alternative uses priced.
+With other assumptions fixed the two paths cross around 67.2% sold by linear interpolation between the modeled endpoints. This is a relative threshold. Every path above misses the 12% hurdle. The model presumes purchase in all paths. A new investor also needs a defer or decline option. An operator with an existing fleet needs incremental cash flows from today, with sunk costs excluded and alternative uses priced.
 
 **First research priority** is how much capacity can actually be sold under comparable terms at that realized rate. There is no source attached to managed demand. A posted price does not verify realized revenue. Test price and demand together, including ramp and churn. Avoid presenting an hourly rental as inference revenue. Require comparable workload, quality, concurrency, input and output mix, latency target, measured throughput, uptime and serving overhead before ranking endpoints.
 

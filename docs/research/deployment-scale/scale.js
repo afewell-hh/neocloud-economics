@@ -27,8 +27,9 @@ function reserve(kw, blockKW) {
 function estimate(book, family, nodes, options = {}) {
   const profile = Object.hasOwn(profiles, family) && profiles[family].find(p => p.nodes === nodes);
   if (!profile) throw Error('No documented profile in this comparison');
-  const {discount = 0, blockKW = 250} = options;
-  if (Object.keys(options).some(k => !['discount', 'blockKW'].includes(k)) ||
+  const {discount = 0, blockKW = 250, otherKW = 0} = options;
+  if (Object.keys(options).some(k => !['discount', 'blockKW', 'otherKW'].includes(k)) ||
+      !Number.isSafeInteger(otherKW) || otherKW < 0 || otherKW > 1000 ||
       ![0, 5, 10].includes(discount) || ![250, 500, 1000].includes(blockKW))
     throw Error('Unknown scenario');
   if (family !== 'b300') return {...profile, costs: null};
@@ -45,10 +46,10 @@ function estimate(book, family, nodes, options = {}) {
   const switching = (profile.leaf + profile.spine) * input('sx', 'USD per switch');
   const subtotal = servers + freight + switching;
   const kw = nodes * input('power', 'kW per node');
-  const reserved = reserve(kw, blockKW);
+  const reserved = reserve(kw + otherKW, blockKW);
   const rent = reserved * input('colo', 'USD per IT kW-month');
   return {...profile, costs: {servers, freight, switching, savings, subtotal,
-    perGPU: subtotal / profile.gpus, kw, reserved, rent, rentPerGPU: rent / profile.gpus}};
+    perGPU: subtotal / profile.gpus, kw, otherKW, reserved, spareKW: reserved - kw - otherKW, rent, rentPerGPU: rent / profile.gpus}};
 }
 
 function compare(book, family, options) {

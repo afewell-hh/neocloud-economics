@@ -45,3 +45,19 @@ test('round up reserved blocks and reject bad inputs or unsupported terms', () =
   assert.throws(()=>estimate(book,'b300',32,{discount:15}));
   assert.throws(()=>estimate(book,'b300',32,{netPrice:100}));
 });
+
+test('an extra kW can erase the 64-server rent advantage independently of price breaks', () => {
+  const terms = {discount:5,blockKW:1000};
+  const [small,full] = compare(book,'b300',{...terms,otherKW:40});
+  const [,over] = compare(book,'b300',{...terms,otherKW:41});
+  assert.equal(full.costs.spareKW,0);
+  assert.equal(full.costs.rentPerGPU,390.625);
+  assert.equal(over.costs.reserved,2000);
+  assert.equal(over.costs.rentPerGPU,small.costs.rentPerGPU);
+  assert.equal(over.costs.rentPerGPU,781.25);
+  assert.equal(full.costs.subtotal,over.costs.subtotal);
+  assert.equal(2*small.costs.subtotal-full.costs.subtotal,1920000);
+  assert.equal(small.costs.perGPU,79812.5);
+  for (const otherKW of [-1,1.5,NaN,'41',Infinity,1001])
+    assert.throws(()=>estimate(book,'b300',64,{otherKW}));
+});
