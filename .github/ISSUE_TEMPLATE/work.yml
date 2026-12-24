@@ -1,0 +1,81 @@
+name: Economics work
+description: Join a project, propose a new one, or record a standalone task or incident.
+title: "[intake] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Search open and closed issues and PRs for the subject and shared assets first. Join a matching thread. Leave confidential evidence out. Submit without a Claude mention. Dispatch a single specialist later from an authorized comment.
+  - type: dropdown
+    id: kind
+    attributes:
+      label: Work type
+      options:
+        - research
+        - data
+        - model
+        - product
+        - incident
+        - editorial
+        - coordination
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Primary area
+      options:
+        - facilities
+        - compute
+        - network
+        - storage
+        - workforce
+        - services
+        - finance
+        - market
+        - platform
+        - cross-cutting
+    validations:
+      required: true
+  - type: input
+    id: parent
+    attributes:
+      label: Project or standalone
+      description: Parent issue URL, standalone, or proposed with a short outcome. Include related issues and PRs below.
+    validations:
+      required: true
+  - type: input
+    id: key
+    attributes:
+      label: Work key
+      description: Stable subject shared by related work. Use unknown if triage must assign it.
+      placeholder: "services-managed-demand-b300-us"
+    validations:
+      required: true
+  - type: textarea
+    id: decision
+    attributes:
+      label: Decision and next deliverable
+      description: Who needs to decide what? What concrete result would change the decision? Why now?
+    validations:
+      required: true
+  - type: textarea
+    id: scope
+    attributes:
+      label: Write scope and dependencies
+      description: List exact assets, dataset partitions or files, related issues and PRs, and exclusions. Use unknown for triage or read-only for investigation.
+    validations:
+      required: true
+  - type: input
+    id: assets
+    attributes:
+      label: Shared assets
+      description: Optional comma-separated exact file paths or stable dataset IDs for overlap checks. Leave blank for read-only work.
+      placeholder: "economy/model.js, history/eia/backfill.json"
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Acceptance and stop conditions
+      description: Give a reproducible check, evidence requirements, blockers and a stopping point. Describe gaps without posting sensitive material.
+    validations:
+      required: true

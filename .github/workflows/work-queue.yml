@@ -1,0 +1,44 @@
+name: Economics work queue
+on:
+  issues:
+    types: [opened, edited, reopened, closed, labeled, unlabeled]
+  workflow_dispatch:
+  schedule:
+    - cron: '43 6 * * 1'
+  workflow_run:
+    workflows: [Review market evidence, Check EIA electricity prices, Prepare EIA weekly review]
+    branches: [main]
+    types: [completed]
+
+permissions:
+  contents: read
+  issues: read
+
+jobs:
+  intake:
+    if: github.event_name == 'issues' && github.event.action == 'opened'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Add missing classification labels to new issues
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/work-queue.js intake
+
+  summary:
+    needs: intake
+    if: always() && !cancelled()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Show open work and possible overlaps
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/work-queue.js
