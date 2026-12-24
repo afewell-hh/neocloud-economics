@@ -67,6 +67,7 @@ function cell(t,unit){
   const v=x=>unit==='rate'?usd(x,4)+' /GPU-hr':x.toFixed(4)+'%';
   if(t.status==='crossing')return '**'+v(t.value)+'**';
   if(t.status==='met-across-range')return 'met at every value in '+v(t.min)+' to '+v(t.max);
+  if(t.status==='unreachable-in-range'&&t.outside<t.min)return 'no attainable '+(unit==='rate'?'rate':'fill')+' in the catalog range '+v(t.min)+' to '+v(t.max)+': revenue per extra billed hour does not cover incremental energy';
   if(t.status==='unreachable-in-range')return 'not reachable: needs '+(unit==='rate'?usd(t.outside,4)+' /GPU-hr':t.outside.toFixed(4)+'%')+', outside '+v(t.min)+' to '+v(t.max);
   return 'unavailable: no sensitivity at these inputs';
 }
@@ -90,14 +91,14 @@ function render(a){
   out.push('**Original project vs the switch.** Full-project NPV includes the '+usd(a.capex)+' initial capital and is the test against the hurdle. Wholesale project NPV is '+usd(w.npv)+'. Incremental NPV is only the change from switching after the capital is committed. A positive increment can sit beside a project NPV that is still below zero: it can make a weak project less bad without making it meet the return requirement.');
   out.push('');
   out.push('### Break-even managed terms');
-  out.push('Each row changes one input and holds the other at the entered value. "Match wholesale" means incremental NPV of zero. "Zero project NPV" means the full project earns exactly the hurdle. Values come from full-precision model results and were replayed through the model.');
+  out.push('Each row changes one input and holds the other at the entered value. "Match wholesale" means incremental NPV of zero. "Zero project NPV" means the full project earns exactly the hurdle. Values come from full-precision model results; each crossing inside the catalog range was replayed through the model. Where no value in range works, none is printed.');
   out.push('');
   out.push('| Path | Target | Base rate (at fill '+i.fill+'%) | Managed fill (at rate '+usd(i.rate,4)+') |');
   out.push('|---|---|---|---|');
   for(const k of ['buy','build'])for(const [t,n] of [['matchWholesale','Match wholesale'],['zeroNpv','Zero project NPV']])
     out.push('| '+kindName[k]+' | '+n+' | '+cell(a.thresholds[k].rate[t],'rate')+' | '+cell(a.thresholds[k].fill[t],'fill')+' |');
   out.push('');
-  out.push('Out-of-range results are shown as unreachable rather than clamped. Catalog bounds apply to rate and fill (fill cannot exceed 100%).'+(i.fill===0?' Managed fill is zero, so the managed rate has no effect here.':''));
+  out.push('Results above the catalog maximum are shown as not reachable rather than clamped. Where more volume lowers NPV, no fill in range works and no requirement is printed. Catalog bounds apply to rate and fill (fill cannot exceed 100%).'+(i.fill===0?' Managed fill is zero, so the managed rate has no effect here.':''));
   out.push('');
   out.push('### How the terms work');
   out.push('- **Aging.** The managed base rate falls by '+i.decay+'% after each 12 operating months of the fleet, counted from the first online month, not from managed launch. A later launch therefore starts on an already-aged price once it passes a 12-month step. Wholesale uses the same decay on its own rate. The managed rate takes no wholesale haircut.');
@@ -109,7 +110,9 @@ function render(a){
   out.push('|---|---:|---|---:|');
   for(const x of a.provenance)out.push('| '+x.label+' | '+x.value+' '+x.unit+' | '+x.kind+' | '+x.sources+' |');
   out.push('');
-  out.push('Inputs marked Assumption have no external evidence in the catalog. The managed price and fill in particular are scenario inputs, not observed market terms.');
+  out.push('Inputs marked Assumption have no cited source of their own in the catalog. Where the managed price cites sources, they are context for the price level only; they do not confirm this scenario or any rate or fill you enter. Managed price and fill are scenario inputs, not observed market terms.');
+  out.push('');
+  out.push('"Model feasible" checks only funding, cash and power capacity. It does not test market demand or returns. Managed billing is assumed to start immediately at launch at the entered fill share, with no ramp.');
   return out.join('\n')+'\n';
 }
 

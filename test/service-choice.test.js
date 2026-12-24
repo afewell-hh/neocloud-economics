@@ -100,6 +100,28 @@ test('zero volume and zero rate are reported honestly',()=>{
   assert.doesNotMatch(render(r0)+render(z),/NaN|Infinity|undefined/);
 });
 
+test('low rates show no attainable fill and never print negative requirements',()=>{
+  for(const rate of [0,0.1])for(const fill of [0,75]){
+    const a=analyze({rate,fill}),md=render(a);
+    for(const k of ['buy','build'])for(const n of ['matchWholesale','zeroNpv']){
+      const f=a.thresholds[k].fill[n];
+      assert.equal(f.status,'unreachable-in-range');
+      assert(f.outside<f.min&&f.value===null&&f.replay===null);
+    }
+    assert.match(md,/no attainable fill in the catalog range 0\.0000% to 100\.0000%: revenue per extra billed hour does not cover incremental energy/);
+    assert.doesNotMatch(md,/needs [-−]|[-−]\d+\.\d+%|NaN|Infinity|undefined/);
+  }
+  assert.match(render(analyze({rate:0,fill:0})),/unavailable: no sensitivity/);
+  assert.match(render(analyze({rate:0.1,fill:75})),/\*\*\$[\d.]+ \/GPU-hr\*\*/);
+  assert.doesNotMatch(render(analyze({rate:4,fill:40})),/no attainable/);
+});
+
+test('evidence wording is context only and states feasibility and launch assumptions',()=>{
+  const md=render(analyze());
+  assert.doesNotMatch(md,/no external evidence/);
+  for(const re of [/context for the price level only/,/do not confirm this scenario/,/only funding, cash and power capacity/,/not test market demand or returns/,/immediately at launch at the entered fill share/])assert.match(md,re);
+});
+
 test('invalid inputs are rejected',()=>{
   for(const o of [{fabric:'xx'},{rate:-1},{rate:101},{fill:-0.1},{fill:100.1},{rate:NaN},{fill:Infinity}])
     assert.throws(()=>analyze(o),o.toString());
