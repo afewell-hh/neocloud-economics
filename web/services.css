@@ -137,7 +137,7 @@ summary { cursor:pointer; font-weight:650; color:var(--blue); margin-top:15px }
 .solid { background:var(--blue); color:white; border-radius:8px; padding:9px 14px }
 .solid:hover { background:#0e32d2; text-decoration:none }
 button:disabled { cursor:default; opacity:.55 }
-#advanceDemo { margin-left:auto }
+#discountDemo { margin-left:auto }
 #message:empty { display:none }
 #message { margin-top:8px }
 #replay { border-top:1px solid var(--line); margin-top:14px; padding:16px 3px 5px }
@@ -157,7 +157,7 @@ button:disabled { cursor:default; opacity:.55 }
   #decisions { padding:13px }
   .tools { gap:12px }
   #decisions select { flex:1; min-width:125px }
-  #advanceDemo { margin-left:0 }
+  #discountDemo { margin-left:0 }
   #replay { padding:12px 0 0 }
   .bridge { grid-template-columns:1fr; gap:6px }
   .bridge div { display:grid; grid-template-columns:1fr auto; align-items:center; gap:0 5px; padding:8px 12px }
@@ -209,11 +209,11 @@ button:disabled { cursor:default; opacity:.55 }
   #steps.many i { width:100% }
 }
 
-#growthFields #early { flex:none; width:18px; height:18px; margin:0 }
+#growthFields #early,#growthFields #rebate { flex:none; width:18px; height:18px; margin:0 }
 .campaignToggle { border-top:1px solid #cbd8f7; padding-top:12px; margin:12px 0 0 }
 #earlyFields { margin-top:12px }
-#earlyFields #spend { background:white; height:38px; border:1px solid #b8c7db; border-radius:7px; padding:0 10px; margin:5px 0 0; font-weight:600; font-size:16px; color:var(--ink); cursor:text }
-#spendError:not(:empty) { color:#a43213 }
+#earlyFields #spend,#earlyFields #off { background:white; height:38px; border:1px solid #b8c7db; border-radius:7px; padding:0 10px; margin:5px 0 0; font-weight:600; font-size:16px; color:var(--ink); cursor:text }
+#spendError:not(:empty),#offError:not(:empty) { color:#a43213 }
 #offer { padding:24px 28px; flex:1 }
 #offer h2 { margin:5px 0 14px; font-size:clamp(20px,2vw,26px) }
 #limitBox { background:#edf1ff; padding:14px 16px; border-radius:10px; margin-bottom:18px; display:flex; align-items:center; gap:20px }
@@ -249,3 +249,22 @@ button:disabled { cursor:default; opacity:.55 }
   #lift div { flex-direction:row; gap:6px; align-items:center }
   #lift strong { font-size:16px }
 }
+
+#rebateFields { margin-top:10px }
+#pricing { padding-bottom:19px; margin-bottom:20px; border-bottom:1px solid var(--line) }
+#pricing h2 { margin-bottom:6px }
+#reference { font-size:15px }
+#offers { margin:14px 0 10px; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px }
+#offers button { border-radius:12px; border:1px solid var(--line); padding:15px; text-align:left; color:var(--ink); font-size:16px }
+#offers button:hover { border-color:var(--blue); text-decoration:none }
+#offers button[aria-pressed=true] { background:#f2f5ff; border-color:var(--blue); box-shadow:inset 0 0 0 1px var(--blue) }
+#offers b { color:var(--blue); font-size:12px }
+#offers strong { display:block; font-size:clamp(21px,2vw,29px); letter-spacing:-.04em; margin-top:6px; color:var(--green) }
+#offers strong.behind { color:#a43213 }
+#offers small { display:block; font-weight:450 }
+#offers em { display:block; font-size:14px; font-style:normal; border-top:1px solid var(--line); margin-top:10px; padding-top:9px }
+@media(max-width:960px) {
+  #offers .row { flex-wrap:wrap; gap:3px }
+  #offers button { padding:11px }
+}
+@media(max-width:580px) { #offers { grid-template-columns:1fr } }
