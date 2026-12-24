@@ -56,6 +56,16 @@
         <div><span id="nowTitle"></span><strong id="now"></strong><small id="nowNote"></small></div>
         <div><span id="differenceTitle"></span><strong id="difference"></strong><small id="differenceNote"></small></div>
       </div>
+      <section id="rateReview" hidden aria-labelledby="rateHeading">
+        <h3 id="rateHeading">Minimum base rate for licensing</h3>
+        <p>Lowest whole-cent price per billed GPU-hour that meets the return target, before scheduled price declines.</p>
+        <div id="ratePair">
+          <div>With original electricity cost <strong id="oldFloor"></strong><small id="oldRoot"></small></div>
+          <div>With revised electricity cost <strong id="newFloor"></strong><small id="newRoot"></small></div>
+        </div>
+        <p id="rateExplanation"></p>
+        <button id="tryRate"></button>
+      </section>
       <p id="original"></p>
       <p id="edits"></p>
       <div class="tools">

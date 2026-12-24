@@ -2,12 +2,38 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const E = require('../economy/model');
 const {book} = require('../scripts/catalog');
-const {compareServices,powerPoints} = require('../web/services');
+const {compareServices,powerPoints,licenseFloor} = require('../web/services');
 const {library,changes,zeroPrice} = require('../web/decisions');
 const points = powerPoints(require('../history/eia/backfill.json'));
 const lib = library(E,book,'engine',points);
 const settings = {fabric:'sx',rate:8.71,share:95,gap:false};
 const nv = lib.make({...settings,region:'nv',point:points.find(p=>p.publishedOn==='2025-11-25' && p.period==='2025-09')});
+
+test('licensed rate floors bracket the hurdle at adjacent cents across the Nevada revision',()=>{
+  const revised = lib.revision(nv);
+  for (const [c,root,rate,average] of [[nv,8.70624757,8.71,7.839],[revised,8.71235338,8.72,7.848]]) {
+    const floor = licenseFloor(E,book,c);
+    assert.equal(floor.status,'ok');
+    assert.equal(floor.rate,rate);
+    assert.ok(Math.abs(floor.exact-root)<1e-8);
+    assert.ok(Math.abs(floor.average-average)<1e-8);
+    const at = rate => lib.run({...c,rate},compareServices)[1];
+    assert.ok(at(rate).npv>=0 && at(rate).feasible);
+    assert.ok(at(rate-0.01).npv<0);
+  }
+  assert.deepEqual(lib.read(nv),nv);
+});
+
+test('no licensing floor for unsupported demand, out-of-range prices or failed funding',()=>{
+  for (const edit of [{share:0},{gap:true},{ramp:{opening:75,months:6}},{power:null}]) {
+    assert.equal(licenseFloor(E,book,{...nv,...edit}).status,'unsupported');
+  }
+  const change = (id,edit)=>({...book,inputs:book.inputs.map(x=>x.id===id?{...x,...edit}:x)});
+  assert.equal(licenseFloor(E,change('premium',{max:8.70,value:8.70}),nv).status,'range');
+  assert.equal(licenseFloor(E,change('premium',{min:9}),nv).status,'range');
+  assert.equal(licenseFloor(E,change('budget',{value:20000000}),nv).status,'funding');
+  assert.equal(licenseFloor(E,change('capacity',{value:500}),nv).status,'funding');
+});
 
 test('saved cases replay by source identity even if array order changes',()=>{
   const other = library(E,book,'engine',[...points].reverse());

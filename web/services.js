@@ -52,6 +52,32 @@ function compareServices(E, book, fabric, rate, share, gap, energy, ramp=null) {
   return {paths, decision, p};
 }
 
+// Holding billed hours fixed makes licensing NPV linear in the base rate.
+// Check adjacent prices in the ledger before offering a whole-cent rate.
+function licenseFloor(E,book,c) {
+  if (!c.share || c.gap || c.ramp || !c.power) return {status:'unsupported'};
+  const {min,max} = book.inputs.find(x=>x.id==='premium');
+  const p = E.params(book,{managedFill:c.share,energy:c.power.usdPerKWh});
+  const run = premium => E.project({...p,premium},c.fabric,'buy',p[c.fabric+'Delay']+1);
+  const low = run(min), high = run(max);
+  const slope = (high.npv-low.npv)/(max-min);
+  if (!(slope>0)) return {status:'unsupported'};
+  if (low.npv>0 || high.npv<0) return {status:'range'};
+  const exact = min-low.npv/slope;
+  // Start one cent below the estimate in case it rounds just past a cent.
+  const first = Math.max(Math.ceil(min*100),Math.ceil(exact*100)-1);
+  for (let n=first;n<=Math.floor(max*100) && n<=first+2;n++) {
+    const result = run(n/100);
+    if (result.npv<0) continue;
+    if (!result.q.enough || result.lowest < -0.00001) return {status:'funding'};
+    const managed = result.rows.filter(row=>row.stage==='Managed');
+    const hours = managed.reduce((sum,row)=>sum+row.volume,0);
+    const receipts = managed.reduce((sum,row)=>sum+row.sales,0);
+    return {status:'ok',exact,rate:n/100,average:receipts/hours};
+  }
+  return {status:'range'};
+}
+
 // Early selling affects only additional build demand during the ramp. At 0%
 // conversion we still pay the agreed fee and follow the original sales path.
 function earlyShare(ramp,steady,age) {
@@ -232,7 +258,7 @@ function reviewDate(source) {
   return new Date(Date.parse(source.checked)+source.reviewDays*86400000).toISOString().slice(0,10);
 }
 
-if (typeof module !== 'undefined') module.exports = {minimumThreshold,minimumConversion,discountLimits,campaignLimits,earlyShare,compareServices,demandCurve,powerPoints,reviewDate};
+if (typeof module !== 'undefined') module.exports = {licenseFloor,minimumThreshold,minimumConversion,discountLimits,campaignLimits,earlyShare,compareServices,demandCurve,powerPoints,reviewDate};
 if (typeof document !== 'undefined') {
   const E = Economics;
   const byId = id => document.getElementById(id);
@@ -396,6 +422,31 @@ if (typeof document !== 'undefined') {
     update();
   }
 
+  function showLicenseFloor(enabled) {
+    byId('rateReview').hidden = !enabled;
+    if (!enabled) return;
+    const a = licenseFloor(E,CATALOG,baseline), b = licenseFloor(E,CATALOG,current);
+    const problem = [a,b].find(x=>x.status!=='ok');
+    byId('ratePair').hidden = !!problem;
+    byId('tryRate').hidden = !!problem || current.rate===b.rate;
+    if (problem) {
+      label('rateExplanation',problem.status==='funding' ?
+        'A break-even rate fails the cash or power check.' :
+        'No comparable break-even rate within the catalog range.');
+      return;
+    }
+    for (const [id,floor] of [['old',a],['new',b]]) {
+      label(id+'Floor',money(floor.rate,2));
+      label(id+'Root','Break-even '+money(floor.exact,5)+' · Average after decay '+money(floor.average,3));
+    }
+    const move = (b.exact-a.exact)*100;
+    label('rateExplanation','At '+current.share+'% billed, the break-even rate '+
+      (move===0?'is unchanged':(move>0?'rises':'falls')+' by '+Math.abs(move).toFixed(3)+'¢')+
+      ' per GPU-hour. Both whole-cent rates pass the cash and power checks. Demand at these prices is unverified.');
+    label('tryRate','Test '+money(b.rate,2)+' with revised power');
+    byId('tryRate').onclick = () => apply({...current,rate:b.rate});
+  }
+
   function showComparison(paths) {
     byId('replay').hidden = !baseline;
     if (!baseline) return;
@@ -406,6 +457,7 @@ if (typeof document !== 'undefined') {
     const target = defaults.hurdle+'% return target';
     const shift = (prior.npv>=0)!==(same.npv>=0);
     const name = prior.name;
+    showLicenseFloor(revised && name==='License' && !baseline.ramp && !baseline.gap && baseline.share>0);
     const newer = library.revision(baseline);
     label('category',origin+' · '+(revised?'Same-month revision':fields.length?'Scenario comparison':'Original decision'));
     const verb = {'Pre-sell':'Pre-selling',License:'Licensing',Build:'Building',Wholesale:'Wholesale'};
