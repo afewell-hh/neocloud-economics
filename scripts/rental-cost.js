@@ -1,0 +1,141 @@
+// Read-only wholesale rental cost report. Compares receipts per billed hour with each TCO line.
+// Run from the repository root: node scripts/rental-cost.js [--fabric sx|ib|oc] [--rate USD] [--fill PCT] [--resale PCT]
+const E=require('../economy/model');
+const {book,validateAll}=require('./catalog');
+
+const TOLERANCE=1e-6; // USD, relative to the larger magnitude, for float reconciliation
+const sum=a=>a.reduce((x,y)=>x+y,0);
+const ratio=(a,b)=>b>0?a/b:null; // null means unavailable, never NaN or Infinity
+
+// rate: gross wholesale USD per GPU-hour BEFORE the model's haircut concession (input "reserved").
+// fill: billed % of online capacity hours. resale: % of net server cost recovered at month 36.
+function analyze(options={}){
+  const {fabric='sx',rate,fill,resale}=options;
+  if(!Object.hasOwn(E.fabrics,fabric))throw Error('Unknown fabric '+fabric+'. Use '+Object.keys(E.fabrics).join(', '));
+  const changes={};
+  for(const [id,v] of [['reserved',rate],['fill',fill],['resale',resale]])if(v!==undefined)changes[id]=v;
+  const p=E.params(book,changes); // validates bounds and finiteness
+  const r=E.project(p,fabric,'wholesale',0);
+  const q=r.q,months=E.months,perNode=p.perNode;
+
+  // Service calendar, derived independently of the ledger.
+  const delay=q.delay,onlineMonths=months-delay;
+  const installed=q.gpus*E.hours*months;
+  const online=q.gpus*E.hours*onlineMonths;
+  const billed=online*p.fill/100;
+  if(Math.abs(billed-r.billed)>TOLERANCE*Math.max(1,billed))throw Error('Billed hours do not reconcile with ledger');
+
+  // Cost lines. Operating lines accrue every month from order, including commissioning.
+  const lines=[
+    ['Servers (net of discount)',q.servers],
+    ['Delivery',p.nodes*p.freight],
+    ['Switches',q.switches],
+    ['Media',q.media],
+    ['Front-end network',p.front],
+    ['Fit-out',p.fit],
+    ['Storage',p.storage],
+    ['Rent',q.rent*months],
+    ['Staff',p.staff*months],
+    ['Other operating',p.other*months],
+    ['Support',q.support*months],
+    ['Repairs',q.repairs*months],
+    ['Energy',sum(r.rows.map(x=>x.energy))],
+    ['Resale credit',-r.residual]
+  ].map(([name,usd])=>({name,usd}));
+  const total=sum(lines.map(l=>l.usd));
+  const near=(a,b)=>Math.abs(a-b)<=TOLERANCE*Math.max(1,Math.abs(a),Math.abs(b));
+  const opsLines=sum(lines.slice(7,13).map(l=>l.usd));
+  if(!near(total,r.tco))throw Error('Cost lines do not reconcile with model TCO');
+  if(!near(opsLines,r.ops))throw Error('Operating lines do not reconcile with ledger');
+  if(!near(sum(r.rows.map(x=>x.sales)),r.received))throw Error('Receipts do not reconcile with ledger');
+  if(r.sw.fee!==0||r.rows.some(x=>x.software!==0))throw Error('Wholesale must carry no platform cost');
+  for(const l of lines){
+    l.share=ratio(l.usd,total);
+    l.perGpuHour=ratio(l.usd,billed);
+    l.perServerHour=l.perGpuHour===null?null:l.perGpuHour*perNode;
+  }
+  const unitCost=ratio(total,billed); // equals r.unitCost
+  if(billed>0&&!near(unitCost,r.unitCost))throw Error('Unit cost does not reconcile');
+
+  const online1=r.rows.find(x=>x.stage==='Wholesale');
+  const avg=ratio(r.received,billed);
+  const spread=avg===null?null:avg-unitCost;
+  return {
+    fabric,name:E.fabrics[fabric].name,version:book.version,perNode,gpus:q.gpus,months,delay,
+    inputs:{rate:p.reserved,haircut:p.haircut,fill:p.fill,decay:p.decay,resale:p.resale},
+    initialRate:online1.rate, // realized (after concession), year 1
+    calendar:{installed,online,billed,idle:online-billed,commissioningHours:installed-online},
+    receipts:r.received,tco:total,lines,unitCost,
+    avgReceipt:avg,spread,spreadTotal:r.received-total,
+    perServer:{initial:online1.rate*perNode,avg:avg===null?null:avg*perNode,unitCost:unitCost===null?null:unitCost*perNode,spread:spread===null?null:spread*perNode}
+  };
+}
+
+const NA='n/a';
+const usd=(x,d=0)=>x===null?NA:(x<0?'−':'')+'$'+Math.abs(x).toLocaleString('en-US',{minimumFractionDigits:d,maximumFractionDigits:d});
+const pct=x=>x===null?NA:(x*100).toFixed(1)+'%';
+const num=x=>Math.round(x).toLocaleString('en-US');
+
+function render(a){
+  const c=a.calendar,i=a.inputs,s=a.perServer;
+  const out=[];
+  out.push('## Wholesale rental rate vs cost per billed hour · '+a.name);
+  out.push('');
+  out.push('Snapshot '+a.version+' · 36-month wholesale model · '+a.gpus+' GPUs · USD, nominal. Read-only report: nothing in the model or site changes.');
+  out.push('');
+  out.push('### Inputs');
+  out.push('- Entered wholesale rate: **'+usd(i.rate,4)+' per GPU-hour, before concessions**. The model then applies its '+i.haircut+'% haircut, so the initial realized rate is **'+usd(a.initialRate,4)+'**.');
+  out.push('- Fill: **'+i.fill+'%** of online GPU-hours billed. Annual repricing: −'+i.decay+'% after each 12 operating months. Resale: '+i.resale+'% of net server cost.');
+  out.push('');
+  out.push('### Revenue vs unit cost');
+  out.push('| Measure | Per billed GPU-hour | Per billed server-hour equivalent |');
+  out.push('|---|---:|---:|');
+  out.push('| Initial realized receipt (year 1) | '+usd(a.initialRate,4)+' | '+usd(s.initial,4)+' |');
+  out.push('| Volume-weighted average receipt (36 months) | '+usd(a.avgReceipt,4)+' | '+usd(s.avg,4)+' |');
+  out.push('| Net TCO unit cost | '+usd(a.unitCost,4)+' | '+usd(s.unitCost,4)+' |');
+  out.push('| Spread: average receipt − unit cost | '+usd(a.spread,4)+' | '+usd(s.spread,4)+' |');
+  out.push('');
+  out.push('The spread is pre-financing and undiscounted: it excludes interest, principal, taxes and the time value of money. It is not a profitability or investment claim. A server-hour equivalent is eight billed GPU-hours; GPU hours are sold in fragments and are not contiguous server reservations.'+(a.avgReceipt===null?' No hours are billed at this fill, so per-hour rates and costs are unavailable.':''));
+  out.push('');
+  out.push('Total receipts '+usd(a.receipts)+' − net TCO '+usd(a.tco)+' = '+usd(a.spreadTotal)+'.');
+  out.push('');
+  out.push('### Service calendar (GPU-hours)');
+  out.push('| Hours | GPU-hours | Server-hour equivalent |');
+  out.push('|---|---:|---:|');
+  for(const [n,v] of [['Installed (36 months from order)',c.installed],['Online ('+(a.months-a.delay)+' months after '+a.delay+'-month commissioning)',c.online],['Billed',c.billed],['Billed idle (online, not billed)',c.idle]])
+    out.push('| '+n+' | '+num(v)+' | '+num(v/a.perNode)+' |');
+  out.push('');
+  out.push('Physical GPU use is unknown. Billed idle is capacity not sold; it is not measured idleness. The model uses fill only as a load proxy for electricity (idle share of power plus the remainder scaled by fill), not as measured utilization.');
+  out.push('');
+  out.push('### Cost lines');
+  out.push('| Line | Total USD | Share of net TCO | USD per billed GPU-hour | USD per billed server-hour |');
+  out.push('|---|---:|---:|---:|---:|');
+  for(const l of a.lines)out.push('| '+[l.name,usd(l.usd),pct(l.share),usd(l.perGpuHour,4),usd(l.perServerHour,4)].join(' | ')+' |');
+  out.push('| **Net TCO** | **'+usd(a.tco)+'** | **'+pct(a.tco>0?1:null)+'** | **'+usd(a.unitCost,4)+'** | **'+usd(s.unitCost,4)+'** |');
+  out.push('');
+  out.push('Resale is a negative credit. Lines sum to the model TCO and the operating lines to the ledger total. Depreciation, interest and principal are excluded, so no cost is counted twice. Operating lines accrue from order, including commissioning.');
+  return out.join('\n')+'\n';
+}
+
+const flags={'--fabric':'fabric','--rate':'rate','--fill':'fill','--resale':'resale'};
+function parse(argv){
+  const o={};
+  for(let k=0;k<argv.length;k+=2){
+    const key=flags[argv[k]];
+    if(!key)throw Error('Unknown option '+argv[k]);
+    const v=argv[k+1];
+    if(v===undefined||v.startsWith('--'))throw Error('Missing value for '+argv[k]);
+    if(key==='fabric')o.fabric=v;
+    else{
+      if(!/^[+-]?(\d+\.?\d*|\.\d+)$/.test(v.trim()))throw Error('Check '+argv[k]+': not a number');
+      o[key]=Number(v);
+    }
+  }
+  return o;
+}
+
+if(require.main===module){
+  try{validateAll();process.stdout.write(render(analyze(parse(process.argv.slice(2)))));}
+  catch(e){console.error('Error: '+e.message);process.exitCode=1;}
+}
+module.exports={analyze,render,parse};
