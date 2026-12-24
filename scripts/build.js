@@ -19,7 +19,7 @@ for(const file of fs.readdirSync('economy/releases').filter(x=>x.endsWith('.json
   fs.copyFileSync('economy/releases/'+file,'dist/releases/'+file);
 }
 // Only committed EIA publications. Exclude the daily collection and pending evidence.
-const editions=archive.map(({publishedOn,values})=>({publishedOn,values}));
+const editions=archive.map(({publishedOn,capturedAt,calendar,values})=>({publishedOn,capturedAt,calendar,values}));
 const services=shared+'const STUDIES='+inline(decisions)+';const EDITIONS='+inline(editions)+';\n'+read('web/decisions.js')+'\n'+read('web/services.js');
 new (require('node:vm').Script)(services);
 fs.writeFileSync('dist/services.html',read('web/services.html')

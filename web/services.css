@@ -150,6 +150,14 @@ button:disabled { cursor:default; opacity:.55 }
 #replay p { font-size:14px }
 #replay .tools { margin-top:14px }
 #replay .row { flex-wrap:wrap }
+#decisionEvidence { margin-top:12px; font-size:14px }
+.evidencePair { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,330px),1fr)); gap:12px; margin-top:10px }
+.evidencePair section { padding:16px; border-radius:10px; background:var(--paper) }
+.evidencePair section:last-child { background:#fff6e6 }
+.evidencePair p { margin-top:6px }
+.evidencePair section > div > div { border-top:1px solid var(--line); margin-top:10px; padding-top:10px }
+.evidencePair b,.evidencePair a { display:block }
+.evidencePair a { margin-top:4px; text-decoration:underline }
 #rateReview { padding:16px; border:1px solid var(--line); border-radius:12px; margin-bottom:16px }
 #rateReview h3 { margin:0; font-size:18px }
 #rateReview p { margin:6px 0 }

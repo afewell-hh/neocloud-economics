@@ -68,6 +68,22 @@
       </section>
       <p id="original"></p>
       <p id="edits"></p>
+      <details id="decisionEvidence">
+        <summary>Which inputs come from evidence?</summary>
+        <div class="evidencePair">
+          <section>
+            <h3>Electricity benchmark</h3>
+            <p>EIA Table 5.6.A reports a state industrial average. The model holds it fixed for 36 months. A facility tariff may differ.</p>
+            <div id="powerEvidence"></div>
+          </section>
+          <section>
+            <h3>Managed sales assumptions</h3>
+            <p>The base rate comes before price declines. Listings and vendor models cannot verify the rate buyers paid or the hours they bought.</p>
+            <div id="salesEvidence"></div>
+            <p>To check demand, match contract terms, invoices and payments for the same service before and after a price change.</p>
+          </section>
+        </div>
+      </details>
       <div class="tools">
         <button id="recover">Restore original</button>
         <button id="revise">Replay original with updated price</button>

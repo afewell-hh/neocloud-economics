@@ -75,6 +75,27 @@ test('chart, switch points and target shares replay against monthly results', ()
     }
   }
 });
+test('saved power references resolve to their own publication and capture, ignoring imported links',()=>{
+  const {powerPoints} = require('../web/services');
+  const {library} = require('../web/decisions');
+  const points = powerPoints(require('../history/eia/backfill.json'));
+  const lib = library(E,book,'test',points);
+  const point = points.find(p=>p.period==='2025-09' && p.quality==='preliminary');
+  const original = lib.make({fabric:'sx',rate:8.71,share:95,gap:false,region:'nv',point});
+  const imported = lib.read({...original,power:{...original.power,calendar:'https://example.org/',capturedAt:'2000-01-01'}});
+  assert.deepEqual(imported,original);
+  const revised = lib.revision(imported);
+  for (const [c,issued,month] of [[imported,'2025-11-25','november2025'],[revised,'2026-11-24','november2026']]) {
+    const source = lib.locate(c.power);
+    assert.equal(source.publishedOn,issued);
+    assert.equal(source.calendar,'https://www.eia.gov/electricity/monthly/update/archive/'+month+'/');
+    assert.equal(source.capturedAt,'2026-12-22T09:22:25.945Z');
+    assert.equal(Object.hasOwn(c.power,'calendar'),false);
+  }
+  const missing = library(E,book,'test',points.filter(p=>p.publishedOn!==original.power.issued));
+  assert.throws(()=>missing.read(original),/missing or has changed/);
+});
+
 test('replay distinct price vintages in dollars per kWh without changing the release', () => {
   const {powerPoints,reviewDate} = require('../web/services');
   const archive = require('../scripts/history/ledger').ordered(require('../history/eia/backfill.json'));
