@@ -48,6 +48,12 @@ function market(){
  ${stat('Reserved reference',usd(v.reserved,2),'Per GPU-hour · vendor model')}
  ${stat('On-demand listing',usd(v.retail,2),'Per GPU-hour · Runpod')}
  </div>
+ <section class="services" aria-labelledby="service-title">
+   <div><div class="label">Service economics</div>
+   <h2 id="service-title"><a href="services.html">Wholesale, license or build? <span aria-hidden="true">→</span></a></h2>
+   <p>Compare costs per billed GPU-hour and see what it takes to earn your target return.</p></div>
+   <div class="actions"><a class="primary" href="services.html#ramp">Try a sales ramp</a><a class="alt" href="services.html#revision">Replay a price revision</a></div>
+ </section>
  <div class="line"><h2>Reference catalog</h2><span class="sub">${inputs.length} inputs · ${Object.keys(source).length} sources · ${inputs.filter(x=>x.kind==='Assumption').length} assumptions</span></div>
  <p class="sub">Select a row for its source, derivation and review date. This snapshot stays fixed when you change the simulator.</p>
  <div class="bar"><input id="q" aria-label="Search catalog" type="search" placeholder="Search costs, models or sources" value="${esc(query)}"><select id="kind" aria-label="Evidence type">
