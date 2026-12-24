@@ -1,5 +1,7 @@
 // Read-only view of the same fleet and decision month as scripts/service-choice.js.
-function compareServices(E, book, fabric, rate, share, gap, energy) {
+function compareServices(E, book, fabric, rate, share, gap, energy, ramp=null) {
+  if (ramp && (gap || !Number.isFinite(ramp.opening) || ramp.opening<0 || ramp.opening>share ||
+      !Number.isInteger(ramp.months) || ramp.months<1 || ramp.months>12)) throw Error('Check sales ramp');
   const p = E.params(book, {premium:rate, managedFill:share, ...(energy === undefined ? {} : {energy})});
   const decision = p[fabric+'Delay'] + 1;
   const paths = ['wholesale','buy','build'].map((kind, i) => {
@@ -17,17 +19,29 @@ function compareServices(E, book, fabric, rate, share, gap, energy) {
       'Platform setup': r.sw.fee,
       'Platform operations': r.rows.reduce((v,row) => v+row.software,0)
     };
-    // Replace only the first licensed month. Keep the platform, idle draw and fee.
-    if (gap && kind === 'buy') {
-      const empty = E.project({...p, managedFill:0}, fabric, kind, decision).rows[launch-1];
-      const full = r.rows[launch-1];
-      const change = empty.net - full.net;
-      npv += change / (1+p.hurdle/100)**(launch/12);
-      tco += empty.op - full.op;
-      costs.Electricity += empty.energy - full.energy;
-      received -= full.sales;
-      billed -= full.volume;
-      lowest = Math.min(r.q.cash, ...r.rows.map(row => row.cash + (row.m >= launch ? change : 0)));
+    // For a fixed fleet age, sales, billed hours and energy are affine in demand.
+    // Interpolate between the engine's opening and steady ledgers, including idle power.
+    const growth = ramp || (gap && kind==='buy' ? {opening:0,months:1} : null);
+    if (launch && growth && growth.opening!==share) {
+      const start = E.project({...p,managedFill:growth.opening},fabric,kind,decision);
+      let adjustment = 0;
+      lowest = r.q.cash;
+      for (const row of r.rows) {
+        const age = row.m-launch;
+        if (age>=0 && age<growth.months) {
+          const early = start.rows[row.m-1];
+          const weight = 1-age/growth.months;
+          const change = (early.net-row.net)*weight;
+          const power = (early.energy-row.energy)*weight;
+          npv += change/(1+p.hurdle/100)**(row.m/12);
+          adjustment += change;
+          tco += power;
+          costs.Electricity += power;
+          received += (early.sales-row.sales)*weight;
+          billed += (early.volume-row.volume)*weight;
+        }
+        lowest = Math.min(lowest,row.cash+adjustment);
+      }
     }
     return {
       name:['Wholesale','License','Build'][i], npv, launch, fee:r.sw.fee, monthly:r.sw.monthly,
@@ -38,15 +52,18 @@ function compareServices(E, book, fabric, rate, share, gap, energy) {
 }
 
 // For a fixed rate the monthly model is affine in billed share, including the gap case.
-function demandCurve(E, book, fabric, rate, gap, energy) {
-  const run = x => compareServices(E, book, fabric, rate, x, gap, energy).paths.map(r => r.npv);
-  const lo = run(0), hi = run(100);
-  const at = share => lo.map((n,i) => n + (hi[i]-n)*share/100);
-  const roots = [0,100];
+function demandCurve(E, book, fabric, rate, gap, energy, growth=null) {
+  // With growth enabled, vary launch demand only, bounded by steady demand.
+  const limit = growth ? growth.steady : 100;
+  const run = x => compareServices(E,book,fabric,rate,growth ? limit : x,gap,energy,
+    growth ? {opening:x,months:growth.months} : null).paths.map(r => r.npv);
+  const lo = run(0), hi = run(limit);
+  const at = share => lo.map((n,i) => n + (hi[i]-n)*share/(limit || 1));
+  const roots = [0,limit];
   for (let i=0; i<lo.length; i++) {
     for (let j=0; j<i; j++) {
       const a = lo[i]-lo[j], b = hi[i]-hi[j];
-      if (a*b < 0) roots.push(100*a/(a-b));
+      if (a*b < 0) roots.push(limit*a/(a-b));
     }
   }
   roots.sort((a,b) => a-b);
@@ -57,8 +74,9 @@ function demandCurve(E, book, fabric, rate, gap, energy) {
     const best = values.indexOf(Math.max(...values));
     if (best !== leaders.at(-1)?.best) leaders.push({start:roots[i-1],best});
   }
-  const targets = lo.map((n,i) => n >= 0 ? 0 : hi[i] < 0 ? null : -100*n/(hi[i]-n));
-  return {at, leaders, targets};
+  if (!limit) leaders.push({start:0,best:lo.indexOf(Math.max(...lo))});
+  const targets = lo.map((n,i) => n >= 0 ? 0 : hi[i] < 0 ? null : -limit*n/(hi[i]-n));
+  return {at, leaders, targets, limit, growth};
 }
 
 function powerPoints(editions) {
@@ -76,6 +94,7 @@ if (typeof document !== 'undefined') {
   const E = Economics;
   const byId = id => document.getElementById(id);
   const fill = byId('fill'), price = byId('rate'), fabric = byId('fabric'), gap = byId('gap');
+  const gradual = byId('gradual'), opening = byId('opening'), duration = byId('duration');
   const defaults = E.params(CATALOG);
   const money = (n,d=0) => (n<0?'−':'')+'$'+Math.abs(n).toLocaleString('en-US',{minimumFractionDigits:d,maximumFractionDigits:d});
   const millions = n => Math.abs(n)<100000 ? money(n) : money(n/1e6,2)+'M';
@@ -88,14 +107,19 @@ if (typeof document !== 'undefined') {
     const w = graph.clientWidth, h = graph.clientHeight;
     if (!w || !h) return;
     // Zoom around the crossovers while always keeping the selected point visible.
-    const start = Math.max(0, Math.min(60, Math.floor(share/10)*10,
+    const end = curve.limit;
+    if (!end) {
+      graph.textContent = 'With steady demand at zero, only a 0% opening is possible.';
+      return;
+    }
+    const start = curve.growth ? 0 : Math.max(0, Math.min(60, Math.floor(share/10)*10,
       ...curve.leaders.slice(1).map(l=>Math.floor((l.start-5)/10)*10)));
     const left = 53, right = w-20, top = 30, bottom = h-25;
-    const bounds = [0,...curve.at(start),...curve.at(100)].map(v => v/1e6);
+    const bounds = [0,...curve.at(start),...curve.at(end)].map(v => v/1e6);
     const step = [1,2,3,4,5,10,20,25,50,100,200].find(n => n >= (Math.max(...bounds)-Math.min(...bounds))/5);
     const min = Math.floor(Math.min(...bounds)/step)*step;
     const max = Math.ceil(Math.max(...bounds)/step)*step;
-    const x = s => left+(right-left)*(s-start)/(100-start);
+    const x = s => left+(right-left)*(s-start)/(end-start);
     const y = v => bottom-(bottom-top)*(v/1e6-min)/(max-min);
     let svg = '';
     for (let n=min; n<=max; n+=step) {
@@ -103,8 +127,11 @@ if (typeof document !== 'undefined') {
       svg += `<path d="M${left} ${py}H${right}" stroke="${n?'#dce4ee':'#889cb7'}"/>
         <text x="${left-8}" y="${py+4}" text-anchor="end">${n ? money(n)+'M' : '$0'}</text>`;
     }
-    const tick = Math.ceil((100-start)/(w<410 ? 40 : 80))*10;
-    for (let n=100; n>=start; n-=tick) {
+    const tick = [1,2,5,10,20,25,50].find(n=>n>=(end-start)/(w<410?4:8));
+    const ticks = [start];
+    for (let n=start+tick; n<=end-0.65*tick; n+=tick) ticks.push(n);
+    ticks.push(end);
+    for (const n of ticks) {
       svg += `<text x="${x(n)}" y="${h-6}" text-anchor="middle">${n}%</text>`;
     }
     const px = x(share);
@@ -114,7 +141,7 @@ if (typeof document !== 'undefined') {
       <text x="${mark}" y="16" text-anchor="middle" fill="white">${share}%</text>`;
     curve.at(share).forEach((value,i) => {
       const color = ['var(--gray)','var(--blue)','var(--green)'][i];
-      svg += `<path d="M${left} ${y(curve.at(start)[i])}L${right} ${y(curve.at(100)[i])}" stroke="${color}" stroke-width="3" ${i?'':'stroke-dasharray="6 4"'}/>
+      svg += `<path d="M${left} ${y(curve.at(start)[i])}L${right} ${y(curve.at(end)[i])}" stroke="${color}" stroke-width="3" ${i?'':'stroke-dasharray="6 4"'}/>
         <circle cx="${px}" cy="${y(value)}" r="5" fill="${color}" stroke="white" stroke-width="2"/>`;
     });
     graph.innerHTML = `<svg aria-hidden="true" viewBox="0 0 ${w} ${h}">${svg}</svg>`;
@@ -176,8 +203,9 @@ if (typeof document !== 'undefined') {
   const describePower = c => c.power ?
     stateName[c.power.region]+' '+c.power.period+' '+c.power.quality+' · '+c.power.issued+' · '+cents(c.power.usdPerKWh) :
     'Catalog electricity · '+cents(defaults.energy);
+  const growthLabel = c => c.ramp ? c.ramp.opening+'% at launch, '+c.ramp.months+' months to steady sales' : 'instant sales';
   const describe = c => E.fabrics[c.fabric].name+' · '+money(c.rate,2)+'/GPU-hour · '+c.share+'% billed · '+
-    (c.gap?'license gap':'no gap')+' · '+describePower(c);
+    (c.gap?'license gap':growthLabel(c))+' · '+describePower(c);
   const lead = paths => paths.reduce((a,b)=>a.npv>=b.npv ? a : b);
   const amount = n => (n>0?'+':'')+money(n);
   function apply(c) {
@@ -185,6 +213,10 @@ if (typeof document !== 'undefined') {
     fill.value = c.share;
     fabric.value = c.fabric;
     gap.checked = c.gap;
+    gradual.checked = !!c.ramp;
+    opening.max = c.share;
+    opening.value = c.ramp?.opening ?? Math.min(75,c.share);
+    duration.value = c.ramp?.months ?? 6;
     region.value = c.power?.region || '';
     edition.value = c.power ? String(points.indexOf(library.locate(c.power))) : '';
     update();
@@ -226,7 +258,7 @@ if (typeof document !== 'undefined') {
     label('differenceNote',revised ? cents(baseline.power.usdPerKWh)+' → '+cents(current.power.usdPerKWh) :
       latest.name===name ? 'Same leading option' : 'New leader · '+latest.name);
     label('original','Original · '+describe(baseline));
-    const edits = {rate:money(current.rate,2)+'/GPU-hour',share:current.share+'% billed',fabric:E.fabrics[current.fabric].name,
+    const edits = {ramp:growthLabel(current),rate:money(current.rate,2)+'/GPU-hour',share:current.share+'% billed',fabric:E.fabrics[current.fabric].name,
       gap:current.gap?'license gap':'no gap',power:describePower(current)};
     label('edits',fields.length?'Changed to · '+fields.map(k=>edits[k]).join(' · '):'Catalog '+CATALOG.version+' · Original inputs restored');
     byId('revise').hidden = !newer || (revised && newer.power.issued===current.power.issued);
@@ -309,14 +341,61 @@ if (typeof document !== 'undefined') {
     apply(library.revision(example));
   };
 
+  function showRamp(paths,curve,ramp,share,p) {
+    byId('requirements').hidden = byId('schedule').hidden = !ramp;
+    label('plotTitle',ramp ? 'What if fewer hours sell at launch?' : 'When the best option changes');
+    label('axis',ramp ? 'Opening share of fleet hours billed · steady share '+share+'%' : 'Share of managed GPU-hours billed');
+    if (!ramp) return;
+    const {opening,months} = ramp;
+    const total = p.nodes*p.perNode*E.hours;
+    const hours = n => Math.round(n).toLocaleString('en-US');
+    const period = months+' month'+(months===1?'':'s');
+    label('profile',opening+'% at launch, reaching '+share+'% after '+period+'. Both shares use total fleet hours.');
+    label('needed','Launch sales needed for a '+p.hurdle+'% annual return');
+    label('capacity','Your opening month bills '+hours(total*opening/100)+' of '+hours(total)+' GPU-hours. Cash and power are checked separately.');
+    byId('hurdles').innerHTML = paths.map((r,i) => {
+      if (!i) return '';
+      const target = curve.targets[i];
+      const minimum = target===null ? 'Unreachable' :
+        hours(Math.ceil(total*target/100))+' hours <span>· ≈'+target.toFixed(2)+'%</span>';
+      const immediate = curve.at(share)[i];
+      const loss = immediate-r.npv;
+      const comparison = Math.abs(loss)<0.5 ? 'Same NPV as immediate demand.' :
+        millions(Math.abs(loss))+(loss>0?' less':' more')+' in present value than starting at '+share+'%.';
+      return '<article><b>'+r.name+' · Month '+r.launch+'</b><strong>'+minimum+'</strong>'+
+        '<small>'+(target===null?'Even opening at '+share+'% misses the target.' :
+        (r.npv>=0 ? 'Meets target' : 'Below target')+' at '+opening+'% opening.')+
+        ' '+comparison+'</small></article>';
+    }).join('');
+    const dates = r => 'month '+r.launch+' to '+(r.launch+months);
+    label('calendar','Licensing grows from '+dates(paths[1])+'. Building grows from '+dates(paths[2])+'. Growth starts at each launch, so a later launch gets no extra sales credit for the wait.');
+    byId('steps').classList.toggle('many',months>7);
+    byId('steps').innerHTML = Array.from({length:months+1},(_,j) => {
+      const level = opening+(share-opening)*j/months;
+      const stamp = j ? '+'+j : 'Start';
+      const value = Number(level.toFixed(1))+'%';
+      return '<div title="'+stamp+' · '+hours(total*level/100)+' GPU-hours"><b>'+value+'</b>'+
+        '<i style="height:'+Math.max(1,level)+'px"></i><span>'+stamp+'</span></div>';
+    }).join('');
+    label('assumption','Each step is one month. Sales grow evenly and then stay at '+share+'% through month '+E.months+'. The model keeps platform costs and idle power, with no wholesale fallback. Opening requirements round up to whole billed GPU-hours and depend on this growth assumption.');
+  }
+
   function update() {
     const share = fill.valueAsNumber, rate = price.valueAsNumber;
+    opening.max = share;
+    const ramp = gradual.checked ? {opening:opening.valueAsNumber,months:duration.valueAsNumber} : null;
+    byId('growthFields').hidden = !ramp;
+    byId('gapControl').hidden = !!ramp;
+    if (ramp) gap.checked = false;
+    label('fillLabel',ramp ? 'Steady sales' : 'Managed hours billed');
     label('share',share+'%');
+    label('first',opening.value+'%');
+    label('months',duration.value+' mo');
     const valid = price.validity.valid;
     label('error', valid ? '' : 'Enter a rate from $'+price.min+' to $'+price.max+' with up to two decimal places.');
     for (const section of document.querySelectorAll('.results,.breakdown,#method')) section.hidden = !valid;
     for (const button of document.querySelectorAll('[data-fill]')) {
-      button.setAttribute('aria-pressed',String(+button.dataset.fill === share && !!button.dataset.gap === gap.checked));
+      button.setAttribute('aria-pressed',String(!ramp && +button.dataset.fill === share && !!button.dataset.gap === gap.checked));
     }
     byId('save').disabled = byId('export').disabled = !valid;
     if (!valid) {
@@ -326,13 +405,14 @@ if (typeof document !== 'undefined') {
     }
     const point = points[edition.value];
     const energy = point ? point[region.value] : defaults.energy;
-    const {paths,decision,p} = compareServices(E,CATALOG,fabric.value,rate,share,gap.checked,energy);
-    const curve = demandCurve(E,CATALOG,fabric.value,rate,gap.checked,energy);
+    const {paths,decision,p} = compareServices(E,CATALOG,fabric.value,rate,share,gap.checked,energy,ramp);
+    const curve = demandCurve(E,CATALOG,fabric.value,rate,gap.checked,energy,ramp ? {steady:share,months:ramp.months} : null);
+    showRamp(paths,curve,ramp,share,p);
     const best = paths.reduce((a,b) => a.npv >= b.npv ? a : b);
-    current = library.make({fabric:fabric.value,rate,share,gap:gap.checked,region:region.value,point});
+    current = library.make({fabric:fabric.value,rate,share,ramp,gap:gap.checked,region:region.value,point});
     showComparison(paths);
     const delta = best.npv-paths[0].npv;
-    const base = compareServices(E,CATALOG,fabric.value,rate,share,gap.checked).paths[paths.indexOf(best)];
+    const base = compareServices(E,CATALOG,fabric.value,rate,share,gap.checked,undefined,ramp).paths[paths.indexOf(best)];
     const change = best.npv-base.npv;
     const location = region.selectedOptions[0].text;
     byId('override').hidden = !point;
@@ -349,7 +429,8 @@ if (typeof document !== 'undefined') {
     const result = best.npv < 0 ? 'falls short of' : 'meets';
     const why = best === paths[0] ? 'Wholesale leads at this demand level.' :
       (best === paths[1] ? 'Licensing' : 'Building')+' adds '+money(delta)+' in present value over wholesale.';
-    label('verdict',why+' The full project '+result+' the '+p.hurdle+'% annual return target.'+
+    const message = ramp ? 'Assumed sales go from '+ramp.opening+'% to '+share+'% over '+ramp.months+' month'+(ramp.months===1?'':'s')+' after each managed launch. Wholesale stays at '+p.fill+'%.' : why;
+    label('verdict',message+' The full project '+result+' the '+p.hurdle+'% annual return target.'+
       (best.feasible ? '' : ' This path fails the cash or power check.'));
     label('gapText','No license sales in month '+paths[1].launch+'. Costs continue. No wholesale fallback.');
     label('switches',curve.leaders.map(({start,best},i) =>
@@ -365,7 +446,7 @@ if (typeof document !== 'undefined') {
       ['Cash and power check',r => r.feasible ? 'Pass' : 'Fail'],
       ['Change vs wholesale',r => signed(r.npv-paths[0].npv)],
       ['Full project NPV',r => millions(r.npv)],
-      ['Billed share for target',(r,i) => !i ? '—' : curve.targets[i] === null ? 'Unreachable' : curve.targets[i].toFixed(2)+'%']
+      [(ramp?'Launch share':'Billed share')+' for target',(r,i) => !i ? '—' : curve.targets[i] === null ? 'Unreachable' : curve.targets[i].toFixed(2)+'%']
     ];
     const tableRows = items => items.map(([name,format]) =>
       '<tr><th scope="row">'+name+'</th>'+paths.map((r,i)=>'<td>'+format(r,i)+'</td>').join('')+'</tr>'
@@ -379,10 +460,10 @@ if (typeof document !== 'undefined') {
       ['Revenue less cost',r => r.billed ? money(r.received/r.billed-r.cost,3) : '—'],
       ['Billed GPU-hours',r => Math.round(r.billed).toLocaleString('en-US')]
     ]);
-    label('cost','Cost per billed GPU-hour divides fleet purchases, operating costs and setup less resale by all billed hours across both service phases, before financing. The target row shows the approximate managed share needed for zero project NPV at '+money(rate,2)+' per GPU-hour. Unreachable means even 100% falls short.');
+    label('cost','Cost per billed GPU-hour divides fleet purchases, operating costs and setup less resale by all billed hours across both service phases, before financing. The target row shows the approximate '+(ramp?'opening':'managed')+' share needed for zero project NPV at '+money(rate,2)+' per GPU-hour. Unreachable means even '+(ramp?share:100)+'% falls short.');
     label('return','Net present value (NPV) includes the initial '+money(E.quote(p,fabric.value).capex)+' investment. Future monthly cash flows before financing are discounted at '+p.hurdle+'% annually. Zero earns that return. The change from wholesale isolates the value of switching.');
     label('billing','Wholesale starts at '+money(p.reserved*(1-p.haircut/100),2)+' per billed GPU-hour with '+p.fill+'% billed. Both prices fall '+p.decay+'% every 12 operating months from the first wholesale month. The billed share also drives power use. Idle equipment still draws power.');
-    draw = () => chart(curve,share);
+    draw = () => chart(curve,ramp ? ramp.opening : share);
     draw();
   }
 
@@ -401,19 +482,29 @@ if (typeof document !== 'undefined') {
     fabric.value = 'sx';
     region.value = '';
     edition.value = '';
-    gap.checked = false;
+    gap.checked = gradual.checked = false;
+    opening.max = defaults.managedFill;
+    opening.value = Math.min(75,defaults.managedFill);
+    duration.value = 6;
     update();
   }
-  for (const input of [price,fill,fabric,gap]) input.addEventListener('input',update);
+  for (const input of [price,fill,fabric,gap,gradual,opening,duration]) input.addEventListener('input',update);
   for (const button of document.querySelectorAll('[data-fill]')) button.addEventListener('click',() => {
+    gradual.checked = false;
     fill.value = button.dataset.fill;
     gap.checked = !!button.dataset.gap;
     update();
   });
+  byId('growthDemo').onclick = () => {
+    baseline = null;
+    note('');
+    apply({rate:9,share:95,fabric:'sx',gap:false,ramp:{opening:75,months:6}});
+  };
   byId('reset').addEventListener('click',reset);
   new ResizeObserver(() => draw()).observe(graph);
   evidence();
   window.addEventListener('pageshow',evidence);
   reset();
+  if (location.hash==='#ramp') byId('growthDemo').click();
   if (location.hash==='#revision' && !byId('demo').hidden) byId('demo').click();
 }
