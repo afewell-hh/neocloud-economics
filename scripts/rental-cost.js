@@ -58,16 +58,19 @@ function analyze(options={}){
   if(billed>0&&!near(unitCost,r.unitCost))throw Error('Unit cost does not reconcile');
 
   const online1=r.rows.find(x=>x.stage==='Wholesale');
+  const priceTerm=online1.rate; // scheduled year-1 rate after concession; a receipt only when hours are billed
+  const initial=billed>0?priceTerm:null;
   const avg=ratio(r.received,billed);
   const spread=avg===null?null:avg-unitCost;
   return {
     fabric,name:E.fabrics[fabric].name,version:book.version,perNode,gpus:q.gpus,months,delay,
     inputs:{rate:p.reserved,haircut:p.haircut,fill:p.fill,decay:p.decay,resale:p.resale},
-    initialRate:online1.rate, // realized (after concession), year 1
-    calendar:{installed,online,billed,idle:online-billed,commissioningHours:installed-online},
+    priceTerm, // scheduled year-1 rate after concession; not a realized receipt
+    initialRate:initial, // realized year-1 receipt per billed GPU-hour; null when nothing is billed
+    calendar:{installed,online,billed,unbilled:online-billed,commissioningHours:installed-online},
     receipts:r.received,tco:total,lines,unitCost,
     avgReceipt:avg,spread,spreadTotal:r.received-total,
-    perServer:{initial:online1.rate*perNode,avg:avg===null?null:avg*perNode,unitCost:unitCost===null?null:unitCost*perNode,spread:spread===null?null:spread*perNode}
+    perServer:{initial:initial===null?null:initial*perNode,avg:avg===null?null:avg*perNode,unitCost:unitCost===null?null:unitCost*perNode,spread:spread===null?null:spread*perNode}
   };
 }
 
@@ -84,7 +87,7 @@ function render(a){
   out.push('Snapshot '+a.version+' · 36-month wholesale model · '+a.gpus+' GPUs · USD, nominal. Read-only report: nothing in the model or site changes.');
   out.push('');
   out.push('### Inputs');
-  out.push('- Entered wholesale rate: **'+usd(i.rate,4)+' per GPU-hour, before concessions**. The model then applies its '+i.haircut+'% haircut, so the initial realized rate is **'+usd(a.initialRate,4)+'**.');
+  out.push('- Entered wholesale rate: **'+usd(i.rate,4)+' per GPU-hour, before concessions**. The model then applies its '+i.haircut+'% haircut, so the scheduled year-1 rate is **'+usd(a.priceTerm,4)+'**'+(a.initialRate===null?' (a price term only: no hours are billed, so nothing is realized)':' and the initial realized rate is **'+usd(a.initialRate,4)+'**')+'.');
   out.push('- Fill: **'+i.fill+'%** of online GPU-hours billed. Annual repricing: −'+i.decay+'% after each 12 operating months. Resale: '+i.resale+'% of net server cost.');
   out.push('');
   out.push('### Revenue vs unit cost');
@@ -95,17 +98,17 @@ function render(a){
   out.push('| Net TCO unit cost | '+usd(a.unitCost,4)+' | '+usd(s.unitCost,4)+' |');
   out.push('| Spread: average receipt − unit cost | '+usd(a.spread,4)+' | '+usd(s.spread,4)+' |');
   out.push('');
-  out.push('The spread is pre-financing and undiscounted: it excludes interest, principal, taxes and the time value of money. It is not a profitability or investment claim. A server-hour equivalent is eight billed GPU-hours; GPU hours are sold in fragments and are not contiguous server reservations.'+(a.avgReceipt===null?' No hours are billed at this fill, so per-hour rates and costs are unavailable.':''));
+  out.push('The spread is pre-financing and undiscounted: it excludes interest, principal, taxes and the time value of money. It is not a profitability or investment claim. A server-hour equivalent is eight GPU-hours, a unit conversion that does not imply how the hours were sold.'+(a.avgReceipt===null?' No hours are billed at this fill, so per-hour rates and costs are unavailable.':''));
   out.push('');
   out.push('Total receipts '+usd(a.receipts)+' − net TCO '+usd(a.tco)+' = '+usd(a.spreadTotal)+'.');
   out.push('');
   out.push('### Service calendar (GPU-hours)');
   out.push('| Hours | GPU-hours | Server-hour equivalent |');
   out.push('|---|---:|---:|');
-  for(const [n,v] of [['Installed (36 months from order)',c.installed],['Online ('+(a.months-a.delay)+' months after '+a.delay+'-month commissioning)',c.online],['Billed',c.billed],['Billed idle (online, not billed)',c.idle]])
+  for(const [n,v] of [['Installed (36 months from order)',c.installed],['Online ('+(a.months-a.delay)+' months after '+a.delay+'-month commissioning)',c.online],['Billed',c.billed],['Unbilled (online minus billed)',c.unbilled]])
     out.push('| '+n+' | '+num(v)+' | '+num(v/a.perNode)+' |');
   out.push('');
-  out.push('Physical GPU use is unknown. Billed idle is capacity not sold; it is not measured idleness. The model uses fill only as a load proxy for electricity (idle share of power plus the remainder scaled by fill), not as measured utilization.');
+  out.push('Unbilled hours are online hours that were not billed. A billed reservation can sit idle, so neither physical GPU use nor billed idle time is known. Fill is only a load proxy: the model uses it to scale electricity (idle share of power plus the remainder scaled by fill), not as measured utilization.');
   out.push('');
   out.push('### Cost lines');
   out.push('| Line | Total USD | Share of net TCO | USD per billed GPU-hour | USD per billed server-hour |');

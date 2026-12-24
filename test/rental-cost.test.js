@@ -26,6 +26,12 @@ test('default is Spectrum-X and reconciles to model TCO and unit cost',()=>{
   const md=render(a);
   assert.match(md,/before concessions/);
   assert.match(md,/pre-financing and undiscounted/);
+  assert.match(md,/Unbilled \(online minus billed\)/);
+  assert.match(md,/A billed reservation can sit idle/);
+  assert.match(md,/neither physical GPU use nor billed idle time is known/);
+  assert.match(md,/Fill is only a load proxy/);
+  assert.match(md,/eight GPU-hours, a unit conversion that does not imply how the hours were sold/);
+  assert.doesNotMatch(md,/Billed idle \(|not measured idleness|sold in fragments/);
   assert.doesNotMatch(md,/NaN|Infinity|undefined/);
 });
 
@@ -35,7 +41,8 @@ test('calendar: installed, online and billed hours come from months and capacity
   close(a.calendar.installed,gpus*h*36);
   close(a.calendar.online,gpus*h*(36-p.ibDelay));
   close(a.calendar.billed,a.calendar.online*0.85);
-  close(a.calendar.idle,a.calendar.online-a.calendar.billed);
+  close(a.calendar.unbilled,a.calendar.online-a.calendar.billed);
+  assert.equal(a.calendar.idle,undefined);
 });
 
 test('lower fill, rate and nonzero resale match the model',()=>{
@@ -55,6 +62,27 @@ test('zero fill gives unavailable rates, not NaN or Infinity',()=>{
   const md=render(a);
   assert.match(md,/n\/a/);
   assert.doesNotMatch(md,/NaN|Infinity/);
+});
+
+test('zero billed volume keeps the quoted input as a price term and shows no realized receipt',()=>{
+  for(const [opts,quoted,term] of [[{fill:0},'$7.0000','$6.3000'],[{fill:0,rate:5},'$5.0000','$4.5000']]){
+    const a=analyze(opts);
+    assert.equal(a.inputs.rate,opts.rate===undefined?7:opts.rate);
+    close(a.priceTerm,a.inputs.rate*0.9);
+    assert.equal(a.initialRate,null);assert.equal(a.perServer.initial,null);
+    assert.equal(a.avgReceipt,null);assert.equal(a.perServer.avg,null);
+    assert.equal(a.spread,null);assert.equal(a.perServer.spread,null);
+    const md=render(a);
+    assert(md.includes('Entered wholesale rate: **'+quoted+' per GPU-hour, before concessions**'),md);
+    assert(md.includes('scheduled year-1 rate is **'+term+'** (a price term only: no hours are billed, so nothing is realized)'),md);
+    assert.doesNotMatch(md,/initial realized rate is/);
+    for(const label of ['Initial realized receipt (year 1)','Volume-weighted average receipt (36 months)','Net TCO unit cost','Spread: average receipt − unit cost'])
+      assert(md.includes('| '+label+' | n/a | n/a |'),label);
+    assert.doesNotMatch(md,/NaN|Infinity|undefined/);
+  }
+  const billed=analyze();
+  assert.equal(billed.initialRate,billed.priceTerm);
+  assert.match(render(billed),/initial realized rate is \*\*\$6\.3000\*\*/);
 });
 
 test('all three fabrics reconcile and differ',()=>{
