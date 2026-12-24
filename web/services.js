@@ -834,6 +834,22 @@ if (typeof document !== 'undefined') {
   evidence();
   window.addEventListener('pageshow',evidence);
   reset();
+  function openStudy() {
+    const id = location.hash.slice(1);
+    if (!id.startsWith('outlook/')) return;
+    baseline = null;
+    if (!Object.hasOwn(STUDIES,id)) {
+      reset();
+      note('This study link is unavailable in this edition. Showing the default scenario.');
+      return;
+    }
+    const c = library.read(STUDIES[id]);
+    apply(c);
+    note('Opened from Market data with '+c.ramp.campaign.conversion+'% of extra hours sold · '+describePower(c)+
+      '. Each scenario holds its selected price for '+E.months+' months.');
+  }
+  openStudy();
+  window.addEventListener('hashchange',openStudy);
   if (location.hash==='#threshold') byId('thresholdDemo').click();
   if (location.hash==='#discount') byId('discountDemo').click();
   if (location.hash==='#advance') byId('advanceDemo').click();

@@ -37,6 +37,84 @@ function picture(){
  }
  return `<svg class="art" viewBox="0 0 480 300" aria-hidden="true"><defs><pattern id="g" width="60" height="28" patternUnits="userSpaceOnUse"><path d="M30 0L60 14L30 28L0 14Z" fill="none" stroke="#214272"/></pattern></defs><rect width="480" height="300" fill="url(#g)" opacity=".55"/><path d="M5 132L268 255L473 159M90 225L376 90L479 138" fill="none" stroke="#8ab7ff" stroke-dasharray="4 5"/>${racks}</svg>`;
 }
+// Each column is a separate project sensitivity using one EIA publication.
+function marketStudy(){
+ const mount=document.querySelector('#study');
+ const stamp=period=>new Date(period+'-01T00:00:00Z').toLocaleDateString('en-US',{month:'short',year:'numeric',timeZone:'UTC'});
+ const signed=n=>(n>0?'+':'')+usd(n);
+ const regions={nv:'Nevada',tx:'Texas'};
+ // Restore this history entry when the reader returns from a calculator link.
+ const saved=history.state?.study;
+ const found=OUTLOOK.findIndex(row=>row.period===saved?.period && row.issued===saved?.issued);
+ let region=found>=0 && Object.hasOwn(regions,saved.region)?saved.region:'nv';
+ let index=found>=0?found:OUTLOOK.length-1;
+ function remember(){
+  const {period,issued}=OUTLOOK[index];
+  history.replaceState({...history.state,study:{region,period,issued}},'');
+ }
+ mount.innerHTML=`
+  <div class="study-head">
+   <div><div class="label">Operator research &nbsp; / &nbsp; B300 pre-sales</div>
+    <h2 id="study-title">Can ${fmt(OUTLOOK[0].nv.cases[0].billed-OUTLOOK[0].nv.cases[1].billed)} fewer GPU-hours tip the decision?</h2></div>
+   <div class="states" role="group" aria-label="Industrial power price">
+    <button type="button" data-region="nv">Nevada</button><button type="button" data-region="tx">Texas</button>
+   </div>
+  </div>
+  <p id="study-result"></p>
+  <div class="study-body">
+   <div class="plot-area">
+    <div class="plot-key"><b>NPV advantage over licensing</b><span>80% sold</span><span>79% sold</span></div>
+    <div class="plot-frame">
+     <div id="levels" aria-hidden="true"></div>
+     <div id="power-months" role="group" aria-label="Select a price month"></div>
+    </div>
+    <small id="month-hint">Select a month. Its power price stays fixed for 36 months. Above zero favors pre-selling.</small>
+   </div>
+   <div id="study-detail" aria-live="polite"></div>
+  </div>
+  <details class="study-method"><summary>What changes between cases?</summary>
+   <p>Each column holds one monthly state industrial electricity price constant for both 36-month projects. We use the first published value for each month. These comparisons show sensitivity to price. They do not reconstruct actual project returns or a facility tariff.</p>
+   <p>Both paths start with wholesale sales on 32 B300 servers. License launches in month 6. The pre-sold build launches in month 10 with a $100,000 campaign and a two-month sales head start. Ordinary sales grow from 75% to 95% over six months. Only the additional projected hours change from 80% to 79% sold. Buyer response is assumed.</p>
+   <p>The managed rate starts at $9 per GPU-hour before fleet price declines. Only the pre-sold build discounts hours above 160,000 each month by 10¢ in months 10–15. Net present value (NPV) uses a 12% annual hurdle. A lead over licensing alone does not establish profitability. Open a case to check all four paths.</p>
+   <p>U.S. Energy Information Administration, <a href="https://www.eia.gov/electricity/monthly/backissues.php">Electric Power Monthly</a>, Table 5.6.A. Each selection links to its dated issue. Calculations by NeoCloud Economics · snapshot ${esc(B.version)}. Historical archive only.</p>
+  </details>`;
+ const columns=mount.querySelector('#power-months');
+ const choices=mount.querySelectorAll('[data-region]');
+ function select(i){
+  index=i;
+  const row=OUTLOOK[i], {cents,cases}=row[region];
+  Array.from(columns.children).forEach((el,k)=>el.setAttribute('aria-pressed',String(k===i)));
+  mount.querySelector('#study-detail').innerHTML=`
+   <div class="study-date"><b>${stamp(row.period)} · ${regions[region]}</b><b>${fmt(cents,2)}¢/kWh</b></div>
+   ${cases.map(({id,conversion,lead})=>`
+    <a class="study-case" href="services.html#${esc(id)}" aria-label="Open ${conversion}% case, ${regions[region]}, ${stamp(row.period)}, ${signed(lead)} versus licensing">
+      <span>${conversion}% sold</span><strong class="${tone(lead)}">${signed(lead)}</strong><span aria-hidden="true">↗</span>
+    </a>`).join('')}
+   <small>Open either result in Service Economics.</small>
+   <small><a href="${esc(row.source)}">EIA issue · ${esc(row.issued)}</a> · ${esc(row.quality)}<br>Archived ${esc(row.captured)}</small>`;
+ }
+ function draw(){
+  choices.forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.region===region)));
+  const count=OUTLOOK.filter(r=>r[region].cases[0].lead>0 && r[region].cases[1].lead<0).length;
+  mount.querySelector('#study-result').textContent='Selling 79% instead of 80% of projected extra GPU-hours shifts the lead from pre-selling to licensing at '+count+' of '+OUTLOOK.length+' archived '+regions[region]+' power prices.';
+  const peak=Math.max(...OUTLOOK.flatMap(row=>Object.keys(regions).flatMap(k=>row[k].cases.map(c=>Math.abs(c.lead)))));
+  const top=Math.max(1,Math.ceil(peak/2000))*2000;
+  mount.querySelector('#levels').innerHTML=[top,top/2,0,-top/2,-top].map((v,i)=>
+   `<span style="top:${25*i}%">${v?usd(v/1000)+'k':'$0'}</span>`).join('');
+  columns.innerHTML=OUTLOOK.map((row,i)=>{
+   const {cents,cases}=row[region], title=stamp(row.period)+' · '+fmt(cents,2)+'¢/kWh · '+cases.map(c=>c.conversion+'% sold '+signed(c.lead)).join(' · ');
+   const [month,year]=stamp(row.period).split(' ');
+   return `<button type="button" aria-label="${esc(title)}" title="${esc(title)}" aria-controls="study-detail">
+    ${cases.map(c=>`<i style="height:${50*Math.abs(c.lead)/top}%;${c.lead>=0?'bottom':'top'}:50%"></i>`).join('')}
+    <span>${month}${i===0||month==='Jan'?'<br>'+year:''}</span>
+   </button>`;
+  }).join('');
+  Array.from(columns.children).forEach((b,i)=>b.onclick=()=>{select(i);remember();});
+  select(index);
+ }
+ choices.forEach(b=>b.onclick=()=>{region=b.dataset.region;draw();remember();});
+ draw();
+}
 function market(){
  const v=E.params(B);
  root.innerHTML=`<section class="hero"><div class="intro"><div class="label">US market &nbsp; / &nbsp; ${B.asOf} &nbsp; / &nbsp; USD</div>
@@ -48,11 +126,12 @@ function market(){
  ${stat('Reserved reference',usd(v.reserved,2),'Per GPU-hour · vendor model')}
  ${stat('On-demand listing',usd(v.retail,2),'Per GPU-hour · Runpod')}
  </div>
+ <section id="study" aria-labelledby="study-title"></section>
  <section class="services" aria-labelledby="service-title">
    <div><div class="label">Service economics</div>
    <h2 id="service-title"><a href="services.html">Wholesale, license or build? <span aria-hidden="true">→</span></a></h2>
    <p>Compare costs per billed GPU-hour and see what it takes to earn your target return.</p></div>
-   <div class="actions"><a class="primary" href="services.html#ramp">Try a sales ramp</a><a class="alt" href="services.html#revision">Replay a price revision</a></div>
+   <div class="actions"><a class="primary" href="services.html#threshold">Test a contract</a><a class="alt" href="services.html#ramp">Try a sales ramp</a><a class="alt" href="services.html#revision">Replay a price revision</a></div>
  </section>
  <div class="line"><h2>Reference catalog</h2><span class="sub">${inputs.length} inputs · ${Object.keys(source).length} sources · ${inputs.filter(x=>x.kind==='Assumption').length} assumptions</span></div>
  <p class="sub">Select a row for its source, derivation and review date. This snapshot stays fixed when you change the simulator.</p>
@@ -60,6 +139,7 @@ function market(){
  ${['All',...new Set(inputs.map(x=>x.kind))].map(k=>`<option value="${k}" ${kind===k?'selected':''}>${k==='All'?'All evidence types':k}</option>`).join('')}</select></div>
  <div class="tabs">${['All',...groups].map(g=>button('filter:'+g,g,group===g?'sel':'')).join('')}</div>
  <div id="records"></div>`;
+ marketStudy();
  list();
 }
 function list(){
@@ -195,11 +275,12 @@ function method(){
 }
 function render(){
  const page=location.hash.slice(1)||'market';
- document.querySelectorAll('nav a').forEach(a=>a.classList.toggle('active',a.hash==='#'+page));
+ document.querySelectorAll('nav a').forEach(a=>a.classList.toggle('active',a.hash==='#'+(page==='study'?'market':page)));
  if(page==='sim')root.innerHTML=state.f?operate():compare();
  else if(page==='method')root.innerHTML=method();
  else market();
- window.scrollTo(0,0);
+ if(page==='study')document.querySelector('#study').scrollIntoView();
+ else window.scrollTo(0,0);
 }
 function download(data,name){
  const a=document.createElement('a'),url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));
