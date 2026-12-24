@@ -315,7 +315,7 @@ if (typeof document !== 'undefined') {
     }
     metric('then','Original',prior);
     metric('now','Current',same);
-    label('differenceTitle','Change in '+name+' NPV');
+    label('differenceTitle',name===same.name ? 'Change in '+name+' NPV' : 'Build vs original pre-sale NPV');
     label('difference',amount(same.npv-prior.npv));
     label('differenceNote',revised ? cents(baseline.power.usdPerKWh)+' → '+cents(current.power.usdPerKWh) :
       latest.name===name ? 'Same leading option' : 'New leader · '+latest.name);
@@ -473,7 +473,7 @@ if (typeof document !== 'undefined') {
       return '<div class="'+(cap===ceiling?'binding':'')+'"><div class="row"><span>'+name+'</span><strong>'+
         (cap===null?'Fails at $0':money(cap))+'</strong></div><i><b style="width:'+(100*cap/max)+'%"></b></i></div>';
     }).join('');
-    label('limitNote','The smallest amount sets the limit. The comparison includes wholesale, licensing and building without pre-sales. Spending at the limit leaves no cushion for a miss.');
+    label('limitNote','The smallest amount sets the limit. Only the build gets an early sales campaign. Alternatives are wholesale, licensing and an ordinary build. Spending at the limit leaves no cushion for a miss.');
     const full = earlyBuild(E,p,fabric.value,decision,{...ramp,campaign:{...campaign,conversion:100}},paths[2]);
     const uplift = full.grossNPV-paths[2].npv;
     const required = alternative.npv-paths[2].npv+spend/(1+p.hurdle/100)**(decision/12);
