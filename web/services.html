@@ -30,6 +30,7 @@
       <button id="export">Download inputs</button>
       <button id="import">Open file</button>
       <input type="file" id="upload" accept=".json,application/json" hidden>
+      <button id="advanceDemo">Test pre-sales →</button>
       <button id="growthDemo">Try a sales ramp →</button>
       <button id="demo">Try a price revision →</button>
     </div>
@@ -69,11 +70,22 @@
       <div class="row ends"><span>0%</span><span>100%</span></div>
       <label class="option"><input type="checkbox" id="gradual" aria-controls="growthFields"> Gradual sales ramp</label>
       <div id="growthFields" hidden>
-        <label for="opening" class="row">Billed at launch <output id="first" for="opening"></output></label>
+        <label for="opening" class="row"><span id="openingLabel">Billed at launch</span> <output id="first" for="opening"></output></label>
         <input type="range" id="opening" min="0" max="100" step="1" value="75">
         <label for="duration" class="row">Time to steady sales <output id="months" for="duration"></output></label>
         <input type="range" id="duration" min="1" max="12" step="1" value="6">
         <small id="profile"></small>
+        <label class="option campaignToggle"><input type="checkbox" id="early" aria-controls="earlyFields"> Pre-sell while building</label>
+        <div id="earlyFields" hidden>
+          <label for="ahead" class="row">Sales head start <output id="leadTime" for="ahead"></output></label>
+          <input type="range" id="ahead" min="1" max="4" step="1" value="2">
+          <label for="conversion" class="row">Extra hours sold <output id="sold" for="conversion"></output></label>
+          <input type="range" id="conversion" min="0" max="100" step="1" value="80">
+          <small>Applies only to the extra demand from selling early. Billing starts at launch.</small>
+          <label for="spend">One-time sales cost · USD</label>
+          <input type="number" id="spend" value="100000" min="0" step="1" required aria-describedby="spendError">
+          <small id="spendError" role="alert"></small>
+        </div>
       </div>
       <label for="rate">Managed rate per GPU-hour</label>
       <div class="price"><span>$</span><input type="number" id="rate" step="0.01" required aria-describedby="error"><span>USD</span></div>
@@ -89,7 +101,29 @@
         <div><span id="hurdle"></span><strong id="npv"></strong></div>
         <p id="verdict"></p><a id="override" href="#power" hidden></a>
       </div>
-      <div class="plot">
+      <section id="offer" hidden aria-labelledby="offerTitle">
+        <div class="eyebrow">Build with early sales</div>
+        <h2 id="offerTitle">What can you spend to win customers?</h2>
+        <div id="limitBox" aria-live="polite">
+          <strong id="limitValue"></strong>
+          <span id="limitCaption"></span>
+        </div>
+        <div id="bounds"></div>
+        <small id="limitNote"></small>
+        <div id="risk">
+          <h3>What if fewer buyers stay?</h3>
+          <p id="downside"></p>
+          <button id="stress">Test lower sales</button>
+        </div>
+        <p id="extraValue"></p>
+        <div id="lift">
+          <div><small>Extra launch hours</small><strong id="firstLift"></strong></div>
+          <div><small>Extra hours over 36 months</small><strong id="totalLift"></strong></div>
+          <div><small>Sales cost per extra hour</small><strong id="costLift"></strong></div>
+        </div>
+        <small>Hours are billed GPU-hours. The modeled gain assumes buyers wait for launch and pay the same rate.</small>
+      </section>
+      <div class="plot" id="regularPlot">
         <div class="row"><h2 id="plotTitle">When the best option changes</h2><span class="units">Project NPV · USD</span></div>
         <div class="legend"><span>Wholesale</span><span>License</span><span>Build</span></div>
         <div id="chart"></div>
@@ -124,19 +158,19 @@
   <section class="card breakdown">
     <h2>Where the money goes</h2>
     <p id="timing"></p>
-    <table>
+    <div class="tableWrap"><table>
       <caption>Same fleet and investment horizon · USD</caption>
-      <thead><tr><th scope="col">Measure</th><th scope="col">Wholesale</th><th scope="col">License</th><th scope="col">Build</th></tr></thead>
+      <thead><tr><th scope="col">Measure</th><th scope="col">Wholesale</th><th scope="col">License</th><th scope="col">Build</th><th scope="col" class="extraColumn" hidden>Pre-sell</th></tr></thead>
       <tbody id="metrics"></tbody>
-    </table>
+    </table></div>
     <p id="cost"></p>
     <details>
       <summary>See the cost breakdown per billed GPU-hour</summary>
-      <table>
+      <div class="tableWrap"><table>
         <caption>USD per billed GPU-hour across the full project · rounded independently</caption>
-        <thead><tr><th scope="col">Cost driver</th><th scope="col">Wholesale</th><th scope="col">License</th><th scope="col">Build</th></tr></thead>
+        <thead><tr><th scope="col">Cost driver</th><th scope="col">Wholesale</th><th scope="col">License</th><th scope="col">Build</th><th scope="col" class="extraColumn" hidden>Pre-sell</th></tr></thead>
         <tbody id="items"></tbody>
-      </table>
+      </table></div>
       <p>Average revenue includes wholesale sales, later managed sales where applicable, and price declines. Revenue less cost is undiscounted. A positive spread can still miss the return target.</p>
     </details>
   </section>
