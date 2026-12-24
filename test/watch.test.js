@@ -1,6 +1,6 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
-const { compareRelease } = require('../scripts/watch');
+const { compareRelease, summaryLine } = require('../scripts/watch');
 
 function event(status, value, baseline, changeBps) {
   return { source: 'treasury_3year_par_yield', status, comparison: 'previous_published_observation',
@@ -42,6 +42,13 @@ test('review flags from either basis, including 50 bp against the release', () =
 test('unavailable events are left untouched', () => {
   const e = { source: 'treasury_3year_par_yield', status: 'unavailable', reason: 'stale_data' };
   const before = JSON.stringify(e);
-  if (e.current) compareRelease(e, 3.6);
+  assert.equal(compareRelease(e, 3.6), e);
   assert.equal(JSON.stringify(e), before);
+  assert.equal(summaryLine(e), '- treasury_3year_par_yield · unavailable');
+});
+test('summary labels overall status and shows both named moves', () => {
+  const e = compareRelease(event('proposed', 3.6, 3.56, 4), 3.6);
+  assert.match(e.statusBasis, /^overall: release comparison/);
+  assert.equal(summaryLine(e), '- treasury_3year_par_yield · overall status unchanged · ' +
+    'vs previous publication proposed 4 bp · vs release unchanged 0 bp');
 });

@@ -103,7 +103,11 @@ test('endpoint-shaped Oracle response flows through monitor', async () => {
   const body = JSON.stringify({ items: [{ partNumber: 'B112237',
     displayName: 'Oracle Cloud Infrastructure - Compute - GPU - B300', metricName: 'GPU Per Hour',
     currencyCodeLocalizations: [{ currencyCode: 'USD', prices: [{ model: 'PAY_AS_YOU_GO', value: 15 }] }] }] });
-  const { events: [, price] } = await simulate(feed(['2026-12-01', 4], ['2026-11-30', 4]), body);
+  const { events: [rate, price] } = await simulate(feed(['2026-12-02', 4], ['2026-12-01', 4]), body);
+  assert.equal(rate.status, 'unchanged');
+  assert.equal(rate.current.date, '2026-12-02');
+  assert.equal(rate.baseline.date, '2026-12-01');
+  assert.equal(rate.changeBps, 0);
   assert.equal(price.status, 'unchanged');
   assert.equal(price.current.value, 15);
 });
