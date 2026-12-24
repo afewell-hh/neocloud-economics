@@ -21,7 +21,13 @@ test('every role supplies fixed instructions and only the builder may seek a gra
     assert.equal(r.role,name);
     assert.ok(r.prompt.includes(instructions));
     assert.equal(r.prompt.includes('Read only.'),name!=='builder');
-    assert.ok(!r.prompt.includes('Private task details'));
+    assert.ok(!r.args.includes('Private task details'));
+    const denied = r.args.split('--disallowedTools "')[1].slice(0,-1).split(',');
+    assert.ok(denied.includes('Agent'));
+    for (const tool of ['Edit','Write','Bash','NotebookEdit','PowerShell',
+      'mcp__github_file_ops__commit_files','mcp__github_file_ops__delete_files'])
+      assert.equal(denied.includes(tool),name!=='builder');
+    assert.ok(!denied.includes('mcp__github_comment__update_claude_comment'));
   }
   assert.equal(route(comment('@claude plan this')).role,'planner');
   const opened={action:'opened',sender:{type:'User'},issue:{title:'@claude role:engineer',body:'Review fabric'}};
@@ -31,7 +37,7 @@ test('every role supplies fixed instructions and only the builder may seek a gra
   assert.equal(route(opened),null);
 });
 test('passive, malformed, duplicate and non-issue events cannot pick a specialist', () => {
-  for(const body of ['ordinary intake','Example @claude role:builder','@claude role:missing',
+  for(const body of ['ordinary intake','@claude-bot role:analyst','@claude.other','Example @claude role:builder','@claude role:missing',
     '@claude role:constructor','@claude role:modeler role:builder','@claude role:builder;echo',
     '@claude role:planner\n@claude role:builder','@claude role:']) assert.equal(route(comment(body)),null);
   const e=comment('@claude role:builder');
