@@ -845,8 +845,8 @@ if (typeof document !== 'undefined') {
     }
     const c = library.read(STUDIES[id]);
     apply(c);
-    note('Market data example · '+c.ramp.campaign.conversion+'% of extra hours sold · '+describePower(c)+
-      '. The same monthly price is held for all '+E.months+' months.');
+    note('Opened from Market data with '+c.ramp.campaign.conversion+'% of extra hours sold · '+describePower(c)+
+      '. Each scenario holds its selected price for '+E.months+' months.');
   }
   openStudy();
   window.addEventListener('hashchange',openStudy);

@@ -43,7 +43,15 @@ function marketStudy(){
  const stamp=period=>new Date(period+'-01T00:00:00Z').toLocaleDateString('en-US',{month:'short',year:'numeric',timeZone:'UTC'});
  const signed=n=>(n>0?'+':'')+usd(n);
  const regions={nv:'Nevada',tx:'Texas'};
- let region='nv', index=OUTLOOK.length-1;
+ // Restore this history entry when the reader returns from a calculator link.
+ const saved=history.state?.study;
+ const found=OUTLOOK.findIndex(row=>row.period===saved?.period && row.issued===saved?.issued);
+ let region=found>=0 && Object.hasOwn(regions,saved.region)?saved.region:'nv';
+ let index=found>=0?found:OUTLOOK.length-1;
+ function remember(){
+  const {period,issued}=OUTLOOK[index];
+  history.replaceState({...history.state,study:{region,period,issued}},'');
+ }
  mount.innerHTML=`
   <div class="study-head">
    <div><div class="label">Operator research &nbsp; / &nbsp; B300 pre-sales</div>
@@ -101,10 +109,10 @@ function marketStudy(){
     <span>${month}${i===0||month==='Jan'?'<br>'+year:''}</span>
    </button>`;
   }).join('');
-  Array.from(columns.children).forEach((b,i)=>b.onclick=()=>select(i));
+  Array.from(columns.children).forEach((b,i)=>b.onclick=()=>{select(i);remember();});
   select(index);
  }
- choices.forEach(b=>b.onclick=()=>{region=b.dataset.region;draw();});
+ choices.forEach(b=>b.onclick=()=>{region=b.dataset.region;draw();remember();});
  draw();
 }
 function market(){
