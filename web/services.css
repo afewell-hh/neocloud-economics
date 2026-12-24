@@ -140,6 +140,11 @@ button:disabled { cursor:default; opacity:.55 }
 #thresholdDemo { margin-left:auto }
 #message:empty { display:none }
 #message { margin-top:8px }
+#archives { border-top:1px solid var(--line); margin-top:14px; padding-top:12px; font-size:14px }
+#archives summary { color:var(--blue); cursor:pointer; font-weight:600 }
+#archiveList { margin:0; padding-left:22px; overflow-wrap:anywhere }
+#archiveList li { margin-top:10px }
+#archiveList button { margin-top:4px }
 #replay { border-top:1px solid var(--line); margin-top:14px; padding:16px 3px 5px }
 #replay h2 { font-size:clamp(21px,2.3vw,29px); margin:7px 0 }
 #replay p { font-size:14px }

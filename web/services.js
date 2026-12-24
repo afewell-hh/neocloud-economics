@@ -456,11 +456,23 @@ if (typeof document !== 'undefined') {
   }
   // Browser storage is optional, including when opened directly from disk.
   try {
-    const keys = Object.keys(localStorage).filter(k=>k.startsWith(library.key+'/')).sort();
-    for (const key of keys) {
-      try { listCase(library.read(JSON.parse(localStorage.getItem(key)))); }
-      catch { note('An older decision could not be restored. Its original record is unchanged.'); }
-    }
+    const saved = library.saved(localStorage);
+    saved.current.forEach(listCase);
+    if (saved.unreadable) note('Some saved decisions could not be read. The originals are unchanged.');
+    byId('archives').hidden = !saved.archived.length;
+    label('archiveCount',saved.archived.length);
+    saved.archived.forEach(({snapshot,model,fabric,rate,share,raw},i)=>{
+      const row = document.createElement('li');
+      row.textContent = fabric+' · '+money(rate,2)+'/GPU-hour · '+share+'% billed';
+      const versions = document.createElement('small');
+      versions.textContent = 'Catalog '+snapshot+' · Model '+model;
+      const button = document.createElement('button');
+      button.textContent = 'Download original inputs';
+      button.setAttribute('aria-label',button.textContent+' for saved decision '+(i+1));
+      button.onclick = () => downloadText(raw,'saved-decision-'+(i+1)+'.json');
+      row.append(versions,button);
+      byId('archiveList').append(row);
+    });
   } catch { note('Browser storage is unavailable. Use Download inputs to keep a copy.'); }
   menu.onchange = () => {
     if (menu.value) reopen(records[Number(menu.value)],'Saved decision');
@@ -485,9 +497,12 @@ if (typeof document !== 'undefined') {
     }
   };
   function download(c) {
+    downloadText(JSON.stringify(c,null,2),'service-'+c.snapshot+'-'+c.fabric+'-'+c.share+'pct.json');
+  }
+  function downloadText(text,filename) {
     const a = document.createElement('a');
-    a.href = URL.createObjectURL(new Blob([JSON.stringify(c,null,2)],{type:'application/json'}));
-    a.download = 'service-'+c.snapshot+'-'+c.fabric+'-'+c.share+'pct.json';
+    a.href = URL.createObjectURL(new Blob([text],{type:'application/json'}));
+    a.download = filename;
     a.click();
     setTimeout(()=>URL.revokeObjectURL(a.href),1000);
   }
