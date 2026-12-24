@@ -249,8 +249,8 @@ function demandCurve(E, book, fabric, rate, gap, energy, growth=null) {
 }
 
 function powerPoints(editions) {
-  return editions.flatMap(({publishedOn,values}) => values.map(v => ({
-    publishedOn, period:v.period, quality:v.quality, nv:v.nv/100, tx:v.tx/100
+  return editions.flatMap(({publishedOn,capturedAt,calendar,values}) => values.map(v => ({
+    publishedOn, capturedAt, calendar, period:v.period, quality:v.quality, nv:v.nv/100, tx:v.tx/100
   }))).sort((a,b) => b.period.localeCompare(a.period) || b.publishedOn.localeCompare(a.publishedOn));
 }
 
@@ -399,6 +399,56 @@ if (typeof document !== 'undefined') {
     (c.gap?'license gap':growthLabel(c))+' · '+(c.ramp?.campaign ? campaignLabel(c)+' · ' : '')+describePower(c);
   const lead = paths => paths.reduce((a,b)=>a.npv>=b.npv ? a : b);
   const amount = n => (n>0?'+':'')+money(n,n!==0 && Math.abs(n)<1 ? 2 : 0);
+
+  function comparisonEvidence(fields) {
+    const power = byId('powerEvidence'), sales = byId('salesEvidence');
+    power.replaceChildren();
+    sales.replaceChildren();
+    function entry(root,side,value) {
+      const row = document.createElement('div');
+      const title = document.createElement('b');
+      title.textContent = side;
+      row.append(title,value);
+      root.append(row);
+      return row;
+    }
+    function electricity(c,side) {
+      const row = entry(power,side,c.power ?
+        stateName[c.power.region]+' · '+c.power.period+' '+c.power.quality+' · '+cents(c.power.usdPerKWh) :
+        describePower(c));
+      const link = document.createElement('a');
+      const dates = document.createElement('small');
+      if (c.power) {
+        // Look up the exact archived issue. Never use a URL from an imported file.
+        const point = library.locate(c.power);
+        link.href = point.calendar;
+        link.textContent = 'EIA issue published '+point.publishedOn;
+        dates.textContent = 'Archive captured '+point.capturedAt.slice(0,10)+' UTC';
+      } else {
+        const source = CATALOG.sources.energy;
+        link.href = source.url;
+        link.textContent = source.label;
+        dates.textContent = CATALOG.inputs.find(x=>x.id==='energy').method+' Checked '+source.checked+'.';
+      }
+      row.append(link,dates);
+    }
+    function terms(c,side) {
+      const row = entry(sales,side,money(c.rate,2)+' per billed GPU-hour · '+c.share+'% '+
+        (c.ramp?'at steady sales':'billed'));
+      const detail = document.createElement('small');
+      detail.textContent = c.gap ? 'First licensed month unbilled' : growthLabel(c);
+      if (c.ramp?.campaign) {
+        detail.textContent = 'Without pre-sales, '+growthLabel(c)+'. '+campaignLabel(c)+
+          '. Conversion applies only to projected extra hours.';
+      }
+      row.append(detail);
+    }
+    for (const [render,changed] of [[electricity,fields.includes('power')],
+      [terms,fields.some(k=>['rate','share','gap','ramp','campaign'].includes(k))]]) {
+      render(baseline,changed?'Original':fields.length?'Both scenarios':'Saved scenario');
+      if (changed) render(current,'Current');
+    }
+  }
   function apply(c) {
     price.value = c.rate.toFixed(2);
     fill.value = c.share;
@@ -454,6 +504,7 @@ if (typeof document !== 'undefined') {
     const prior = lead(before), latest = lead(paths);
     const same = paths[before.indexOf(prior)] || paths[2];
     const {fields,revised} = ServiceDecisions.changes(baseline,current);
+    comparisonEvidence(fields);
     const target = defaults.hurdle+'% return target';
     const shift = (prior.npv>=0)!==(same.npv>=0);
     const name = prior.name;
