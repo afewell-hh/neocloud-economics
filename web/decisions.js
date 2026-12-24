@@ -93,8 +93,8 @@ const ServiceDecisions = (() => {
       const current = [], archived = [];
       let unreadable = 0;
       for (const id of Object.keys(storage).filter(k=>k.startsWith(prefix)).sort()) {
-        const raw = storage.getItem(id);
         try {
+          const raw = storage.getItem(id);
           const c = JSON.parse(raw);
           if (id.startsWith(key+'/')) {
             current.push(read(c));

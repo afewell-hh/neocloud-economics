@@ -102,5 +102,9 @@ test('corrupt saves and mismatched keys cannot hide valid decisions or bypass ed
     [lib.key+'2/broken']:'null'
   };
   assert.deepEqual(lib.saved({...data,getItem:key=>data[key]}),{current:[nv],archived:[],unreadable:5});
-  assert.throws(()=>lib.saved({...data,getItem(){ throw Error('Storage unavailable'); }}),/unavailable/);
+  const partial = lib.saved({...data,[lib.key+'/blocked']:'',getItem(key){
+    if (key.endsWith('/blocked')) throw Error('Read failed');
+    return data[key];
+  }});
+  assert.deepEqual(partial,{current:[nv],archived:[],unreadable:6});
 });
