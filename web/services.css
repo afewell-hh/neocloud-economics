@@ -137,7 +137,7 @@ summary { cursor:pointer; font-weight:650; color:var(--blue); margin-top:15px }
 .solid { background:var(--blue); color:white; border-radius:8px; padding:9px 14px }
 .solid:hover { background:#0e32d2; text-decoration:none }
 button:disabled { cursor:default; opacity:.55 }
-#discountDemo { margin-left:auto }
+#thresholdDemo { margin-left:auto }
 #message:empty { display:none }
 #message { margin-top:8px }
 #replay { border-top:1px solid var(--line); margin-top:14px; padding:16px 3px 5px }
@@ -157,7 +157,7 @@ button:disabled { cursor:default; opacity:.55 }
   #decisions { padding:13px }
   .tools { gap:12px }
   #decisions select { flex:1; min-width:125px }
-  #discountDemo { margin-left:0 }
+  #thresholdDemo { margin-left:0 }
   #replay { padding:12px 0 0 }
   .bridge { grid-template-columns:1fr; gap:6px }
   .bridge div { display:grid; grid-template-columns:1fr auto; align-items:center; gap:0 5px; padding:8px 12px }
@@ -212,8 +212,8 @@ button:disabled { cursor:default; opacity:.55 }
 #growthFields #early,#growthFields #rebate { flex:none; width:18px; height:18px; margin:0 }
 .campaignToggle { border-top:1px solid #cbd8f7; padding-top:12px; margin:12px 0 0 }
 #earlyFields { margin-top:12px }
-#earlyFields #spend,#earlyFields #off { background:white; height:38px; border:1px solid #b8c7db; border-radius:7px; padding:0 10px; margin:5px 0 0; font-weight:600; font-size:16px; color:var(--ink); cursor:text }
-#spendError:not(:empty),#offError:not(:empty) { color:#a43213 }
+#earlyFields #spend,#earlyFields #off,#earlyFields #threshold { background:white; height:38px; border:1px solid #b8c7db; border-radius:7px; padding:0 10px; margin:5px 0 0; font-weight:600; font-size:16px; color:var(--ink); cursor:text }
+#thresholdError:not(:empty),#spendError:not(:empty),#offError:not(:empty) { color:#a43213 }
 #offer { padding:24px 28px; flex:1 }
 #offer h2 { margin:5px 0 14px; font-size:clamp(20px,2vw,26px) }
 #limitBox { background:#edf1ff; padding:14px 16px; border-radius:10px; margin-bottom:18px; display:flex; align-items:center; gap:20px }
@@ -254,8 +254,8 @@ button:disabled { cursor:default; opacity:.55 }
 #pricing { padding-bottom:19px; margin-bottom:20px; border-bottom:1px solid var(--line) }
 #pricing h2 { margin-bottom:6px }
 #reference { font-size:15px }
-#offers { margin:14px 0 10px; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px }
-#offers button { border-radius:12px; border:1px solid var(--line); padding:15px; text-align:left; color:var(--ink); font-size:16px }
+#offers { margin:14px 0 12px; display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px }
+#offers button { border-radius:12px; border:1px solid var(--line); padding:13px; text-align:left; color:var(--ink); font-size:15px }
 #offers button:hover { border-color:var(--blue); text-decoration:none }
 #offers button[aria-pressed=true] { background:#f2f5ff; border-color:var(--blue); box-shadow:inset 0 0 0 1px var(--blue) }
 #offers b { color:var(--blue); font-size:12px }
@@ -264,7 +264,43 @@ button:disabled { cursor:default; opacity:.55 }
 #offers small { display:block; font-weight:450 }
 #offers em { display:block; font-size:14px; font-style:normal; border-top:1px solid var(--line); margin-top:10px; padding-top:9px }
 @media(max-width:960px) {
-  #offers .row { flex-wrap:wrap; gap:3px }
   #offers button { padding:11px }
 }
-@media(max-width:580px) { #offers { grid-template-columns:1fr } }
+#offers .row { flex-wrap:wrap; gap:4px }
+#offers button { display:flex; flex-direction:column; align-items:stretch }
+#offers small:last-of-type { margin-bottom:10px }
+#offers em { margin-top:auto }
+#rebateFields label[for=threshold] { margin-top:12px }
+#invoice { border:1px solid var(--line); border-radius:12px; padding:14px; margin:12px 0 }
+#counter { display:flex; align-items:center; justify-content:space-between; gap:4px 12px; margin-top:10px; padding:10px 12px; background:#eef3ff; font-size:14px; border-radius:8px }
+#counter button { flex:none }
+@media(max-width:960px) { #counter { flex-wrap:wrap } }
+#invoice p { font-size:14px }
+#invoice table { margin:10px 0 }
+#invoice th,#invoice td { width:auto; padding:6px; font-size:14px; white-space:nowrap }
+#invoice thead th { white-space:normal; font-size:12px }
+#invoice td:nth-child(4) { font-weight:650; color:#193dac }
+#invoice .meter { display:inline-block; width:42%; height:7px; background:#e6edfa; border-radius:5px; overflow:hidden; margin-right:10px; vertical-align:middle }
+#invoice .meter i { display:block; background:var(--blue); height:100%; border-radius:5px }
+@media(max-width:1110px) {
+  #offers .row { flex-direction:column; align-items:start }
+  #invoice .meter { display:none }
+  #invoice th,#invoice td { padding:6px 3px; font-size:12px }
+}
+@media(max-width:960px) {
+  #offers strong { font-size:19px }
+  #offers em { font-size:12px }
+}
+@media(max-width:780px) { #offers .row { flex-direction:row; align-items:center } }
+@media(max-width:630px) {
+  #offers { grid-template-columns:1fr }
+  #offers button { display:grid; grid-template-columns:1fr auto; column-gap:8px; align-items:center }
+  #offers .row { justify-content:start; gap:6px }
+  #offers strong { margin:0; text-align:right; grid-area:1/2 }
+  #offers small:first-of-type { grid-area:2/2; text-align:right }
+  #offers small:last-of-type { margin:3px 0 0 }
+  #offers em { grid-column:1/-1; padding-top:5px; margin-top:6px }
+  #invoice { padding:10px 6px }
+  #invoice th,#invoice td,#invoice thead th { font-size:clamp(10px,2.9vw,12px); padding:6px 2px }
+  #invoice thead th { overflow-wrap:normal }
+}
