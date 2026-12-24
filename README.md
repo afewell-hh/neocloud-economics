@@ -18,6 +18,8 @@ node scripts/build.js
 node scripts/impact.js
 ```
 
+To compare a wholesale rate with each cost per billed hour, run `node scripts/rental-cost.js --fabric sx --rate 6 --fill 60` from the repository root. It prints a read-only Markdown report. `--fabric` takes `sx` (default), `ib` or `oc`. `--rate` is USD per GPU-hour before concessions. `--fill` and optional `--resale` are percentages.
+
 Open `dist/index.html`. Try changing reserved IT capacity from 1,000 to 600 kW. Compare the three networks on the same wholesale terms, commission a cluster and decide whether to license or build managed services after first rent. Inspect the ledger and export your scenario before resetting it.
 
 ## Update one reference
