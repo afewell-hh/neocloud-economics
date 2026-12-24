@@ -34,6 +34,16 @@ node scripts/history/market.js capture "$folder" 51155359370 51421105811 5153630
 node scripts/history/market.js report "$folder" 2026-12-22 2026-12-23
 ```
 
+To recover everything in a window without choosing run IDs, fetch main first so each run's commit is present (`git fetch origin main`), then sync by run **creation** date. The dates are explicit, inclusive UTC days, at most 30. Report dates are a different thing: they are UTC evidence cutoffs, so a later report can cover fewer or more days than the sync.
+
+```sh
+git fetch origin main
+node scripts/history/market.js sync "$folder" 2026-12-20 2026-12-24   # runs created 20–24 Dec
+node scripts/history/market.js report "$folder" 2026-12-22 2026-12-23 # evidence cutoff 23 Dec
+```
+
+Sync lists observe.yml runs on main (read-only `gh api`) by **creation** date, in UTC days, and imports each completed success or failure through the same checks as capture. Before writing it also requires the receipt's run ID, trigger, commit and conclusion to match the listing, and rejects reruns. Pending runs are deferred, cancelled or skipped runs have no evidence, and a failed collector with a verified artifact is saved and labelled. Anything unverifiable (expired or missing artifact, rerun, mismatch, missing commit, conflicting file) prints `IMPORT FAILED` with a fixed reason, never raw error text, and exits 1; other runs still import. A bad listing writes nothing. Repeating the command is safe. Limitations: creation dates differ from the report's evidence cutoff, a day without a scheduled run is a gap in the list rather than proof of an outage, and existing local files are compared, not re-verified against GitHub. Output holds IDs, dates, states and counts, no prices.
+
 Capture verifies each selected main-branch run, its artifact digest and the catalog at that commit. A failed run can still contain useful observations. Reruns, expired or missing evidence, and conflicts require review. Keep the private directory outside Git. Identical deliveries leave the file intact. Files saved before an error remain available. Each receipt holds provenance, Treasury dates and changes, source statuses and failure reasons. It omits commercial amounts. Retain the receipts locally for research only.
 
 Report works offline. It groups checks by UTC retrieval day and excludes artifacts created after the last requested UTC day. A repeat marks a Treasury observation already present in the local history. The basis-point columns compare that observation with the preceding publication and with the release, respectively. Router coverage counts individual pricing fields, not independent suppliers. A missing record can also mean an incomplete import. Compare against the run list before concluding a scheduled run was missed. Manual checks do not establish scheduled delivery. Collection grants no approval and changes no release dates.
