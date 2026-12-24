@@ -181,6 +181,23 @@ function render(days) {
 const PAGE = 10, MAX_DAYS = 30, MAX_LISTED = 1000;
 const day = ms => new Date(ms).toISOString().slice(0,10);
 const settled = ['cancelled','skipped'];
+const triggers = ['schedule','workflow_dispatch','repository_dispatch'];
+// Only these fixed messages may reach the report. Anything else (API, parser, filesystem or
+// assertion text can carry prices or paths) is replaced by a category or a fixed fallback.
+const SAFE = new Set(['archive size or digest mismatch','expected one events.json','unexpected run or rerun',
+  'expected one artifact','wrong or expired artifact','inconsistent check timing','wrong snapshot',
+  'successful run marked a source unavailable','unexpected or duplicate source','missing or invalid source',
+  'inconsistent observation','event identity','ambiguous router coverage','wrong Oracle basis',
+  'wrong token listing','wrong Treasury basis','inconsistent moves','receipt does not match the run listing',
+  'rerun; only the first attempt is verified','run listing is too long to verify','incomplete run listing',
+  'run listing changed during paging','oversized page','duplicate or invalid run in listing',
+  'run outside the observe.yml main scope','expected two ordered UTC creation dates']);
+function safe(err, fallback) {
+  const msg = String(err?.message).split('\n')[0];
+  if (SAFE.has(msg) || /^select at most \d+ days$/.test(msg) || /^conflicting receipt for \d+$/.test(msg)) return msg;
+  if (err instanceof SyntaxError) return 'unreadable data';
+  return fallback;
+}
 
 function list(from, through, get = api) {
   assert(date(from) && date(through) && from <= through, 'expected two ordered UTC creation dates');
@@ -203,8 +220,8 @@ function list(from, through, get = api) {
       assert(id(r.id) && !seen.has(r.id), 'duplicate or invalid run in listing');
       assert(r.path === '.github/workflows/observe.yml' && r.head_branch === 'main' &&
         r.repository?.full_name === repo && r.head_repository?.full_name === repo &&
-        typeof r.event === 'string' && typeof r.status === 'string' && stamp(r.created_at) &&
-        Number.isSafeInteger(r.run_attempt), 'run outside the observe.yml main scope');
+        triggers.includes(r.event) && /^[a-f0-9]{40}$/.test(r.head_sha) && typeof r.status === 'string' &&
+        stamp(r.created_at) && Number.isSafeInteger(r.run_attempt), 'run outside the observe.yml main scope');
       seen.add(r.id);
       raw.push(r);
     }
@@ -217,7 +234,9 @@ function list(from, through, get = api) {
 }
 
 function sync(dir, from, through, get = api, gather = runId => collect(runId, get)) {
-  const runs = list(from, through, get);
+  let runs;
+  try { runs = list(from, through, get); }
+  catch (err) { throw new Error(safe(err, 'run listing unavailable or unverifiable; nothing was written')); }
   const days = new Map();
   for (let ms = Date.parse(from); ms <= Date.parse(through); ms += 86400000)
     days.set(day(ms), {day:day(ms), scheduled:0, manual:0, imported:0});
@@ -231,7 +250,10 @@ function sync(dir, from, through, get = api, gather = runId => collect(runId, ge
     else if (settled.includes(r.conclusion)) Object.assign(out, {result:'no evidence', note:r.conclusion});
     else {
       try {
+        assert(r.run_attempt === 1, 'rerun; only the first attempt is verified');
         const receipt = gather(r.id);
+        assert(receipt?.runId === r.id && receipt.trigger === r.event && receipt.commit === r.head_sha &&
+          receipt.conclusion === r.conclusion, 'receipt does not match the run listing');
         const stored = store(dir, receipt);
         row.imported++;
         const lost = Object.keys(receipt.failures).length;
@@ -239,7 +261,7 @@ function sync(dir, from, through, get = api, gather = runId => collect(runId, ge
           'collector failed; evidence verified, ' + lost + ' fields unavailable' : null});
       } catch (err) {
         const known = fs.existsSync(path.join(dir, r.id + '.json'));
-        const why = String(err.message).split('\n')[0].replace(/[^\x20-\x7e]/g,'?').slice(0,120);
+        const why = safe(err, 'could not be verified (details withheld)');
         Object.assign(out, {result:'IMPORT FAILED', note:why + (known ? ' (existing local file not re-verified)' : '')});
       }
     }

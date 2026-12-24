@@ -123,7 +123,7 @@ test('reject wrong workflow, reruns, absent archives, wrong commit and damaged Z
 const repoName = {full_name:'afewell-hh/neocloud-economics'};
 function run(id, created, extra = {}) {
   return {id, created_at:created, path:'.github/workflows/observe.yml', head_branch:'main', repository:repoName,
-    head_repository:repoName, event:'schedule', status:'completed', conclusion:'success', run_attempt:1, ...extra};
+    head_repository:repoName, head_sha:'a'.repeat(40), event:'schedule', status:'completed', conclusion:'success', run_attempt:1, ...extra};
 }
 function pages(runs, calls = []) {
   return route => {
@@ -175,7 +175,7 @@ test('sync keeps good runs through partial failures, reports gaps and repeats wi
   ];
   const gather = id => {
     if (id === 5) throw new Error('wrong or expired artifact\nstack detail');
-    return {...receipt(id,'2026-12-25'), runId:id, trigger:id === 2 ? 'workflow_dispatch' : 'schedule',
+    return {...receipt(id,'2026-12-25'), runId:id, commit:'a'.repeat(40), trigger:id === 2 ? 'workflow_dispatch' : 'schedule',
       conclusion:id === 2 ? 'failure' : 'success'};
   };
   const first = sync(dir,'2026-12-22','2026-12-24',pages(runs),gather);
@@ -205,4 +205,58 @@ test('sync CLI rejects a bad window before any request and listing errors write 
   assert.throws(() => sync(dir,'2026-12-24','2026-12-22',pages([])),/ordered/);
   assert.throws(() => sync(dir,'2026-12-22','2026-12-24',() => ({total_count:1,workflow_runs:[]})));
   assert.deepEqual(fs.readdirSync(dir),[]);
+});
+
+test('sync rejects a receipt that disagrees with the listing or a rerun, and writes nothing for it', t => {
+  const dir = privateDir(t);
+  const sha = 'c'.repeat(40);
+  const runs = [run(11,'2026-12-23T13:23:00Z',{head_sha:sha}), run(12,'2026-12-23T13:24:00Z',{head_sha:sha}),
+    run(13,'2026-12-23T13:25:00Z',{head_sha:sha}), run(14,'2026-12-23T13:26:00Z',{head_sha:sha,run_attempt:2}),
+    run(15,'2026-12-23T13:27:00Z',{head_sha:sha})];
+  const good = id => ({...receipt(id,'2026-12-25'), runId:id, commit:sha, conclusion:'success'});
+  const gather = id => ({
+    11:{...good(11), trigger:'workflow_dispatch', conclusion:'failure'}, // other run's shape for the same id
+    12:{...good(12), commit:'d'.repeat(40)},
+    13:{...good(13), runId:99},
+    14:good(14),
+    15:good(15)
+  })[id];
+  const out = sync(dir,'2026-12-23','2026-12-23',pages(runs),gather);
+  assert.deepEqual(out.results.map(x => x.result),['IMPORT FAILED','IMPORT FAILED','IMPORT FAILED','IMPORT FAILED','saved']);
+  assert.match(out.results[0].note,/^receipt does not match the run listing$/);
+  assert.match(out.results[3].note,/^rerun/);
+  assert.equal(out.results[0].trigger,'schedule');
+  assert.deepEqual(out.days.map(d => [d.scheduled,d.imported]),[[5,1]]);
+  assert.deepEqual(fs.readdirSync(dir),['15.json']);
+  // The listing itself must carry a known trigger and a 40-hex head commit.
+  for (const edit of [{event:'push'}, {head_sha:'abc'}, {head_sha:undefined}])
+    assert.throws(() => list('2026-12-22','2026-12-24',pages([{...runs[0],...edit}])),/scope/);
+});
+
+test('sync never prints exception text from loaders, parsers or assertions', t => {
+  const dir = privateDir(t);
+  const secret = 'USD 1.2345 per million';
+  const runs = [1,2,3,4,5].map(n => run(20 + n,'2026-12-23T13:2' + n + ':00Z'));
+  const gather = id => {
+    if (id === 21) JSON.parse('{"price": ' + secret + '}');
+    if (id === 22) throw new Error('boom ' + secret);
+    if (id === 23) assert.equal(1.2345, 4.86);
+    if (id === 24) throw new Error('wrong or expired artifact\n' + secret);
+    return {...receipt(id,'2026-12-25'), runId:id, commit:'a'.repeat(40), conclusion:'success'};
+  };
+  const out = sync(dir,'2026-12-23','2026-12-23',pages(runs),gather);
+  assert.deepEqual(out.results.map(x => x.result),['IMPORT FAILED','IMPORT FAILED','IMPORT FAILED','IMPORT FAILED','saved']);
+  assert.equal(out.results[0].note,'unreadable data');
+  assert.equal(out.results[1].note,'could not be verified (details withheld)');
+  assert.equal(out.results[2].note,'could not be verified (details withheld)');
+  assert.equal(out.results[3].note,'wrong or expired artifact'); // expiry stays actionable
+  assert.doesNotMatch(renderSync(out),/1\.2345|boom|USD/);
+  // A conflict stays actionable and untouched.
+  fs.writeFileSync(path.join(dir,'25.json'),'{}\n');
+  const again = sync(dir,'2026-12-23','2026-12-23',pages(runs),gather);
+  assert.match(again.results[4].note,/^conflicting receipt for 25 \(existing local file not re-verified\)$/);
+  // Listing failures: parser text and unknown errors become fixed categories.
+  for (const [boom, want] of [[() => JSON.parse('USD 1.2345'),/^unreadable data$/],
+      [() => { throw new Error('gh: ' + secret); },/^run listing unavailable or unverifiable; nothing was written$/]])
+    assert.throws(() => sync(dir,'2026-12-23','2026-12-23',boom), err => want.test(err.message) && !/1\.2345/.test(err.message));
 });
