@@ -65,3 +65,53 @@ test('ties, integer thresholds, cash shortfalls and invalid terms',()=>{
     assert.throws(()=>compare({...a,...patch},b));
   }
 });
+
+test('only the net invoice moves to month one and its balance still needs funding',()=>{
+  const offer = {...a,site:3500,support:75};
+  const {first,second,change} = compare(offer,{...offer,deposit:20});
+  const deferred = 32*600000*.8;
+  close(change,deferred*(1-1.12**(-1/12)));
+  close(second.q.cash-first.q.cash,deferred);
+  close(first.rows[0].net-second.rows[0].net,deferred);
+  for (const field of ['cash','profit','lowest','tco']) close(second[field],first[field]);
+  let cash = second.q.cash;
+  for (const row of second.rows) close(cash+=row.net,row.cash);
+  const short = compare(a,{...a,price:900000,deposit:0}).second;
+  assert.ok(short.q.enough && short.rows[0].cash<0 && !short.feasible);
+});
+
+test('a launch slip loses operating time and shifts rate changes inside the fixed window',()=>{
+  const {first,second,change} = compare(b,{...b,slip:1});
+  const sales = 256*730*.85*6.30;
+  const power = 32*15*.65*.85*1.25*730*.1007;
+  const lost = sales*.81-power;
+  close(second.cash-first.cash,-lost);
+  close(second.profit-first.profit,-lost);
+  // Lose month 3 but benefit from the later rate cuts in months 15 and 27.
+  close(change,(power-sales)/1.12**(3/12)+sales*(.1/1.12**(15/12)+.09/1.12**(27/12)));
+  assert.equal(second.rows.length,36);
+  assert.equal(second.rows[2].stage,'Commissioning');
+  close(second.rows[3].sales,sales);
+});
+
+test('first reversal reruns each service path and moves the investment with first rent',()=>{
+  for (const fabric of Object.keys(E.fabrics)) for (const service of ['wholesale','buy','build']) {
+    const run = slip=>compareProcurement(E,book,fabric,service,a,{...b,deposit:20,slip});
+    const {reversal} = run(0);
+    assert.equal(reversal,2);
+    assert.equal(run(1).lead,'B');
+    assert.equal(run(1).reversal,1);
+    const {second,lead} = run(reversal);
+    assert.equal(lead,'A');
+    assert.equal(second.rows.find(r=>r.sales).m,5);
+    if (service!=='wholesale') {
+      assert.equal(second.rows.find(r=>r.fee).m,5);
+      assert.equal(second.rows.find(r=>r.stage==='Managed').m,service==='buy'?8:12);
+    }
+  }
+  assert.equal(compare(b,a).reversal,2);
+  assert.equal(compare(a,a).reversal,null);
+  assert.equal(compare({...a,slip:10},{...b,slip:10}).reversal,null);
+  for (const patch of [{slip:11},{slip:-1},{slip:NaN},{slip:.5},{deposit:-1},{deposit:101},{deposit:1.2},{deposit:NaN}])
+    assert.throws(()=>compare(a,{...b,...patch}));
+});
