@@ -161,3 +161,10 @@ footer{padding:16px 0 30px;border-top:1px solid var(--rule);font-size:13px;color
   #deliveryRisk .bidOptions { grid-template-columns:1fr 1fr }
   #riskResult td,#riskResult th { font-size:12px; padding:8px 1px }
 }
+.creditTerms { min-width:0; margin:16px 0 0; padding:0; border:0; border-top:1px solid var(--rule) }
+.creditTerms legend { padding:0 10px 0 0; font-weight:650 }
+.creditTerms label { display:block; margin:10px 0; font-size:14px }
+.creditTerms select { display:block; width:100%; margin-top:5px }
+#creditTest[hidden] { display:none }
+.creditEffect { background:var(--paper); padding:16px; border-radius:10px }
+.creditEffect p:last-child { margin-bottom:0 }

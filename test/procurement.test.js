@@ -155,3 +155,64 @@ test('delivery risk keeps funding outcome-specific and respects remaining commis
   assert.throws(()=>compare(a,{...b,slip:9}).deliveryRisk('B',2,50));
   assert.throws(()=>compare({...a,slip:10},b).deliveryRisk('A',1,50));
 });
+
+test('one late credit changes income and cash only on receipt, then discounts and weights it',()=>{
+  const c = compare(a,b);
+  const base = c.deliveryRisk('B',2,50);
+  for (const [timing,month,minimum] of [['missed',3,10768],['launch',5,10973]]) {
+    const run = (amount,p=50)=>c.deliveryRisk('B',2,p,amount,timing);
+    const r = run(11000);
+    assert.equal(r.paidMonth,month);
+    assert.equal(r.requiredCredit,minimum);
+    assert.equal(run(minimum-1,100).leader,'A');
+    assert.equal(run(minimum,100).leader,'B');
+    assert.equal(r.flip,null);
+    assert.deepEqual(r.planned,base.planned);
+    assert.deepEqual(r.other,base.other);
+    assert.deepEqual(run(11000,0).expected,run(0,0).expected);
+    assert.deepEqual(r.late.q,base.late.q);
+    for (const [i,row] of r.late.rows.entries()) {
+      const old = base.late.rows[i];
+      close(row.net-old.net,row.m===month?352000:0);
+      close(row.profit-old.profit,row.m===month?352000:0);
+      close(row.cash-old.cash,row.m>=month?352000:0);
+      close(row.sales,old.sales);
+    }
+    for (const key of ['cash','profit','npv']) {
+      const delta = key==='npv'?352000/1.12**(month/12):352000;
+      close(r.late[key]-base.late[key],delta);
+      close(r.expected[key]-base.expected[key],delta/2);
+    }
+  }
+  assert.deepEqual(c.deliveryRisk('B',2,50),base);
+});
+
+test('a credit cannot fund earlier deficits or exceed the selected invoice',()=>{
+  const c = compare(a,b);
+  const early = c.deliveryRisk('B',10,50,11000,'missed').late;
+  const late = c.deliveryRisk('B',10,50,11000,'launch').late;
+  close(early.cash,late.cash);
+  close(early.lowest,93392.38);
+  close(late.lowest,-258607.62);
+  assert.ok(early.feasible && !late.feasible);
+  assert.equal(c.deliveryRisk('B',1,50).requiredCredit,0);
+  assert.equal(compare({...a,price:1},{...b,price:1}).deliveryRisk('B',2,50).requiredCredit,null);
+  for (const amount of [-1,1.5,NaN,Infinity,565001]) assert.throws(()=>c.deliveryRisk('B',2,50,amount));
+  assert.throws(()=>c.deliveryRisk('B',2,50,1,'unknown'));
+  assert.equal(c.deliveryRisk('A',2,50,600000).payout,600000*32);
+});
+
+test('late protection follows selected offer dates across staged and managed paths',()=>{
+  for (const fabric of Object.keys(E.fabrics)) for (const service of ['wholesale','buy','build']) {
+    const c = compareProcurement(E,book,fabric,service,{...b,deposit:20,slip:1},a);
+    const run = amount=>c.deliveryRisk('A',2,100,amount,'launch');
+    const {requiredCredit,paidMonth,late} = run(0);
+    assert.equal(paidMonth,6);
+    assert.ok(requiredCredit>0);
+    const protectedBid = run(requiredCredit);
+    assert.equal(protectedBid.leader,'A');
+    assert.equal(run(requiredCredit-1).leader,'B');
+    assert.deepEqual(protectedBid.late.rows[0],late.rows[0]);
+    close(protectedBid.late.rows[5].fee,late.rows[5].fee);
+  }
+});

@@ -5,6 +5,10 @@ function compareProcurement(engine,book,fabric,service,a,b) {
   const {nodes,hurdle} = defaults;
   const delayKey = fabric+'Delay';
   const maxSlip = book.inputs.find(x=>x.id===delayKey).max-defaults[delayKey];
+  function refreshFunding(project) {
+    project.lowest = Math.min(project.q.cash,...project.rows.map(row=>row.cash));
+    project.feasible = project.q.enough && project.lowest>=-0.00001;
+  }
   function evaluate({price,included,freight,site,support,deposit=100,slip=0}) {
     if (!Number.isInteger(deposit) || deposit<0 || deposit>100)
       throw Error('Enter a whole percentage from 0 to 100 due at order.');
@@ -30,8 +34,7 @@ function compareProcurement(engine,book,fabric,service,a,b) {
       q.cash += balance;
       q.enough = q.cash>=0 && params.capacity>=q.peak;
       rows[0].net -= balance;
-      project.lowest = Math.min(q.cash,...rows.map(row=>row.cash));
-      project.feasible = q.enough && project.lowest>=-0.00001;
+      refreshFunding(project);
       project.npv += balance*(1-(1+hurdle/100)**(-1/12));
     }
     return project;
@@ -59,7 +62,7 @@ function compareProcurement(engine,book,fabric,service,a,b) {
   }
   // Run both calendars before weighting. An average launch date would move
   // repricing and service decisions to months that may never occur.
-  function deliveryRisk(side,months,chance) {
+  function deliveryRisk(side,months,chance,credit=0,timing='launch') {
     if (!['A','B'].includes(side) || !Number.isInteger(chance) || chance<0 || chance>100)
       throw Error('Choose an offer and a whole percentage from 0 to 100.');
     const [offer,planned,other] = side==='A'?[a,first,second]:[b,second,first];
@@ -68,6 +71,26 @@ function compareProcurement(engine,book,fabric,service,a,b) {
     if (!Number.isInteger(months) || months<1 || months>maxSlip-start)
       throw Error('Enter 1 to '+(maxSlip-start)+' additional whole months for offer '+side+'.');
     const late = evaluate({...offer,slip:start+months});
+    if (!Number.isInteger(credit) || credit<0 || credit>offer.price)
+      throw Error('Enter a whole-dollar credit from zero up to the net price per server.');
+    if (!['missed','launch'].includes(timing)) throw Error('Choose a credit payment date.');
+    const paidMonth = (timing==='missed'?planned:late).q.delay+1;
+    const discount = (1+hurdle/100)**(-paidMonth/12);
+    const minimum = Math.max(0,Math.ceil((other.npv-late.npv+0.005)/(nodes*discount)));
+    const requiredCredit = minimum<=offer.price ? minimum : null;
+    const payout = credit*nodes;
+    // Separate compensation is income once, leaving sales and asset basis intact.
+    if (payout) {
+      const receipt = late.rows[paidMonth-1];
+      receipt.credit = payout;
+      receipt.net += payout;
+      receipt.profit += payout;
+      for (const row of late.rows) if (row.m>=paidMonth) row.cash += payout;
+      late.cash += payout;
+      late.profit += payout;
+      late.npv += payout*discount;
+      refreshFunding(late);
+    }
     const mean = (key,p)=>planned[key]+(late[key]-planned[key])*(p/100);
     const expected = {};
     for (const key of ['cash','profit','npv']) expected[key] = mean(key,chance);
@@ -83,7 +106,7 @@ function compareProcurement(engine,book,fabric,service,a,b) {
         }
       }
     }
-    return {planned,late,other,expected,gap,leader,flip};
+    return {planned,late,other,expected,gap,leader,flip,paidMonth,payout,requiredCredit};
   }
   return {first,second,change,lead,reversal,maxSlip,deliveryRisk,perNode,perMonth:perNode/annuity,
     siteStep:step(1),supportStep:step(annuity)};
@@ -146,6 +169,16 @@ function showProcurement() {
       <label for="riskChance">Chance of delay <strong id="riskPercent"></strong></label>
       <input id="riskChance" type="range" min="0" max="100" step="1" value="50">
       <button class="link" id="riskTest" hidden></button>
+      <fieldset class="creditTerms">
+        <legend>Late-delivery credit</legend>
+        <p>Assume the supplier pays cash once if this extra delay occurs. The purchase still goes ahead.</p>
+        <label>Whole USD per server<input id="lateCredit" type="number" min="0" step="1" required value="0"></label>
+        <label>Paid at month end<select id="creditTiming">
+          <option value="missed">First missed rent</option>
+          <option value="launch" selected>Actual first rent</option>
+        </select></label>
+        <button class="link" id="creditTest" hidden></button>
+      </fieldset>
     </div>
     <div id="riskResult" aria-live="polite"></div>
   </section>
@@ -170,6 +203,8 @@ function showProcurement() {
   function updateRisk() {
     const side = get('riskSide').value, chance = get('riskChance').valueAsNumber;
     const panel = get('riskResult'), button = get('riskTest');
+    const creditTest = get('creditTest'), credit = get('lateCredit');
+    creditTest.hidden = true;
     get('riskPercent').textContent = chance+'%';
     button.hidden = true;
     if (!comparison) {
@@ -178,14 +213,24 @@ function showProcurement() {
     }
     const remaining = comparison.maxSlip-offer(side).slip;
     get('riskMonths').max = remaining;
+    credit.max = Math.floor(offer(side).price);
     let risk;
     try {
-      risk = comparison.deliveryRisk(side,get('riskMonths').valueAsNumber,chance);
+      risk = comparison.deliveryRisk(side,get('riskMonths').valueAsNumber,chance,
+        credit.valueAsNumber,get('creditTiming').value);
     } catch (err) {
       panel.textContent = err.message;
       return;
     }
-    const {planned,late,other,expected,gap,leader,flip} = risk;
+    const {planned,late,other,expected,gap,leader,flip,paidMonth,payout,requiredCredit} = risk;
+    if (requiredCredit!==null && requiredCredit!==credit.valueAsNumber) {
+      creditTest.hidden = false;
+      creditTest.textContent = 'Try '+usd(requiredCredit)+' per server';
+      creditTest.onclick = ()=>{
+        credit.value = requiredCredit;
+        updateRisk();
+      };
+    }
     const row = (label,key)=>`<tr><th scope="row">${label}</th><td>${usd(planned[key])}</td><td>${usd(late[key])}</td><td>${usd(expected[key])}</td></tr>`;
     const status = r=>r.feasible?'Pass':'Fail';
     panel.innerHTML = `
@@ -200,6 +245,13 @@ function showProcurement() {
         </tbody>
       </table>
       <p>The other offer stays at ${usd(other.npv)} NPV. Expected values weight each outcome by its chance. Check funding in each case separately.</p>
+      <div class="creditEffect">
+        <h3>If offer ${side} is late</h3>
+        <p>${requiredCredit===null?'No whole-dollar credit up to the net price can put this offer ahead on NPV.':
+          requiredCredit===0?'This offer already leads on NPV without a credit.':
+          'To lead on NPV, this offer needs at least <strong>'+usd(requiredCredit)+' per server</strong> in whole dollars at the end of month '+paidMonth+'.'}</p>
+        <p>${payout?usd(payout)+' arrives in month '+paidMonth+' as pre-tax income. ':''}Minimum cash in the late case is ${usd(late.lowest)}.</p>
+      </div>
       ${[planned,late,other].every(r=>r.feasible)?'':'<p class="warn">At least one scenario fails the cash or power check.</p>'}`;
     if (flip) {
       button.hidden = false;
