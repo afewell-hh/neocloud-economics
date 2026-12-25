@@ -106,7 +106,52 @@ function compareProcurement(engine,book,fabric,service,a,b) {
         }
       }
     }
-    return {planned,late,other,expected,gap,leader,flip,paidMonth,payout,requiredCredit};
+    // Decision at month 1 close, before the original balance falls due.
+    // Reuse shared infrastructure and keep the original month-zero outlay.
+    function switchSupplier(percent) {
+      if (!Number.isInteger(percent) || percent<0 || percent>100)
+        throw Error('Enter a whole refund percentage from 0 to 100.');
+      if (defaults.debt || defaults.resale || planned.q.delay<1)
+        throw Error('Switching requires cash funding, zero resale and an idle first month.');
+      const replacement = side==='A'?b:a;
+      const slip = (replacement.slip ?? 0)+1;
+      if (slip>maxSlip)
+        throw Error('The replacement would exceed the commissioning limit. Reduce its extra delay above.');
+      const next = evaluate({...replacement,slip,deposit:100});
+      const extras = bid=>nodes*(bid.site+(bid.included?0:bid.freight));
+      const deposit = planned.q.servers-(planned.q.balance ?? 0);
+      const refund = deposit*percent/100;
+      const balance = other.q.balance ?? 0;
+      const due = next.q.servers-balance+extras(replacement);
+      const loss = deposit-refund+extras(offer);
+      let cash = planned.q.cash, lowest = cash, npv = cash-defaults.budget, profit = 0;
+      const rows = [];
+      for (const row of next.rows) {
+        // Original support and parts run through cancellation. The new
+        // order's balance is due one month after the replacement deposit.
+        const net = row.m===1 ? refund-due-planned.rows[0].op :
+          row.net-(row.m===2?balance:0);
+        const income = row.m===1 ? planned.rows[0].profit-loss : row.profit;
+        cash += net;
+        profit += income;
+        lowest = Math.min(lowest,cash);
+        npv += net/(1+hurdle/100)**(row.m/12);
+        rows.push({m:row.m,net,profit:income,cash,stage:row.stage});
+      }
+      const gap = npv-late.npv;
+      const factor = (1+hurdle/100)**(-1/12);
+      let threshold = null;
+      for (let p=0;p<=100;p++) {
+        if (gap+(deposit*p/100-refund)*factor>=0.005) {
+          threshold = p;
+          break;
+        }
+      }
+      const feasible = planned.q.enough && lowest>=-0.00001;
+      return {deposit,refund,due,balance,loss,rows,cash,profit,lowest,npv,feasible,
+        firstRent:next.q.delay+1,gap,threshold};
+    }
+    return {planned,late,other,expected,gap,leader,flip,paidMonth,payout,requiredCredit,switchSupplier};
   }
   return {first,second,change,lead,reversal,maxSlip,deliveryRisk,perNode,perMonth:perNode/annuity,
     siteStep:step(1),supportStep:step(annuity)};
@@ -157,7 +202,7 @@ function showProcurement() {
       <section id="bidResult" aria-live="polite" aria-label="Offer comparison"></section>
     </div>
   </section>
-  <section class="card" id="deliveryRisk">
+  <section class="card decisionCard" id="deliveryRisk">
     <div>
       <div class="label">Delivery risk · hypothetical</div>
       <h2>What if launch slips?</h2>
@@ -182,6 +227,20 @@ function showProcurement() {
     </div>
     <div id="riskResult" aria-live="polite"></div>
   </section>
+  <section class="card decisionCard" id="switchBid">
+    <div>
+      <div class="label">Month 1 · hypothetical cancellation</div>
+      <h2>Wait or switch suppliers?</h2>
+      <p>Assume the delay above is confirmed just before the balance is due. The delay probability no longer applies. Only waiting earns any late credit.</p>
+      <label>Refund of server deposit (%)<input id="refundPercent" type="number" min="0" max="100" step="1" required value="100"></label>
+      <button class="link" id="refundTest" hidden></button>
+      <details><summary>What happens on cancellation?</summary>
+        <p>The supplier returns the selected share of the initial server payment at month 1 close. The remaining bill and late credit are cancelled. Original separate delivery and extra site costs are lost. Shared infrastructure stays in place.</p>
+        <p>The other offer is assumed available on the same terms. Its order payment, separate freight and extra site costs settle alongside the refund. Its balance is due at month 2 close. Parts and support switch in month 2. The project still ends in month 36.</p>
+      </details>
+    </div>
+    <div id="switchResult" aria-live="polite"></div>
+  </section>
   <section class="card bidSource">
     <h2>What the example assumes</h2>
     <p>A starts with catalog ${esc(B.version)}. B tests a public order price for <b>16 servers</b> at the modeled ${nodes}-server scale. The order included carriage and a three-year parts warranty. US import costs were excluded. The same price, network adapters and support at this scale remain unverified.</p>
@@ -200,6 +259,50 @@ function showProcurement() {
     slip:get(side+'slip').valueAsNumber
   });
   let comparison;
+  function updateSwitch(side,risk) {
+    const panel = get('switchResult'), button = get('refundTest'), input = get('refundPercent');
+    input.oninput = ()=>updateSwitch(side,risk);
+    button.hidden = true;
+    if (!risk) {
+      panel.textContent = 'Correct the offer and delay inputs above to compare cancellation.';
+      return;
+    }
+    let swap;
+    try {
+      swap = risk.switchSupplier(input.valueAsNumber);
+    } catch (err) {
+      panel.textContent = err.message;
+      return;
+    }
+    const {late} = risk;
+    const {gap,threshold} = swap;
+    const row = (label,x,y)=>`<tr><th scope="row">${label}</th><td>${x}</td><td>${y}</td></tr>`;
+    const money = (label,key)=>row(label,usd(late[key]),usd(swap[key]));
+    panel.innerHTML = `
+      <div class="label">Project NPV if delayed</div>
+      <h2>${Math.abs(gap)<0.005?'The choices tie to the cent':(gap>0?'Switching':'Waiting')+' leads by '+usd(Math.abs(gap),Math.abs(gap)<100?2:0)}</h2>
+      <p>${!swap.deposit?'No deposit was paid. Changing the refund has no effect.':
+        threshold===null?'Even a full refund cannot give switching the NPV lead.':
+        threshold===0?'Switching leads on NPV even without a refund.':
+        'Switching first leads on NPV at a <strong>'+threshold+'% refund</strong> in whole percentage steps.'}</p>
+      <table><thead><tr><th>36 months</th><th>Wait for ${side}</th><th>Switch to ${side==='A'?'B':'A'}</th></tr></thead>
+        <tbody>${row('First rent','Month '+(late.q.delay+1),'Month '+swap.firstRent)}
+          ${money('Minimum cash','lowest')}${money('End cash','cash')}${money('Pre-tax profit','profit')}${money('NPV','npv')}
+          ${row('Cash & power',late.feasible?'Pass':'Fail',swap.feasible?'Pass':'Fail')}
+        </tbody>
+      </table>
+      ${late.npv<0 && swap.npv<0?'<p>Both choices fall short of the return target.</p>':''}
+      <p>Switching returns ${usd(swap.refund)} of the ${usd(swap.deposit)} server deposit. The replacement costs ${usd(swap.due)} at month 1 close and ${usd(swap.balance)} at month 2 close.</p>
+      ${late.feasible&&swap.feasible?'':'<p class="warn">Check funding before choosing. A higher NPV cannot cover a cash or power shortfall.</p>'}`;
+    if (swap.deposit && threshold!==null && threshold!==input.valueAsNumber) {
+      button.hidden = false;
+      button.textContent = 'Try a '+threshold+'% refund';
+      button.onclick = ()=>{
+        input.value = threshold;
+        updateSwitch(side,risk);
+      };
+    }
+  }
   function updateRisk() {
     const side = get('riskSide').value, chance = get('riskChance').valueAsNumber;
     const panel = get('riskResult'), button = get('riskTest');
@@ -208,6 +311,7 @@ function showProcurement() {
     get('riskPercent').textContent = chance+'%';
     button.hidden = true;
     if (!comparison) {
+      updateSwitch(side,null);
       panel.textContent = 'Correct the offer inputs above to compare delivery risk.';
       return;
     }
@@ -219,9 +323,11 @@ function showProcurement() {
       risk = comparison.deliveryRisk(side,get('riskMonths').valueAsNumber,chance,
         credit.valueAsNumber,get('creditTiming').value);
     } catch (err) {
+      updateSwitch(side,null);
       panel.textContent = err.message;
       return;
     }
+    updateSwitch(side,risk);
     const {planned,late,other,expected,gap,leader,flip,paidMonth,payout,requiredCredit} = risk;
     if (requiredCredit!==null && requiredCredit!==credit.valueAsNumber) {
       creditTest.hidden = false;
@@ -349,5 +455,6 @@ function showProcurement() {
   get('bidResult').tabIndex = -1;
   get('buy').oninput = update;
   get('deliveryRisk').oninput = updateRisk;
+
   update();
 }

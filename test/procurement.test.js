@@ -184,7 +184,8 @@ test('one late credit changes income and cash only on receipt, then discounts an
       close(r.expected[key]-base.expected[key],delta/2);
     }
   }
-  assert.deepEqual(c.deliveryRisk('B',2,50),base);
+  const values = ({switchSupplier,...data})=>data;
+  assert.deepEqual(values(c.deliveryRisk('B',2,50)),values(base));
 });
 
 test('a credit cannot fund earlier deficits or exceed the selected invoice',()=>{
@@ -215,4 +216,75 @@ test('late protection follows selected offer dates across staged and managed pat
     assert.deepEqual(protectedBid.late.rows[0],late.rows[0]);
     close(protectedBid.late.rows[5].fee,late.rows[5].fee);
   }
+});
+
+test('cancellation compares the known delay with a replacement inside the same horizon',()=>{
+  const c = compare(a,{...b,deposit:20});
+  const risk = c.deliveryRisk('B',4,50);
+  const s = risk.switchSupplier(80);
+  assert.equal(s.deposit,3616000);
+  assert.equal(s.refund,2892800);
+  assert.equal(s.due,19280000);
+  assert.equal(s.balance,0);
+  assert.equal(s.firstRent,4);
+  assert.equal(s.rows.length,36);
+  assert.equal(risk.late.q.delay+1,7);
+  close(s.gap,386670.547554847);
+  close(s.cash-risk.late.cash,386497.3425);
+  close(s.profit-risk.late.profit,386497.3425);
+  close(s.lowest,1195348.095);
+  assert.equal(s.threshold,70);
+  assert.ok(risk.switchSupplier(69).gap<0 && risk.switchSupplier(70).gap>0);
+  assert.equal(risk.switchSupplier(0).feasible,false);
+  assert.equal(c.deliveryRisk('B',2,50).switchSupplier(100).threshold,null);
+  const credited = c.deliveryRisk('B',4,0,15000,'missed').switchSupplier(80);
+  assert.deepEqual(credited.rows,s.rows);
+  close(credited.gap,s.gap-480000/1.12**(3/12));
+  assert.ok(credited.gap<0);
+  assert.deepEqual(c.deliveryRisk('B',4,100).switchSupplier(80),s);
+});
+
+test('switch retains sunk costs, replaces support and moves the new balance to month two',()=>{
+  const original = {...a,deposit:20,site:4000,support:750};
+  const replacement = {...b,deposit:25,site:2000,support:500,slip:1};
+  const risk = compare(original,replacement).deliveryRisk('A',3,50);
+  const s = risk.switchSupplier(50);
+  assert.equal(s.loss,32*(60000+4000+2500));
+  assert.equal(s.due,32*(565000*.25+2000));
+  assert.equal(s.balance,32*565000*.75);
+  close(s.rows[0].net,s.refund-s.due-risk.planned.rows[0].op);
+  close(s.rows[1].net,-s.balance-risk.other.rows[1].op);
+  close(s.rows[0].profit,-risk.planned.rows[0].op-s.loss);
+  close(s.rows[1].profit,-risk.other.rows[1].op);
+  assert.equal(s.firstRent,5);
+  const full = risk.switchSupplier(100);
+  close(full.npv-s.npv,s.refund/1.12**(1/12));
+  close(full.cash-s.cash,s.refund);
+  close(s.cash-25000000,s.profit);
+});
+
+test('switch ledgers reconcile across service paths and move managed decisions with rent',()=>{
+  for (const fabric of Object.keys(E.fabrics)) for (const service of ['wholesale','buy','build']) {
+    const risk = compareProcurement(E,book,fabric,service,{...a,deposit:60},b).deliveryRisk('B',4,0);
+    const s = risk.switchSupplier(100);
+    let cash = risk.planned.q.cash, pv = cash-25000000;
+    for (const row of s.rows) {
+      cash += row.net;
+      pv += row.net/1.12**(row.m/12);
+      close(row.cash,cash);
+    }
+    close(cash,s.cash);
+    close(s.npv,pv);
+    close(s.profit,s.cash-25000000);
+    assert.equal(s.rows.find(row=>row.stage==='Wholesale').m,4);
+    if (service!=='wholesale')
+      assert.equal(s.rows.find(row=>row.stage==='Managed').m,service==='buy'?7:11);
+  }
+});
+
+test('switch validates refund terms and handles a zero deposit or unavailable replacement',()=>{
+  const risk = compare(a,{...b,deposit:0}).deliveryRisk('B',4,50);
+  assert.deepEqual(risk.switchSupplier(0),risk.switchSupplier(100));
+  for (const percent of [-1,0.5,101,NaN,Infinity]) assert.throws(()=>risk.switchSupplier(percent));
+  assert.throws(()=>compare({...a,slip:10},b).deliveryRisk('B',2,50).switchSupplier(100));
 });
