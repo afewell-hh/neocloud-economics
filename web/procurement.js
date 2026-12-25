@@ -191,7 +191,7 @@ function showProcurement() {
     panel.innerHTML = `
       <div class="label">Expected project NPV · ${chance}% chance of delay</div>
       <h2>${leader?'Offer '+leader+' leads by '+usd(Math.abs(gap),Math.abs(gap)<100?2:0):'The offers tie to the cent'}</h2>
-      <p>${!comparison.lead?'The original offers tie.':flip?'The lead first changes at '+flip+'% in whole percentage steps.':'The lead never switches at any whole percentage.'}</p>
+      <p>${!comparison.lead?'The original offers tie on NPV.':flip?'The NPV lead first changes at '+flip+'% in whole percentage steps.':'The NPV lead never switches at any whole percentage.'}</p>
       <table>
         <caption>Offer ${side} · first rent in month ${planned.q.delay+1} or ${late.q.delay+1}</caption>
         <thead><tr><th>USD</th><th>Planned</th><th>Late</th><th>Expected</th></tr></thead>
