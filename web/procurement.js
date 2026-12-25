@@ -233,6 +233,7 @@ function showProcurement() {
       <h2>Wait or switch suppliers?</h2>
       <p>Assume the delay above is confirmed just before the balance is due. The delay probability no longer applies. Only waiting earns any late credit.</p>
       <label>Refund of server deposit (%)<input id="refundPercent" type="number" min="0" max="100" step="1" required value="100"></label>
+      <small>The starting 100% refund is a best-case assumption. Enter the share you could recover.</small>
       <button class="link" id="refundTest" hidden></button>
       <details><summary>What happens on cancellation?</summary>
         <p>The supplier returns the selected share of the initial server payment at month 1 close. The remaining bill and late credit are cancelled. Original separate delivery and extra site costs are lost. Shared infrastructure stays in place.</p>
@@ -455,6 +456,5 @@ function showProcurement() {
   get('bidResult').tabIndex = -1;
   get('buy').oninput = update;
   get('deliveryRisk').oninput = updateRisk;
-
   update();
 }
