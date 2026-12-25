@@ -115,3 +115,43 @@ test('first reversal reruns each service path and moves the investment with firs
   for (const patch of [{slip:11},{slip:-1},{slip:NaN},{slip:.5},{deposit:-1},{deposit:101},{deposit:1.2},{deposit:NaN}])
     assert.throws(()=>compare(a,{...b,...patch}));
 });
+
+test('delay probabilities weight complete calendars and reverse the wholesale ranking at 79%',()=>{
+  const c = compare(a,b);
+  const risk = c.deliveryRisk('B',2,50);
+  const lost = 256*730*.85*6.30*.81-32*15*.65*.85*1.25*730*.1007;
+  for (const key of ['cash','profit']) close(risk.expected[key]-risk.other[key],1250400-lost);
+  close(risk.gap,453801.06379555);
+  assert.equal(risk.flip,79);
+  assert.equal(c.deliveryRisk('B',2,78).leader,'B');
+  assert.equal(c.deliveryRisk('B',2,79).leader,'A');
+  assert.equal(compare(b,a).deliveryRisk('A',2,79).leader,'B');
+  assert.equal(c.deliveryRisk('B',1,100).flip,null);
+  assert.equal(c.deliveryRisk('A',2,50).flip,null);
+  assert.equal(compare(a,a).deliveryRisk('A',2,0).leader,null);
+  assert.equal(compare(a,a).deliveryRisk('A',2,50).leader,'B');
+  assert.equal(compare(a,{...b,deposit:20}).deliveryRisk('B',2,50).flip,88);
+});
+
+test('both probability endpoints match deterministic projects across all nine paths',()=>{
+  for (const fabric of Object.keys(E.fabrics)) for (const service of ['wholesale','buy','build']) {
+    const run = slip=>compareProcurement(E,book,fabric,service,a,{...b,deposit:20,slip});
+    const c = run(1), late = run(4);
+    for (const [chance,project] of [[0,c.second],[100,late.second]]) {
+      const risk = c.deliveryRisk('B',3,chance);
+      for (const key of ['cash','profit','npv']) close(risk.expected[key],project[key]);
+      assert.deepEqual(risk.late,late.second);
+      assert.deepEqual(risk.planned,c.second);
+    }
+  }
+});
+
+test('delivery risk keeps funding outcome-specific and respects remaining commissioning time',()=>{
+  const c = compare(a,b);
+  const r = c.deliveryRisk('B',10,1);
+  assert.ok(r.planned.feasible && !r.late.feasible && r.expected.cash>0);
+  for (const args of [['B',2,-1],['A',2,101],['A',2,NaN],['B',1,.5],['B',0,20],
+    ['B',1.5,20],['B',11,20],['B',NaN,20],['C',1,10]]) assert.throws(()=>c.deliveryRisk(...args));
+  assert.throws(()=>compare(a,{...b,slip:9}).deliveryRisk('B',2,50));
+  assert.throws(()=>compare({...a,slip:10},b).deliveryRisk('A',1,50));
+});

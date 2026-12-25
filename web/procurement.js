@@ -57,7 +57,35 @@ function compareProcurement(engine,book,fabric,service,a,b) {
       }
     }
   }
-  return {first,second,change,lead,reversal,maxSlip,perNode,perMonth:perNode/annuity,
+  // Run both calendars before weighting. An average launch date would move
+  // repricing and service decisions to months that may never occur.
+  function deliveryRisk(side,months,chance) {
+    if (!['A','B'].includes(side) || !Number.isInteger(chance) || chance<0 || chance>100)
+      throw Error('Choose an offer and a whole percentage from 0 to 100.');
+    const [offer,planned,other] = side==='A'?[a,first,second]:[b,second,first];
+    const start = offer.slip ?? 0;
+    if (start===maxSlip) throw Error('Offer '+side+' is at the commissioning limit. Reduce its extra delay above.');
+    if (!Number.isInteger(months) || months<1 || months>maxSlip-start)
+      throw Error('Enter 1 to '+(maxSlip-start)+' additional whole months for offer '+side+'.');
+    const late = evaluate({...offer,slip:start+months});
+    const mean = (key,p)=>planned[key]+(late[key]-planned[key])*(p/100);
+    const expected = {};
+    for (const key of ['cash','profit','npv']) expected[key] = mean(key,chance);
+    const gap = expected.npv-other.npv;
+    const leader = Math.abs(gap)<0.005 ? null : gap>0 ? side : side==='A'?'B':'A';
+    let flip = null;
+    if (lead) {
+      const direction = side===lead ? 1 : -1;
+      for (let p=1;p<=100;p++) {
+        if (direction*(mean('npv',p)-other.npv)<=-0.005) {
+          flip = p;
+          break;
+        }
+      }
+    }
+    return {planned,late,other,expected,gap,leader,flip};
+  }
+  return {first,second,change,lead,reversal,maxSlip,deliveryRisk,perNode,perMonth:perNode/annuity,
     siteStep:step(1),supportStep:step(annuity)};
 }
 if (typeof module!=='undefined') module.exports = {compareProcurement};
@@ -106,6 +134,21 @@ function showProcurement() {
       <section id="bidResult" aria-live="polite" aria-label="Offer comparison"></section>
     </div>
   </section>
+  <section class="card" id="deliveryRisk">
+    <div>
+      <div class="label">Delivery risk · hypothetical</div>
+      <h2>What if launch slips?</h2>
+      <p>Choose one offer to delay. The other stays on schedule. The starting 50% is a hypothetical example. Enter your own estimate.</p>
+      <div class="bidOptions">
+        <label>Offer at risk<select id="riskSide"><option>A</option><option selected>B</option></select></label>
+        <label>Extra months<input id="riskMonths" type="number" min="1" step="1" value="2" required></label>
+      </div>
+      <label for="riskChance">Chance of delay <strong id="riskPercent"></strong></label>
+      <input id="riskChance" type="range" min="0" max="100" step="1" value="50">
+      <button class="link" id="riskTest" hidden></button>
+    </div>
+    <div id="riskResult" aria-live="polite"></div>
+  </section>
   <section class="card bidSource">
     <h2>What the example assumes</h2>
     <p>A starts with catalog ${esc(B.version)}. B tests a public order price for <b>16 servers</b> at the modeled ${nodes}-server scale. The order included carriage and a three-year parts warranty. US import costs were excluded. The same price, network adapters and support at this scale remain unverified.</p>
@@ -123,6 +166,50 @@ function showProcurement() {
     support:get(side+'support').valueAsNumber, deposit:get(side+'deposit').valueAsNumber,
     slip:get(side+'slip').valueAsNumber
   });
+  let comparison;
+  function updateRisk() {
+    const side = get('riskSide').value, chance = get('riskChance').valueAsNumber;
+    const panel = get('riskResult'), button = get('riskTest');
+    get('riskPercent').textContent = chance+'%';
+    button.hidden = true;
+    if (!comparison) {
+      panel.textContent = 'Correct the offer inputs above to compare delivery risk.';
+      return;
+    }
+    const remaining = comparison.maxSlip-offer(side).slip;
+    get('riskMonths').max = remaining;
+    let risk;
+    try {
+      risk = comparison.deliveryRisk(side,get('riskMonths').valueAsNumber,chance);
+    } catch (err) {
+      panel.textContent = err.message;
+      return;
+    }
+    const {planned,late,other,expected,gap,leader,flip} = risk;
+    const row = (label,key)=>`<tr><th scope="row">${label}</th><td>${usd(planned[key])}</td><td>${usd(late[key])}</td><td>${usd(expected[key])}</td></tr>`;
+    const status = r=>r.feasible?'Pass':'Fail';
+    panel.innerHTML = `
+      <div class="label">Expected project NPV · ${chance}% chance of delay</div>
+      <h2>${leader?'Offer '+leader+' leads by '+usd(Math.abs(gap),Math.abs(gap)<100?2:0):'The offers tie to the cent'}</h2>
+      <p>${!comparison.lead?'The original offers tie.':flip?'The lead first changes at '+flip+'% in whole percentage steps.':'The lead never switches at any whole percentage.'}</p>
+      <table>
+        <caption>Offer ${side} · first rent in month ${planned.q.delay+1} or ${late.q.delay+1}</caption>
+        <thead><tr><th>USD</th><th>Planned</th><th>Late</th><th>Expected</th></tr></thead>
+        <tbody>${row('End cash','cash')}${row('Profit','profit')}${row('NPV','npv')}
+          <tr><th scope="row">Cash & power</th><td>${status(planned)}</td><td>${status(late)}</td><td>—</td></tr>
+        </tbody>
+      </table>
+      <p>The other offer stays at ${usd(other.npv)} NPV. Expected values weight each outcome by its chance. Check funding in each case separately.</p>
+      ${[planned,late,other].every(r=>r.feasible)?'':'<p class="warn">At least one scenario fails the cash or power check.</p>'}`;
+    if (flip) {
+      button.hidden = false;
+      button.textContent = 'Try '+flip+'% chance of delay';
+      button.onclick = ()=>{
+        get('riskChance').value = flip;
+        updateRisk();
+      };
+    }
+  }
   function update() {
     for (const side of ['A','B']) {
       const delayKey = get('bidNetwork').value+'Delay';
@@ -137,16 +224,18 @@ function showProcurement() {
       freight.disabled = included;
     }
     const result = get('bidResult'), error = get('bidError');
-    let comparison;
     try {
       comparison = compareProcurement(E,B,get('bidNetwork').value,get('bidService').value,offer('A'),offer('B'));
     } catch (err) {
+      comparison = null;
+      updateRisk();
       result.replaceChildren();
       error.hidden = false;
       error.textContent = err.message;
       return;
     }
     error.hidden = true;
+    updateRisk();
     const {first,second,change,lead,reversal,maxSlip,perNode,perMonth,siteStep,supportStep} = comparison;
     const balance = r=>r.q.balance ?? 0;
     const managed = r=>r.rows.find(row=>row.stage==='Managed')?.m;
@@ -207,5 +296,6 @@ function showProcurement() {
   get('restoreBids').onclick = showProcurement;
   get('bidResult').tabIndex = -1;
   get('buy').oninput = update;
+  get('deliveryRisk').oninput = updateRisk;
   update();
 }
