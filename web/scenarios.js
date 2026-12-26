@@ -20,7 +20,7 @@ for (const side of ['A','B']) for (const [field,label] of Object.entries(bidFiel
   scenarioFields[side+field] = side+' '+label;
 
 const scenarioModel = typeof module==='undefined' ? {compareProcurement,procurementSummary} : require('./procurement');
-function evaluateSavedBid(engine,book,values) {
+function savedBidPaths(engine,book,values) {
   const {bidNetwork,bidService,riskSide,riskMonths,riskChance,lateCredit,creditTiming,refundPercent} = values;
   if (typeof bidNetwork!=='string' || !Object.hasOwn(engine.fabrics,bidNetwork) || !['buy','build','wholesale'].includes(bidService) ||
       !['missed','launch'].includes(creditTiming) || !Number.isInteger(lateCredit) ||
@@ -36,6 +36,11 @@ function evaluateSavedBid(engine,book,values) {
   const comparison = scenarioModel.compareProcurement(engine,book,bidNetwork,bidService,bid('A'),bid('B'));
   const risk = comparison.deliveryRisk(riskSide,riskMonths,riskChance,lateCredit,creditTiming);
   const swap = risk.canSwitch ? risk.switchSupplier(refundPercent) : null;
+  return {comparison,risk,swap};
+}
+function evaluateSavedBid(engine,book,values) {
+  const {comparison,risk,swap} = savedBidPaths(engine,book,values);
+  const {riskSide} = values;
   const summary = scenarioModel.procurementSummary(comparison,riskSide,risk,swap);
   const [a,b] = riskSide==='A'?[risk.expected,risk.other]:[risk.other,risk.expected];
   return {summary,a,b};
@@ -268,6 +273,7 @@ function setupProcurementScenarios(get,update) {
     }
   }
   get('printCases').onclick = ()=>refresh(true);
+  get('runSupplier').onclick = ()=>openSupplierReplay(library.items,left.selectedIndex);
   get('backupCases').onclick = ()=>attempt(()=>download(library.backup(),'procurement-library-'+B.version));
   get('exportCase').onclick = ()=>attempt(()=>download(library.backup(left.selectedIndex),'procurement-scenario-'+B.version));
   const picker = get('scenarioFile');
@@ -362,4 +368,4 @@ function setupProcurementScenarios(get,update) {
   list();
   return refresh;
 }
-if (typeof module!=='undefined') module.exports = {scenarioKey,scenarioBook,evaluateSavedBid};
+if (typeof module!=='undefined') module.exports = {scenarioKey,scenarioBook,evaluateSavedBid,savedBidPaths};

@@ -136,7 +136,9 @@ function compareProcurement(engine,book,fabric,service,a,b) {
         profit += income;
         lowest = Math.min(lowest,cash);
         npv += net/(1+hurdle/100)**(row.m/12);
-        rows.push({m:row.m,net,profit:income,cash,stage:row.stage});
+        const operating = row.m===1 ? planned.rows[0] : row;
+        rows.push({m:row.m,net,profit:income,cash,stage:row.stage,sales:operating.sales,
+          op:operating.op,fee:operating.fee,depreciation:operating.depreciation});
       }
       const gap = npv-late.npv;
       const factor = (1+hurdle/100)**(-1/12);
@@ -237,6 +239,7 @@ function showProcurement() {
       </div>
       <div class="scenarioActions">
         <button class="alt" id="openScenario">Load</button>
+        <button class="alt" id="runSupplier">Run in simulator</button>
         <button class="alt" id="copyScenario">Duplicate</button>
         <button class="alt" id="updateScenario">Update from current</button>
         <button class="alt" id="exportCase">Export selected</button>

@@ -276,7 +276,10 @@ function method(){
 function render(){
  const page=location.hash.slice(1)||'market';
  document.querySelectorAll('nav a').forEach(a=>a.classList.toggle('active',a.hash==='#'+(page==='study'?'market':page)));
- if(page==='sim')root.innerHTML=state.f?operate():compare();
+ if(page==='sim'){
+   root.innerHTML=state.f?operate():compare();
+   root.querySelector('.actions').insertAdjacentHTML('beforeend',button('supplier','Run saved scenario','alt'));
+ }
  else if(page==='procurement')showProcurement();
  else if(page==='method')root.innerHTML=method();
  else market();
@@ -292,6 +295,7 @@ document.addEventListener('click',e=>{
  const [a,id]=btn.dataset.do.split(':');
  if(a==='filter'){group=id;document.querySelectorAll('.tabs button').forEach(x=>x.classList.toggle('sel',x===btn));return list();}
  if(a==='close')return modal.close();
+ if(a==='supplier')return openSupplierReplay();
  if(a==='export')return download(B,'neocloud-'+B.version);
  if(a==='savecase')return download({engine:ENGINE,snapshot:B,state,forecast:scenario()},'northstar-'+B.version);
  if(a==='item')return item(id);
