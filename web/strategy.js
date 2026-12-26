@@ -1,5 +1,5 @@
 // Each study is an independent change to the same wholesale fleet.
-// Field tuple: label, default, minimum, maximum, step.
+// Field tuple: label, default, minimum, maximum, step, optional choice labels.
 const serviceStudies = {
  setup:{
   title:'Server setup', paper:'server-setup', question:'Who should prepare each rented node?',
@@ -37,6 +37,20 @@ const serviceStudies = {
    input:['Input ($/million tokens)',2,0,100,0.01],output:['Output ($/million tokens)',8,0,100,0.01],
    fill:['Wholesale occupancy (%)',85,0,100,1],busy:['Busy time (%)',80,1,100,1]
   }
+ },
+ orchestration:{
+  title:'Managed Kubernetes',paper:'managed-orchestration',question:'License a platform or build for existing renters?',
+  note:'Each workspace adds a management fee on one rented eight-GPU node. Rent stays unchanged. Confirm isolation, support and simultaneous node availability before offering up to 16 workspaces.',
+  terms:'Expense setup in month 3. From each launch through month 36, keep subscriptions and monthly costs flat. Integration also pays the higher of the monthly minimum and the GPU charge, even with zero subscribers. Building has no license fee. The break-even fee covers setup and operating costs at zero added NPV, rounded up to the cent.',
+  fields:{
+   volume:['Paid workspaces',8,0,16,1],fee:['Fee / workspace ($/mo)',4000,0,100000,0.01],
+   fleet:['License coverage',0,0,1,1,['Managed GPUs','Entire fleet']],
+   rate:['License / GPU ($/mo)',140,0,10000,0.01],minimum:['License minimum ($/mo)',8000,0,500000,0.01],
+   integration:['Integration setup ($)',40000,0,5000000,0.01],integrateOps:['Integration operations ($/mo)',9000,0,500000,0.01],
+   integrateMonth:['Integration launch month',6,4,36,1],
+   build:['Build setup ($)',160000,0,5000000,0.01],buildOps:['Build operations ($/mo)',13000,0,500000,0.01],
+   buildMonth:['Build launch month',10,4,36,1]
+  }
  }
 };
 
@@ -60,7 +74,7 @@ function strategyComparison(engine,book,id,values,includeBands=true) {
  const p=engine.params(book,id==='inference'?{fill:values.fill}:{});
  const base=engine.project(p,'sx');
  const power=p.power*(1-p.idle/100)*p.pue*p.energy;
- const decision=id==='inference'?3:2;
+ const decision=id==='inference'||id==='orchestration'?3:2;
  const discount=base.rows.map(r=>(1+p.hurdle/100)**(-r.m/12));
 
  function run(n) {
@@ -104,6 +118,20 @@ function strategyComparison(engine,book,id,values,includeBands=true) {
     add(hosts?hosts+' hosts':'Partner only',6000+18000*hosts,3,()=>n*hours*v.price-costs);
     rows.at(-1).overflow=n*hours-local;
    }
+  } else if (id==='orchestration') {
+   const covered=(v.fleet?p.nodes:n)*p.perNode;
+   const license=Math.max(v.minimum,covered*v.rate);
+   function managed(name,setup,first,cost) {
+    const margin=n*v.fee-cost;
+    add(name,setup,first,()=>margin);
+    const weight=discount.slice(first-1).reduce((sum,d)=>sum+d,0);
+    const floor=n ? (cost+setup*discount[decision-1]/weight)/n : null;
+    Object.assign(rows.at(-1),{margin,floor});
+   }
+   add('Defer',0,Infinity);
+   managed('Integrate',v.integration,v.integrateMonth,v.integrateOps+license);
+   Object.assign(rows.at(-1),{covered,license});
+   managed('Build',v.build,v.buildMonth,v.buildOps);
   } else {
    const cost=r=>7000+power*(1-p.fill/100)*engine.hours+r.sales/p.nodes;
    const revenue=n*(2000*v.input+500*v.output)/1e6;
@@ -183,8 +211,13 @@ function showStrategy() {
   body.innerHTML=`<section class="card">
    <div class="line"><h2>${study.question}</h2><button class="link" id="strategyReset">Reset this study</button></div>
    <p class="sub">${study.note}</p>
-   <form id="strategyInputs">${Object.entries(study.fields).map(([key,[label,,min,max,step]])=>
-    `<label>${label}<input name="${key}" type="number" required min="${min}" max="${max}" step="${step}" value="${scenarios[id][key]}"></label>`).join('')}</form>
+   <form id="strategyInputs" data-service="${id}">${Object.entries(study.fields).map(([key,[label,,min,max,step,options]])=>{
+    const value=scenarios[id][key];
+    const control=options
+     ? `<select name="${key}">${options.map((s,i)=>`<option value="${i}" ${i===value?'selected':''}>${s}</option>`).join('')}</select>`
+     : `<input name="${key}" type="number" required min="${min}" max="${max}" step="${step}" value="${value}">`;
+    return `<label>${label}${control}</label>`;
+   }).join('')}</form>
    <small>Illustrative inputs · Edits leave your simulator and saved copies unchanged.</small>
    <div role="alert" class="down" id="strategyError"></div>
   </section>
@@ -196,7 +229,7 @@ function showStrategy() {
   ${fold('Assumptions and calculation',`<p>${study.terms}</p><div id="strategyMethod">
    <p>Spectrum-X · 32 servers · 256 GPUs · 730 hours/month · $25M equity · no debt or resale. Wholesale starts in month 3 at $6.30 net per billed GPU-hour and falls 10% every 12 operating months. ${id==='inference'?'Use your selected wholesale occupancy.':'Wholesale occupancy is 85%.'}</p>
    <p>Net present value (NPV) discounts month-end cash flows at 12% effective annual. Added NPV and cash are relative to the first option. Payback is the first calendar month after spending when cumulative undiscounted added cash reaches zero or above. Rankings compare NPV before funding checks. Minimum cash includes the order and month-ends. Values are rounded for display.</p></div>
-   <a href="https://github.com/afewell-hh/neocloud-economics/blob/7d5eaeb5223786d2c7e2b2794c20c0417b0950bc/docs/research/${study.paper}.md">Read the original study and its limits ↗</a>`)}`;
+   <a href="https://github.com/afewell-hh/neocloud-economics/blob/911f106ca3323dab425fe83ca3ed09003edf0f35/docs/research/${study.paper}.md">Read the original study and its limits ↗</a>`)}`;
   const form=body.querySelector('form'),results=body.querySelector('#strategyResults');
   let selected=selections[id];
   const refresh=setupStrategyLibrary(body,id,values=>{
@@ -207,7 +240,7 @@ function showStrategy() {
   });
   function update() {
    const fields=[...form.elements];
-   const values=Object.fromEntries(fields.map(el=>[el.name,el.valueAsNumber]));
+   const values=Object.fromEntries(fields.map(el=>[el.name,el.type==='select-one'?Number(el.value):el.valueAsNumber]));
    const error=body.querySelector('#strategyError');
    const invalid=fields.find(el=>!el.validity.valid);
    fields.forEach(el=>el.setAttribute('aria-invalid',String(!el.validity.valid)));
@@ -225,13 +258,14 @@ function showStrategy() {
    const nearTie=rows.some(r=>lead.npv-r.npv>1e-6&&lead.npv-r.npv<1);
    const signed=x=>(x>0?'+':'')+usd(x,nearTie||Math.abs(x)<1&&x!==0?2:0);
    const insight={
+    orchestration:()=>`${usd(v.volume*v.fee,2)} in monthly fees. Integration covers ${rows[1].covered} GPUs and costs ${usd(rows[1].license,2)} per month in licenses${rows[1].covered*v.rate<v.minimum?' at the contract minimum':''}.`,
     setup:()=>`${fmt(v.volume)} jobs × ${usd(v.fee,2)} = ${usd(v.volume*v.fee,2)} gross sales per live month.`,
     network:()=>`${fmt(96*v.volume*v.share/100,2)} additional billed GPU-hours per month after automation launches.`,
     cpu:()=>`${fmt(v.volume*E.hours)} core-hours per month · ${fmt(v.volume*100/v.duty)} cores at peak.`,
     inference:()=>`${usd(v.volume*2000*v.input/1e6,2)} input + ${usd(v.volume*500*v.output/1e6,2)} output per month. Requires ${fmt(Math.ceil(v.volume/(E.hours*3600*v.busy/100)*1000)/1000,3)} successful requests per busy second across the node.`
    };
    results.innerHTML=`<div class="strategy-layout"><section class="card">
-    <h2>Added NPV</h2><p class="sub">Against ${rows[0].name.toLowerCase()} · Select an option for its cash flows.</p>
+    <h2>Added NPV</h2><p class="sub">Baseline · ${rows[0].name} · Select an option for its cash flows.</p>
     <div class="strategy-lines">${rows.map((r,i)=>`<button type="button" data-plan="${i}">
       <span>${r.name}</span><span class="strategy-axis" aria-hidden="true"><i class="${tone(r.npv)}" style="width:${Math.abs(r.npv)/span*50}%"></i></span>
       <b class="${tone(r.npv)}">${signed(r.npv)}</b></button>`).join('')}</div>
@@ -253,6 +287,8 @@ function showStrategy() {
      <div class="label">Selected option</div><h2>${r.name}</h2>
      ${row('Initial spend',usd(r.startup))}
      ${index?row('First service month',r.first):''}
+     ${r.margin===undefined?'':row('Monthly contribution',usd(r.margin,2))+
+      row('Break-even fee / workspace / mo',r.floor===null?'No subscribers':usd(Math.ceil(r.floor*100-1e-8)/100,2))}
      ${row('Added cash by month 36',signed(r.delta))}
      ${row('Payback',index===0?'Baseline':r.payback?'Month '+r.payback:'None by month 36')}
      ${r.overflow===undefined?'':row('Partner core-hours / month',fmt(r.overflow))}
@@ -368,7 +404,7 @@ function setupStrategyLibrary(body,id,load) {
    <table aria-label="Scenario assumptions"><thead><tr><th scope="col">Input</th><th scope="col">A</th><th scope="col">B</th></tr></thead>
    <tbody>${Object.entries(study.fields).map(([key,[label]])=>{
     const changed=x.values[key]!==y.values[key];
-    const format=v=>v.toLocaleString('en-US',{maximumFractionDigits:4});
+    const format=v=>study.fields[key][5]?.[v]??v.toLocaleString('en-US',{maximumFractionDigits:4});
     return metric(label+(changed?' *':''),format(x.values[key]),format(y.values[key]),changed);
    }).join('')}</tbody></table>`;
   get('#casePrint').disabled=false;
