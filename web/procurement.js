@@ -151,7 +151,7 @@ function compareProcurement(engine,book,fabric,service,a,b) {
       return {deposit,refund,due,balance,loss,rows,cash,profit,lowest,npv,feasible,
         firstRent:next.q.delay+1,gap,threshold};
     }
-    return {planned,late,other,expected,gap,leader,flip,paidMonth,payout,requiredCredit,switchSupplier};
+    return {planned,late,other,expected,gap,leader,flip,paidMonth,payout,creditPV:payout*discount,requiredCredit,switchSupplier};
   }
   return {first,second,change,lead,reversal,maxSlip,deliveryRisk,perNode,perMonth:perNode/annuity,
     siteStep:step(1),supportStep:step(annuity)};
@@ -166,14 +166,17 @@ function procurementSummary(comparison,side,risk,swap) {
   });
   const {lead,change,first,second,reversal} = comparison;
   summary.schedule = {
-    ...decision(lead && 'Offer '+lead,change,first,second),reversal
+    ...decision(lead && 'Offer '+lead,change,first,second),reversal,
+    failed:!first.feasible || !second.feasible
   };
   const cases = [['Offer A',first],['Offer B',second]];
   if (risk) {
     const {leader,gap,expected,other,planned,late,flip,payout} = risk;
     summary.expected = {
       ...decision(leader && 'Offer '+leader,gap,expected,other),
-      flip,payout,impact:late.npv-planned.npv,months:late.q.delay-planned.q.delay
+      flip,payout,paidMonth:risk.paidMonth,creditPV:risk.creditPV,
+      failed:summary.schedule.failed || !late.feasible,
+      impact:late.npv-planned.npv,months:late.q.delay-planned.q.delay
     };
     cases.push([side+' late',late]);
     if (swap) {
@@ -181,7 +184,7 @@ function procurementSummary(comparison,side,risk,swap) {
       const choice = swap.gap>0?'Switch to '+alternative:'Wait for '+side;
       summary.confirmed = {
         ...decision(Math.abs(swap.gap)<0.005?null:choice,swap.gap,late,swap),
-        threshold:swap.threshold,deposit:swap.deposit
+        threshold:swap.threshold,deposit:swap.deposit,failed:!late.feasible || !swap.feasible
       };
       cases.push(['Switch to '+alternative,swap]);
     }
@@ -209,7 +212,7 @@ function showProcurement() {
     <p>Compare project NPV over ${E.months} months at a ${hurdle}% annual return target. Select a decision to edit its assumptions.</p>
   </div>
   <section id="bidOverview" aria-label="Procurement decisions" tabindex="-1"></section>
-  <section id="buy">
+  <section id="buy" aria-label="Server offers">
     <div class="card">
       <div class="line"><h2>Cost per server</h2><button class="link" id="restoreBids">Reset example</button></div>
       <small>Example B extends a 16-server order to ${nodes} servers. Pricing at this scale is unverified.</small>
@@ -236,7 +239,7 @@ function showProcurement() {
       <section id="bidResult" aria-live="polite" aria-label="Offer comparison"></section>
     </div>
   </section>
-  <section class="card decisionCard" id="deliveryRisk">
+  <section class="card decisionCard" id="deliveryRisk" aria-label="Delivery risk and late credit">
     <div>
       <div class="label">Delivery risk · hypothetical</div>
       <h2>What if launch slips?</h2>
@@ -261,7 +264,7 @@ function showProcurement() {
     </div>
     <div id="riskResult" aria-live="polite"></div>
   </section>
-  <section class="card decisionCard" id="switchBid">
+  <section class="card decisionCard" id="switchBid" aria-label="Cancellation and refund">
     <div>
       <div class="label">Month 1 · hypothetical cancellation</div>
       <h2>Wait or switch suppliers?</h2>
@@ -294,15 +297,17 @@ function showProcurement() {
     slip:get(side+'slip').valueAsNumber
   });
   let comparison;
-  function showOverview(side,risk,swap) {
+  function showOverview(side,risk,swap,unavailable=false) {
     const {schedule,expected,confirmed,failures} = procurementSummary(comparison,side,risk,swap);
     const money = value=>usd(value,Math.abs(value)<100?2:0);
     function card(target,title,entry,detail,action) {
-      const result = !entry?'Check inputs':entry.winner?entry.winner+' by '+money(entry.margin):'Tied to the cent';
+      const result = !entry?(target==='switchBid' && unavailable?'Switch unavailable':'Check inputs'):
+        entry.winner?entry.winner+' by '+money(entry.margin):'Tied to the cent';
       return `<button type="button" data-jump="${target}">
         <span class="label">${title}</span>
         <strong>${result}</strong>
         ${entry?`<span>Best NPV ${money(entry.best)} · ${entry.best<0?'Below target':'Meets target'}</span>`:''}
+        ${entry?.failed?'<span class="decisionAlert">Cash or power check failed</span>':''}
         <span class="decisionNote">${detail}</span>
         <span class="decisionLink">${action} ↓</span>
       </button>`;
@@ -313,7 +318,8 @@ function showProcurement() {
     const riskNote = !expected?'Check offers and delay terms.':
       `${side} · ${get('riskChance').valueAsNumber}% chance of ${expected.months} extra month${expected.months===1?'':'s'}.`+
       (expected.flip?` The lead flips at ${expected.flip}% delay risk.`:schedule.winner?' No reversal through 100%.':'');
-    const switchNote = !confirmed?'Check offers, delay and refund terms.':!confirmed.deposit?'No deposit to recover.':
+    const switchNote = unavailable?'See the cancellation section for model limits.':
+      !confirmed?'Check offers, delay and refund terms.':!confirmed.deposit?'No deposit to recover.':
       `${get('refundPercent').valueAsNumber}% refund.`+(confirmed.threshold===null?' Even a full refund cannot put switching ahead.':
         confirmed.threshold===0?' Switching leads even without a refund.':` Switching leads from ${confirmed.threshold}%.`);
     const overview = get('bidOverview');
@@ -322,7 +328,8 @@ function showProcurement() {
       ${card('deliveryRisk','Expected with risk',expected,riskNote,'Edit risk and credit')}
       ${card('switchBid','Delay confirmed',confirmed,switchNote,'Edit refund')}
     </div>
-    ${expected?`<p class="lateImpact">If ${side} is late, its NPV ${expected.impact<0?'falls':'rises'} by <b>${money(Math.abs(expected.impact))}</b> vs plan${expected.payout?', including '+money(expected.payout)+' in credits':' with no late credit'}.</p>`:''}
+    ${expected?`<p class="lateImpact">If ${side} is late, its NPV ${expected.impact<0?'falls':'rises'} by <b>${money(Math.abs(expected.impact))}</b> vs plan${expected.payout?
+      `. This includes ${money(expected.creditPV)} in present value for a ${money(expected.payout)} cash credit in month ${expected.paidMonth}`:' with no late credit'}.</p>`:''}
     ${failures?.length?`<p class="warn">Cash or power check failed · ${failures.map(({label,lowest})=>
       label+(lowest<0?' ('+money(-lowest)+' cash shortfall)':'')).join(' · ')}</p>`:''}`;
   }
@@ -354,7 +361,7 @@ function showProcurement() {
     try {
       swap = risk.switchSupplier(input.valueAsNumber);
     } catch (err) {
-      showOverview(side,risk,null);
+      showOverview(side,risk,null,input.validity.valid);
       panel.textContent = err.message;
       return;
     }

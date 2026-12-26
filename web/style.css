@@ -195,3 +195,4 @@ footer{padding:16px 0 30px;border-top:1px solid var(--rule);font-size:13px;color
   .decisionGrid .decisionLink { grid-area:1/2; font-size:13px }
   .decisionGrid .decisionNote { margin:5px 0 0 }
 }
+.decisionAlert { grid-column:1/-1; margin-top:6px; background:#ffecd9; color:#88320b; padding:3px 7px; border-radius:5px; font-weight:650 }

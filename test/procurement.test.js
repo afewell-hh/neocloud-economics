@@ -313,6 +313,8 @@ test('overview separates the expected purchase from the confirmed decision and c
   assert.equal(paid.expected.payout,352000);
   assert.equal(paid.expected.flip,null);
   const pv = 352000/1.12**(5/12);
+  assert.equal(paid.expected.paidMonth,5);
+  close(paid.expected.creditPV,pv);
   close(paid.expected.impact,expected.impact+pv);
   close(paid.expected.margin,expected.margin+pv/2);
   close(paid.confirmed.margin,confirmed.margin+pv);
@@ -328,6 +330,7 @@ test('overview tracks the selected side, individual funding failures, ties and m
   close(s.confirmed.margin,386670.547554847);
   const unfunded = procurementSummary(c,'A',r,r.switchSupplier(0));
   assert.deepEqual(unfunded.failures.map(x=>x.label),['Switch to B']);
+  assert.ok(unfunded.confirmed.failed && !unfunded.expected.failed && !unfunded.schedule.failed);
   assert.ok(unfunded.failures[0].lowest<0);
   const stress = c.deliveryRisk('A',10,1);
   assert.equal(procurementSummary(c,'A',stress).failures[0].label,'A late');
