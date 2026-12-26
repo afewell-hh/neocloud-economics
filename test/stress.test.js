@@ -22,7 +22,13 @@ function reconstruct({server,energy,fill,rate},otherCapital){
  return {cash,lowest,npv,profit:cash-25000000};
 }
 
-for(const [fabric,other] of Object.entries({sx:2672000,ib:2564750,oc:1980800})){
+const shared=480000+240000+360000; // storage, fit-out and front end
+const capital={
+ sx:shared+12*96000+440000,
+ ib:shared+6*114125+800000,
+ oc:shared+12*38400+440000
+};
+for(const [fabric,other] of Object.entries(capital)){
  test(fabric+' reconciles every stress case and funding flag',()=>{
   const snapshot=JSON.stringify(book);
   const grid=stressGrid(engine,book,fabric);
@@ -51,3 +57,9 @@ for(const [fabric,other] of Object.entries({sx:2672000,ib:2564750,oc:1980800})){
   }
  });
 }
+
+test('no threshold when the maximum allowed rent falls short',()=>{
+ const capped={...book,inputs:book.inputs.map(x=>x.id==='reserved'?{...x,max:7}:x)};
+ const point={server:600000,energy:.1007,fill:85};
+ for(const k of ['npv','profit'])assert.equal(stressThreshold(engine,capped,'sx',point,k),null);
+});
