@@ -115,7 +115,7 @@ function scenarioStorage() {
 }
 const library=(storage,id='network',edition=book,engineId='model')=>
  strategyLibrary(storage,engine,edition,engineId,id);
-const handoffs=volume=>({...strategyDefaults('network'),volume,share:0,plan:1});
+const handoffs=volume=>({...strategyDefaults('network'),volume,share:0,plan:1,planName:'License'});
 
 test('named strategy inputs and selected options survive edits and reopen per study and edition',()=>{
  const storage=scenarioStorage(),list=library(storage);
@@ -123,6 +123,7 @@ test('named strategy inputs and selected options survive edits and reopen per st
  list.add(' Eight ',input);
  input.volume=10;
  input.plan=2;
+ input.planName='Build';
  assert.throws(()=>list.add('EIGHT',input),/different name/);
  assert.throws(()=>list.add('Current inputs',input));
  assert.throws(()=>list.add('  ',input));
@@ -164,7 +165,7 @@ test('saved calculations equal the full explorer for every option including ties
 test('invalid strategy records do not replace any existing data',()=>{
  const storage=scenarioStorage(),list=library(storage);
  list.add('A',handoffs(8));
- for(const invalid of [{plan:3},{volume:8.2},{plan:-1},{plan:'1'},{volume:null},{extra:1},{share:101}])
+ for(const invalid of [{planName:'Build'},{plan:2},{plan:3},{volume:8.2},{plan:-1},{plan:'1'},{volume:null},{extra:1},{share:101}])
   assert.throws(()=>list.add('B',{...handoffs(8),...invalid}));
  assert.deepEqual(library(storage).items,list.items);
  for(const raw of ['{', 'null', JSON.stringify([{name:'A',values:{plan:0}}])]){
