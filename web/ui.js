@@ -131,7 +131,7 @@ function market(){
    <div><div class="label">Service economics</div>
    <h2 id="service-title"><a href="services.html">Wholesale, license or build? <span aria-hidden="true">→</span></a></h2>
    <p>Compare costs per billed GPU-hour and see what it takes to earn your target return.</p></div>
-   <div class="actions"><a class="primary" href="services.html#threshold">Test a contract</a><a class="alt" href="services.html#ramp">Try a sales ramp</a><a class="alt" href="services.html#revision">Replay a price revision</a></div>
+   <div class="actions"><a class="primary" href="#strategy">Service Strategy Explorer</a><a class="alt" href="services.html#threshold">Test a contract</a><a class="alt" href="services.html#ramp">Try a sales ramp</a><a class="alt" href="services.html#revision">Replay a price revision</a></div>
  </section>
  <div class="line"><h2>Reference catalog</h2><span class="sub">${inputs.length} inputs · ${Object.keys(source).length} sources · ${inputs.filter(x=>x.kind==='Assumption').length} assumptions</span></div>
  <p class="sub">Select a row for its source, derivation and review date. This snapshot stays fixed when you change the simulator.</p>
@@ -200,7 +200,7 @@ function ledger(r){
  <tbody>${r.rows.map(a=>`<tr><td>${a.m}</td><td>${a.stage}</td>${[a.sales,a.op,a.fee,a.depreciation,a.int,a.principal,a.sale,a.profit,a.cash].map(n=>'<td>'+usd(n)+'</td>').join('')}</tr>`).join('')}</tbody></table></div>
  <p class="sub">Full forecast in USD. Depreciation begins at launch. Setup is expensed when committed. Sales are collected in the same month.</p>`;
 }
-function supplierButton(){return button('supplier','Run saved scenario','alt')+'<a class="alt" href="#stress">Stress test</a>';}
+function supplierButton(){return button('supplier','Run saved scenario','alt')+'<a class="alt" href="#stress">Stress test</a><a class="alt" href="#strategy">Service Strategy Explorer</a>';}
 function compare(){
  const v=p(), sx=E.project(v,'sx'),q=sx.q;
  return `<div class="head"><div class="label">NeoCloud Tycoon &nbsp; / &nbsp; Founder & CEO</div><h1>Build your first 256-GPU cloud</h1>
@@ -278,6 +278,7 @@ function render(){
  const page=location.hash.slice(1)||'market';
  document.querySelectorAll('nav a').forEach(a=>a.classList.toggle('active',a.hash==='#'+(page==='study'?'market':page)));
  if(page==='sim')root.innerHTML=state.f?operate():compare();
+ else if(page==='strategy')showStrategy();
  else if(page==='stress')showStress();
  else if(page==='procurement')showProcurement();
  else if(page==='method')root.innerHTML=method();
