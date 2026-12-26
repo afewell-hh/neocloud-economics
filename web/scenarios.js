@@ -1,5 +1,14 @@
 // Bump the schema when procurement assumptions change independently of the engine.
 const scenarioKey = (book,engineId)=>'procurement-v1-'+book.version+'-'+engineId;
+const backupLimit = 16*1024*1024;
+function exactFields(value,fields) {
+  return value && typeof value==='object' && !Array.isArray(value) &&
+    Object.keys(value).length===fields.length && fields.every(k=>Object.hasOwn(value,k));
+}
+function copyName(name,n) {
+  const suffix = ' copy '+n;
+  return name.slice(0,60-suffix.length)+suffix;
+}
 const scenarioFields = {
   bidNetwork:'Network',bidService:'Service',riskSide:'At risk',riskMonths:'Extra months',
   riskChance:'Delay chance (%)',lateCredit:'Credit ($/server)',creditTiming:'Credit paid',
@@ -43,8 +52,11 @@ function scenarioBook(storage,key,validate) {
     names.add(item.name.toLowerCase());
     validate(item.values);
   }
-  function commit(next) {
+  function checkCurrent() {
     if (storage.getItem(key)!==raw) throw Error('Saved scenarios changed in another tab. Reload before saving.');
+  }
+  function commit(next) {
+    checkCurrent();
     const json = JSON.stringify(next);
     storage.setItem(key,json);
     raw = json;
@@ -70,11 +82,50 @@ function scenarioBook(storage,key,validate) {
     copy(index) {
       const {name,values} = items[index];
       let n=1,copy;
-      do {
-        const suffix = ' copy '+n++;
-        copy = name.slice(0,60-suffix.length)+suffix;
-      } while (taken(copy));
+      do { copy = copyName(name,n++); } while (taken(copy));
       return add(copy,values);
+    },
+    backup(index) {
+      checkCurrent();
+      const selected = index===undefined?items:[items[index]];
+      if (!selected.length || !selected[0]) throw Error('Save a scenario first.');
+      return {format:key,scenarios:selected.map(({name,values})=>({name,values:{...values}}))};
+    },
+    restore(text,approve) {
+      checkCurrent();
+      let file;
+      try { file = JSON.parse(text); }
+      catch { throw Error('Choose a valid JSON scenario backup.'); }
+      if (!exactFields(file,['format','scenarios']) || file.format!==key ||
+          !Array.isArray(file.scenarios) || !file.scenarios.length)
+        throw Error('Choose a nonempty procurement backup from this edition and model.');
+      const fields = Object.keys(scenarioFields);
+      const existing = new Map(items.map(item=>[item.name.toLowerCase(),item.values]));
+      const pending = [];
+      let renamed = 0;
+      for (const item of file.scenarios) {
+        if (!exactFields(item,['name','values']) || !validName(item.name) ||
+            item.name.toLowerCase()==='current inputs' || !exactFields(item.values,fields))
+          throw Error('A saved name or input list is invalid. Nothing was imported.');
+        validate(item.values);
+        let name = item.name, n = 1;
+        while (existing.has(name.toLowerCase())) {
+          const prior = existing.get(name.toLowerCase());
+          if (fields.every(k=>prior[k]===item.values[k])) break;
+          name = copyName(item.name,n++);
+        }
+        if (existing.has(name.toLowerCase())) continue;
+        if (name!==item.name) renamed++;
+        pending.push({name,values:item.values});
+        existing.set(name.toLowerCase(),item.values);
+      }
+      const added = pending.length, skipped = file.scenarios.length-added;
+      if (!added) return {added,skipped,renamed};
+      if (!approve({added,skipped,renamed})) return null;
+      // One storage write only after the entire file validates.
+      const index = items.length;
+      commit([...items,...pending]);
+      return {added,skipped,renamed,index};
     },
     remove(index){commit(items.filter((_,i)=>i!==index));}
   };
@@ -90,6 +141,7 @@ function setupProcurementScenarios(get,update) {
   } catch {
     status.textContent = 'Browser storage is unavailable or saved inputs could not be read. Existing data was left untouched. You can still edit offers.';
     get('scenarioForm').hidden = true;
+    get('scenarioFiles').hidden = true;
     return ()=>{};
   }
   const ids = Object.keys(scenarioFields);
@@ -111,8 +163,9 @@ function setupProcurementScenarios(get,update) {
     if (typeof value==='number') return fmt(value,Number.isInteger(value)?0:2);
     return labels[value] || value;
   }
-  function refresh() {
+  function refresh(print=false) {
     if (!panel.open || !library.items.length) return;
+    get('printCases').disabled = true;
     const first = library.items[left.value], second = library.items[right.value] || {name:'Current inputs',values:current()};
     let x,y;
     try {
@@ -129,7 +182,7 @@ function setupProcurementScenarios(get,update) {
     const delta = y.summary.expected.best-x.summary.expected.best;
     const headline = Math.abs(delta)<0.005?'Best expected NPVs tie to the cent.':
       'Best expected NPV is '+usd(Math.abs(delta),Math.abs(delta)<100?2:0)+' higher for '+(delta>0?second.name:first.name)+'.';
-    results.innerHTML = `
+    const decisions = `
       <strong>${esc(headline)}</strong>
       <p>Each decision shows the leader and its NPV. Negative values miss the target. Once delay is confirmed, compare waiting with a replacement order.</p>
       <table><thead><tr><th>USD</th><th>${esc(first.name)}</th><th>${esc(second.name)}</th></tr></thead><tbody>
@@ -139,14 +192,65 @@ function setupProcurementScenarios(get,update) {
         ${line('Cash or power failures',funding(x.summary),funding(y.summary))}
         ${['a','b'].map(k=>line(k.toUpperCase()+' expected end cash',usd(x[k].cash),usd(y[k].cash))+
           line(k.toUpperCase()+' expected profit',usd(x[k].profit),usd(y[k].profit))).join('')}
-        <tr><th colspan="3">${changes.length?'Changed inputs':'Identical inputs'}</th></tr>
-        ${changes.map(id=>line(scenarioFields[id],format(id,first.values[id]),format(id,second.values[id]))).join('')}
+        ${line('A expected NPV',usd(x.a.npv),usd(y.a.npv))}
+        ${line('B expected NPV',usd(x.b.npv),usd(y.b.npv))}
       </tbody></table>`;
+    const assumptions = fields=>fields.map(id=>line(scenarioFields[id],
+      format(id,first.values[id]),format(id,second.values[id]))).join('');
+    results.innerHTML = decisions+`<table><tbody>
+      <tr><th colspan="3">${changes.length?'Changed inputs':'Identical inputs'}</th></tr>
+      ${assumptions(changes)}</tbody></table>`;
+    get('printCases').disabled = false;
+    if (print===true) {
+      const report = document.createElement('article');
+      report.id = 'scenarioReport';
+      const edition = `NeoCloud Economics · Edition ${esc(B.version)} · ${E.months} months · USD`;
+      const printed = (values,id)=>id.endsWith('freight') && values[id[0]+'included']
+        ? 'Included' : format(id,values[id]);
+      const inputs = ids.map(id=>{
+        const a = printed(first.values,id), b = printed(second.values,id);
+        return line((a===b?'':'* ')+scenarioFields[id],a,b);
+      }).join('');
+      report.innerHTML = `<section>
+        <div class="label">${edition}</div>
+        <h1>Procurement decision report</h1>
+        ${decisions}
+        <h2>How to read the results</h2>
+        <p>Hypothetical offers for ${E.params(B).nodes} servers. Project NPV discounts cash at ${E.params(B).hurdle}% effective annual. Expected values weight the planned and late outcomes without automatic cancellation. Profit is pre-tax.</p>
+        <p>The confirmed case assumes the delay is known before the month 1 balance is due. Only waiting earns the late credit. Switching assumes an immediate refund and a replacement order. Check funding separately before acting on a higher NPV.</p>
+        <p>Educational scenarios only. Prices, delay probabilities and contract terms are unverified.</p>
+      </section><section>
+        <div class="label">${edition}</div>
+        <h1>Scenario inputs</h1>
+        <p>An asterisk marks a difference. Offer amounts are per server. Extra months apply only in the late case. The deposit refund is a share of the original server payment.</p>
+        <table><thead><tr><th>Input</th><th>${esc(first.name)}</th><th>${esc(second.name)}</th></tr></thead>
+        <tbody>${inputs}</tbody></table>
+        <p>Model SHA-256 · ${esc(ENGINE)}</p>
+      </section>`;
+      // Some browsers return from print() before preview has rendered.
+      const clean = ()=>{
+        report.remove();
+        window.removeEventListener('afterprint',clean);
+        window.removeEventListener('hashchange',clean);
+        window.removeEventListener('pointerdown',clean);
+        window.removeEventListener('keydown',clean);
+      };
+      document.body.append(report);
+      window.addEventListener('afterprint',clean);
+      window.addEventListener('hashchange',clean);
+      window.addEventListener('pointerdown',clean);
+      window.addEventListener('keydown',clean);
+      try { window.print(); } catch {
+        clean();
+        status.textContent = 'Print preview could not open in this browser.';
+      }
+    }
   }
   function list(index=0) {
     const items = library.items;
     get('scenarioCount').textContent = items.length?'('+items.length+')':'';
     get('scenarioTools').hidden = !items.length;
+    get('backupCases').disabled = !items.length;
     left.replaceChildren();
     right.replaceChildren(new Option('Current inputs',''));
     items.forEach(({name},i)=>{
@@ -159,9 +263,41 @@ function setupProcurementScenarios(get,update) {
   function attempt(action) {
     try {action();}
     catch (err) {
-      status.textContent = err instanceof DOMException?'Browser storage could not save the change. Existing saves are unchanged.':err.message;
+      status.textContent = err.name==='QuotaExceededError'?'Browser storage is full. Existing saves are unchanged.':
+        err instanceof DOMException?'Browser storage could not save the change. Existing saves are unchanged.':err.message;
     }
   }
+  get('printCases').onclick = ()=>refresh(true);
+  get('backupCases').onclick = ()=>attempt(()=>download(library.backup(),'procurement-library-'+B.version));
+  get('exportCase').onclick = ()=>attempt(()=>download(library.backup(left.selectedIndex),'procurement-scenario-'+B.version));
+  const picker = get('scenarioFile');
+  get('importCases').onclick = ()=>picker.click();
+  picker.onchange = async ()=>{
+    const file = picker.files[0];
+    picker.value = '';
+    if (!file) return;
+    if (file.size>backupLimit) {
+      status.textContent = 'Choose a JSON file up to 16 MiB.';
+      return;
+    }
+    let text;
+    try { text = await file.text(); }
+    catch { status.textContent = 'Could not read this file. Nothing was imported.'; return; }
+    if (!panel.isConnected) return;
+    attempt(()=>{
+      const result = library.restore(text,({added,renamed,skipped})=>confirm(
+        'Import '+added+' saved scenario(s)? '+renamed+' will get new names and '+skipped+
+        ' identical entries will be skipped. Existing saves and current inputs stay unchanged.'));
+      if (!result) {
+        status.textContent = 'Import cancelled.';
+      } else if (!result.added) {
+        status.textContent = 'All scenarios in this file are already saved.';
+      } else {
+        list(result.index);
+        status.textContent = 'Imported '+result.added+'. Renamed '+result.renamed+'. Skipped '+result.skipped+'. Current inputs are unchanged.';
+      }
+    });
+  };
   get('scenarioForm').onsubmit = event=>{
     event.preventDefault();
     attempt(()=>{
