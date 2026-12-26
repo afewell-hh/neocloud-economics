@@ -163,7 +163,7 @@ function setupProcurementScenarios(get,update) {
     if (typeof value==='number') return fmt(value,Number.isInteger(value)?0:2);
     return labels[value] || value;
   }
-  function refresh() {
+  function refresh(print=false) {
     if (!panel.open || !library.items.length) return;
     get('printCases').disabled = true;
     const first = library.items[left.value], second = library.items[right.value] || {name:'Current inputs',values:current()};
@@ -201,7 +201,7 @@ function setupProcurementScenarios(get,update) {
       <tr><th colspan="3">${changes.length?'Changed inputs':'Identical inputs'}</th></tr>
       ${assumptions(changes)}</tbody></table>`;
     get('printCases').disabled = false;
-    get('printCases').onclick = ()=>{
+    if (print===true) {
       const report = document.createElement('article');
       report.id = 'scenarioReport';
       const edition = `NeoCloud Economics · Edition ${esc(B.version)} · ${E.months} months · USD`;
@@ -227,9 +227,24 @@ function setupProcurementScenarios(get,update) {
         <tbody>${inputs}</tbody></table>
         <p>Model SHA-256 · ${esc(ENGINE)}</p>
       </section>`;
+      // Some browsers return from print() before preview has rendered.
+      const clean = ()=>{
+        report.remove();
+        window.removeEventListener('afterprint',clean);
+        window.removeEventListener('hashchange',clean);
+        window.removeEventListener('pointerdown',clean);
+        window.removeEventListener('keydown',clean);
+      };
       document.body.append(report);
-      try { window.print(); } finally { report.remove(); }
-    };
+      window.addEventListener('afterprint',clean);
+      window.addEventListener('hashchange',clean);
+      window.addEventListener('pointerdown',clean);
+      window.addEventListener('keydown',clean);
+      try { window.print(); } catch {
+        clean();
+        status.textContent = 'Print preview could not open in this browser.';
+      }
+    }
   }
   function list(index=0) {
     const items = library.items;
@@ -248,9 +263,11 @@ function setupProcurementScenarios(get,update) {
   function attempt(action) {
     try {action();}
     catch (err) {
-      status.textContent = err instanceof DOMException?'Browser storage could not save the change. Existing saves are unchanged.':err.message;
+      status.textContent = err.name==='QuotaExceededError'?'Browser storage is full. Existing saves are unchanged.':
+        err instanceof DOMException?'Browser storage could not save the change. Existing saves are unchanged.':err.message;
     }
   }
+  get('printCases').onclick = ()=>refresh(true);
   get('backupCases').onclick = ()=>attempt(()=>download(library.backup(),'procurement-library-'+B.version));
   get('exportCase').onclick = ()=>attempt(()=>download(library.backup(left.selectedIndex),'procurement-scenario-'+B.version));
   const picker = get('scenarioFile');
