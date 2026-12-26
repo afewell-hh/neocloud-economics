@@ -2,7 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const E = require('../economy/model');
 const {book} = require('../scripts/catalog');
-const {supplierRuns} = require('../web/replay');
+const {supplierRuns,compareRuns} = require('../web/replay');
 const {evaluateSavedBid} = require('../web/scenarios');
 const base = {
   bidNetwork:'sx',bidService:'wholesale',riskSide:'B',riskMonths:2,riskChance:50,
@@ -84,4 +84,44 @@ test('a first-month launch cannot be cancelled and the late path stays idle unti
   assert.equal(paths[2].firstRent,3);
   assert.equal(paths[2].months[1].sales,0);
   assert.equal(paths[2].months[1].depreciation,0);
+});
+
+test('prepaid late B loses the cash lead to planned A in month four',()=>{
+  const [a,,b] = runs({Bdeposit:100,lateCredit:0});
+  const {positions,changes} = compareRuns(b,a);
+  assert.equal(positions.length,37);
+  assert.deepEqual(changes,[{m:4,leader:2}]);
+  for (const [m,leader,margin] of [[0,1,1200000],[3,1,227826.4965],[4,2,747147.007],[36,2,322064.895]]) {
+    assert.equal(positions[m].leader,leader);
+    close(positions[m].margin,margin);
+  }
+  close(a.profit-b.profit,322064.895);
+  close(a.npv-b.npv,334922.528162594);
+  assert.deepEqual(compareRuns(a,b).changes,[{m:4,leader:1}]);
+});
+
+test('initial ties, rounding noise, ties between leaders and repeated reversals',()=>{
+  const path = values=>({months:values.map((cash,m)=>({cash,m}))});
+  const a = path([0,0,4,.004,3,0,-10,-2,5,0]);
+  const b = path(a.months.map(()=>0));
+  const r = compareRuns(a,b);
+  assert.deepEqual(r.positions.map(p=>p.leader),[0,0,1,0,1,0,2,2,1,0]);
+  assert.deepEqual(r.changes,[{m:6,leader:2},{m:8,leader:1}]);
+  assert.equal(r.high,5);
+  assert.equal(r.low,-10);
+  assert.deepEqual(compareRuns(a,a).changes,[]);
+  assert.ok(compareRuns(b,b).high>compareRuns(b,b).low);
+});
+
+test('different saved service, supplier and credit paths stay aligned at the same month',()=>{
+  const left = runs({riskMonths:10,bidService:'build',creditTiming:'launch'})[2];
+  const right = runs({bidNetwork:'ib',bidService:'buy',riskSide:'A',refundPercent:50})[3];
+  const before = structuredClone([left,right]);
+  const {positions,low} = compareRuns(left,right);
+  assert.ok(low<0);
+  for (const [m,p] of positions.entries()) {
+    close(p.margin,Math.abs(left.months[m].cash-right.months[m].cash));
+    assert.equal(p.leader,left.months[m].cash>right.months[m].cash?1:2);
+  }
+  assert.deepEqual([left,right],before);
 });

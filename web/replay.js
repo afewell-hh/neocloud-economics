@@ -29,11 +29,75 @@ function supplierRuns(engine,book,values) {
       lowest:project.lowest,feasible:project.feasible,profit:project.profit,npv:project.npv};
   }
   const runs = [run('A · planned',comparison.first),run('B · planned',comparison.second),
-    run(side+' · wait through delay',risk.late)];
+    run(side+' · late',risk.late)];
   if (swap) runs.push(run(side+' → '+(side==='A'?'B':'A')+' · switch',swap,risk.planned));
   return runs;
 }
-if (typeof module!=='undefined') module.exports = {supplierRuns};
+// Compare balances at order and month close. A tie holds the last outright
+// leader for reversal detection, but the displayed month still shows a tie.
+function compareRuns(left,right) {
+  const changes = [];
+  let previous = 0;
+  const positions = left.months.map(({m,cash})=>{
+    const gap = cash-right.months[m].cash;
+    const leader = Math.abs(gap)<0.005?0:gap>0?1:2;
+    if (leader && previous && leader!==previous) changes.push({m,leader});
+    if (leader) previous = leader;
+    return {leader,margin:Math.abs(gap)};
+  });
+  const balances = [...left.months,...right.months].map(r=>r.cash);
+  return {positions,changes,high:Math.max(1,...balances),low:Math.min(0,...balances)};
+}
+if (typeof module!=='undefined') module.exports = {supplierRuns,compareRuns};
+
+function displayRunPair(get,left,right,m) {
+  const {positions,changes,high,low} = compareRuns(left,right);
+  const {leader,margin} = positions[m];
+  const a = left.months[m], b = right.months[m];
+  const x = i=>8+484*i/E.months, y = cash=>8+106*(high-cash)/(high-low);
+  const line = run=>run.months.map(r=>x(r.m)+','+y(r.cash)).join(' ');
+  const money = n=>usd(n,Math.abs(n)<100 && n!==0?2:0);
+  const title = leader?'Run '+leader+' leads by '+money(margin):'Cash tied to the cent';
+  get('runPosition').innerHTML = `
+    <div class="label">Cash · Month ${m} of ${E.months}</div>
+    <strong>${title}</strong>
+    <div class="pairBalances"><span>Run 1 · ${money(a.cash)}</span><span>Run 2 · ${money(b.cash)}</span></div>
+    <svg viewBox="0 0 500 144" role="img" aria-label="Cash balances from order to month 36. Run 1 solid, run 2 dashed.">
+      ${[0,12,24,36].map(n=>`<text x="${x(n)}" y="140" text-anchor="${n===0?'start':n===36?'end':'middle'}" fill="#536480" font-size="15">${n?'M'+n:'Order'}</text>`).join('')}
+      <path d="M8 ${y(0)} H492" stroke="#9dabbf"/>
+      <path d="M${x(m)} 3 V120" stroke="#71839c"/>
+      <polyline points="${line(left)}" fill="none" stroke="#173fff" stroke-width="3"/>
+      <polyline points="${line(right)}" fill="none" stroke="#ad450d" stroke-width="3" stroke-dasharray="7 4"/>
+      <circle cx="${x(m)}" cy="${y(a.cash)}" r="6" fill="#173fff"/>
+      <rect x="${x(m)-4}" y="${y(b.cash)-4}" width="8" height="8" fill="#ad450d"/>
+    </svg>`;
+  const warnings = [left,right].map((run,i)=>{
+    if (run.feasible) return '';
+    const first = run.months.find(r=>r.cash< -0.00001);
+    return 'Run '+(i+1)+(first?' runs short of cash in month '+first.m+'.':' fails the cash or power check.');
+  }).filter(Boolean);
+  get('runWarning').innerHTML = warnings.length?
+    '<div class="warn">'+warnings.join(' ')+' Forecasts assume operations continue.</div>':'';
+  const metric = (name,one,two)=>`<tr><th scope="row">${name}</th><td>${one}</td><td>${two}</td></tr>`;
+  const amounts = (name,one,two)=>metric(name,money(one),money(two));
+  const payments = [new Map(a.payments),new Map(b.payments)];
+  const keys = new Set([...payments[0].keys(),...payments[1].keys()]);
+  const table = (label,rows)=>`<table><thead><tr><th>${label}</th><th>Run 1</th><th>Run 2</th></tr></thead><tbody>${rows}</tbody></table>`;
+  get('runPayments').innerHTML = table('Month '+m,
+    metric('Stage',a.stage,b.stage)+
+    [...keys].map(k=>amounts(k,payments[0].get(k)??0,payments[1].get(k)??0)).join('')+
+    amounts('Cash change',a.net,b.net)+
+    (a.depreciation || b.depreciation?amounts('Depreciation',-a.depreciation || 0,-b.depreciation || 0):'')+
+    (a.writeOff || b.writeOff?amounts('Write-off',-a.writeOff || 0,-b.writeOff || 0):'')+
+    amounts('Pre-tax profit',a.profit,b.profit));
+  get('runForecast').innerHTML = table('36 months',
+    metric('First rent','Month '+left.firstRent,'Month '+right.firstRent)+
+    amounts('Minimum cash',left.lowest,right.lowest)+
+    amounts('End cash',left.months[E.months].cash,right.months[E.months].cash)+
+    amounts('Pre-tax profit',left.profit,right.profit)+amounts('Project NPV',left.npv,right.npv))+
+    '<small>Cash leads use order and month-end balances. Ties do not change the lead. The gray horizontal line marks zero cash. Depreciation and write-offs affect profit only.</small>';
+  return changes;
+}
 
 function openSupplierReplay(items,selected=0) {
   if (!items) {
@@ -50,33 +114,63 @@ function openSupplierReplay(items,selected=0) {
   }
   pop('Supplier simulator',`
     <div id="replay">
-      <small>Explore one outcome at a time. Your company and saved inputs stay unchanged.</small>
-      <div class="formgrid">
-        <label>Saved scenario<select id="runCase"></select></label>
-        <label>Outcome<select id="runPath"></select></label>
+      <small>Your company and saved inputs stay unchanged.</small>
+      <button class="link" id="compareRuns" aria-pressed="false">Compare two runs</button>
+      <div class="runSelectors">
+        <div role="group" aria-label="Run 1">
+          <b class="pairKey" id="firstKey" hidden>Run 1 · Solid</b>
+          <div class="formgrid">
+            <label>Saved scenario<select id="runCase"></select></label>
+            <label>Outcome<select id="runPath"></select></label>
+          </div>
+          <div id="runTerms" class="sub"></div>
+        </div>
+        <div id="runTwo" role="group" aria-label="Run 2" hidden>
+          <b class="pairKey">Run 2 · Dashed</b>
+          <div class="formgrid">
+            <label>Saved scenario<select id="secondCase"></select></label>
+            <label>Outcome<select id="secondPath"></select></label>
+          </div>
+          <div id="secondTerms" class="sub"></div>
+        </div>
       </div>
-      <div id="runTerms" class="sub"></div>
       <div id="runWarning"></div>
       <div id="runPosition" aria-live="polite"></div>
       <input id="runMonth" aria-label="Simulation month" type="range" min="0" max="${E.months}" value="0">
       <div class="runActions">
         <button class="alt" id="runPrev">Previous</button><button id="runNext">Next month</button>
-        <button class="link" id="runRent">First rent</button><button class="link" id="runEnd">End</button>
+        <button class="link" id="runRent">First rent</button><button class="link" id="secondRent" hidden>Run 2 rent</button><button class="link" id="runEnd">End</button>
       </div>
+      <div id="runChanges" hidden></div>
       <div id="runPayments"></div>
       <div id="runForecast"></div>
     </div>`);
   const get = id=>modal.querySelector('#'+id);
   const source = get('runCase'), path = get('runPath'), slider = get('runMonth');
-  items.forEach(({name},i)=>source.add(new Option(name,i)));
-  source.selectedIndex = selected;
-  let runs;
+  const second = get('secondCase'), secondPath = get('secondPath'), toggle = get('compareRuns');
+  for (const select of [source,second]) {
+    items.forEach(({name},i)=>select.add(new Option(name,i)));
+    select.selectedIndex = selected;
+  }
+  let runs, alternatives, paired = false;
   function display(m) {
     const run = runs[path.selectedIndex], current = run.months[m];
     slider.value = m;
     slider.setAttribute('aria-valuetext',m?'Month '+m:'Order');
     get('runPrev').disabled = m===0;
     get('runNext').disabled = m===E.months;
+    if (paired) {
+      const changes = displayRunPair(get,run,alternatives[secondPath.selectedIndex],m);
+      const links = get('runChanges');
+      const text = changes.map(c=>c.m+'-'+c.leader).join(',');
+      if (links.dataset.changes!==text) {
+        links.dataset.changes = text;
+        links.innerHTML = changes.length?'Cash lead changes '+changes.map(c=>
+          `<button class="link" data-month="${c.m}">Month ${c.m} → Run ${c.leader}</button>`).join('') :
+          'No cash lead reversal over 36 months.';
+      }
+      return;
+    }
     const high = Math.max(1,...run.months.map(r=>r.cash)), low = Math.min(0,run.lowest);
     const x = n=>6+488*n/E.months, y = cash=>6+62*(high-cash)/(high-low);
     const points = run.months.map(r=>x(r.m)+','+y(r.cash)).join(' ');
@@ -102,22 +196,42 @@ function openSupplierReplay(items,selected=0) {
       ${amount('Minimum cash',run.lowest)+amount('End cash',run.months[E.months].cash)+amount('Pre-tax profit',run.profit)+amount('Project NPV',run.npv)}
       <small>Dashed line marks zero cash. Depreciation and write-offs affect profit only. Wholesale rent starts in month ${run.firstRent}.${managed?' Managed service starts in month '+managed.m+'.':''}</small>`;
   }
-  function choose() {
-    const values = items[source.selectedIndex].values;
-    runs = supplierRuns(E,B,values);
-    path.replaceChildren(...runs.map((run,i)=>new Option(run.label,i)));
-    path.selectedIndex = values.riskSide==='A'?0:1;
+  function choose(select,outcome,terms) {
+    const values = items[select.selectedIndex].values;
+    const choices = supplierRuns(E,B,values);
+    outcome.replaceChildren(...choices.map((run,i)=>new Option(run.label,i)));
+    outcome.selectedIndex = values.riskSide==='A'?0:1;
     const service = {wholesale:'Wholesale',buy:'License',build:'Build'}[values.bidService];
-    get('runTerms').textContent = E.fabrics[values.bidNetwork].name+' · '+service+' · '+values.riskSide+
+    terms.textContent = E.fabrics[values.bidNetwork].name+' · '+service+' · '+values.riskSide+
       ' has a '+values.riskChance+'% chance of '+values.riskMonths+' extra month'+(values.riskMonths===1?'':'s')+
-      (runs.length===3?' · Switching unavailable':'');
-    display(slider.valueAsNumber);
+      (choices.length===3?' · Switching unavailable':'');
+    return choices;
   }
-  source.onchange = choose;
-  path.onchange = slider.oninput = ()=>display(slider.valueAsNumber);
+  const redraw = ()=>display(slider.valueAsNumber);
+  source.onchange = ()=>{ runs = choose(source,path,get('runTerms')); redraw(); };
+  second.onchange = ()=>{ alternatives = choose(second,secondPath,get('secondTerms')); redraw(); };
+  path.onchange = secondPath.onchange = slider.oninput = redraw;
+  toggle.onclick = ()=>{
+    paired = !paired;
+    if (paired && !alternatives) {
+      second.selectedIndex = source.selectedIndex;
+      alternatives = choose(second,secondPath,get('secondTerms'));
+      secondPath.selectedIndex = path.selectedIndex===0?1:0;
+    }
+    toggle.setAttribute('aria-pressed',String(paired));
+    toggle.textContent = paired?'Return to one run':'Compare two runs';
+    get('replay').classList.toggle('paired',paired);
+    for (const id of ['runTwo','secondRent','runChanges','firstKey']) get(id).hidden = !paired;
+    get('runRent').textContent = paired?'Run 1 rent':'First rent';
+    redraw();
+  };
+  get('runChanges').onclick = e=>{
+    if (e.target.dataset.month) display(Number(e.target.dataset.month));
+  };
+  get('secondRent').onclick = ()=>display(alternatives[secondPath.selectedIndex].firstRent);
   get('runNext').onclick = ()=>display(slider.valueAsNumber+1);
   get('runPrev').onclick = ()=>display(slider.valueAsNumber-1);
   get('runRent').onclick = ()=>display(runs[path.selectedIndex].firstRent);
   get('runEnd').onclick = ()=>display(E.months);
-  choose();
+  source.onchange();
 }
