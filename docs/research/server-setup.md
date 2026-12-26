@@ -30,6 +30,11 @@ Internal automation beats manual at 13 jobs, yet never leads all four options in
 
 The first two thresholds match or exceed customer setup on incremental NPV. They say how much revenue is required. Whether anyone will pay remains open.
 
+**How much room is there for error?** At 12 jobs and $250 per job, change one assumption at a time.
+
+- With delivery labor at $75 per hour, license still beats manual with $189.42 of additional monthly support expense. At $189.43 extra, manual wins.
+- With the original fixed costs, manual wins at $64.95 per delivery hour. License wins at $64.96. Only ongoing labor varies here. Startup engineering and training remain prepaid at the original amounts.
+
 **What if setup is included for free?** At 12 jobs per month, incremental NPV falls to −$52,303 for manual, −$44,190 for license and −$48,628 for build. None pays back within 36 months. A bundled offer needs evidence of another benefit worth at least that much in present value. For example, count the incremental contribution from a retained contract only after deducting the alternative rental income it displaces.
 
 ## Assumptions and timing
@@ -49,7 +54,7 @@ Assume parallel engineering capacity for the build, no additional hardware or li
 
 ## Cash and returns at 12 jobs × $250
 
-Each provider option bills $3,000 per live month. Monthly gross profit deducts delivery labor and direct recurring costs. Startup is separate. Payback is the first calendar month when cumulative undiscounted incremental cash reaches zero after spending. The most negative incremental cash balance in these paid cases equals the startup outlay.
+Each provider option bills $3,000 per live month. Monthly gross profit deducts delivery labor and direct recurring costs. Startup is separate. Payback is the first calendar month when cumulative undiscounted incremental cash reaches zero after spending. Manual recovers exactly $1,200 in month 3 and first shows a surplus in month 4. The most negative incremental cash balance in these paid cases equals the startup outlay.
 
 | Option | Monthly gross profit | Gross margin | Payback month | Added cash by month 36 | Added NPV |
 |---|---:|---:|---:|---:|---:|
@@ -58,7 +63,7 @@ Each provider option bills $3,000 per live month. Monthly gross profit deducts d
 | License | $1,550 | 51.7% | 6 | $46,650 | $38,102 |
 | Build | $2,275 | 75.8% | 18 | $42,800 | $30,776 |
 
-**The fleet still misses its 12% hurdle in every case.** The combined project stays funded at order and each month-end. Minimum cash occurs at the end of month 2. Intramonth liquidity is outside this exercise.
+**The fleet still misses its 12% hurdle in every case.** The combined project stays funded at order and each month-end. Combined cash reaches its minimum at the end of month 2 even with free setup. The free service alone keeps losing money through month 36, but wholesale cash receipts more than cover those monthly losses once rent begins. Intramonth liquidity is outside this exercise.
 
 | Option | Minimum project cash | Ending cash | Pre-tax profit | Project NPV |
 |---|---:|---:|---:|---:|
@@ -69,7 +74,7 @@ Each provider option bills $3,000 per live month. Monthly gross profit deducts d
 
 ## Reproduce the comparison
 
-Run `node docs/research/server-setup.mjs` from the repository root. The [calculation](server-setup.mjs) checks each whole-cent threshold and the preceding cent, all 33 volumes and the support-cost reversal. Round only displayed results.
+Run `node docs/research/server-setup.mjs` from the repository root. The [calculation](server-setup.mjs) checks each whole-cent threshold and the preceding cent, all 33 volumes and the support and labor cost reversals. Round only displayed results.
 
 For license, monthly gross profit is 12 × ($250 − 0.5 × $75) − $1,000 = $1,550. Over 33 months that adds 33 × $1,550 − $4,500 = $46,650 to cash and profit. Discount the startup outlay by 1.12^(2/12) and each monthly gross profit by 1.12^(month/12). Add the difference to wholesale NPV. For minimum cash, add the accumulated setup flows to the wholesale balance **in each month** before finding the low point.
 

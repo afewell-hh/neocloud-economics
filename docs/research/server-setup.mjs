@@ -21,8 +21,8 @@ const discount = m => (1 + p.hurdle / 100) ** (-m / 12);
 const close = (a,b) => assert.ok(Math.abs(a-b) < 1e-6, `${a} differs from ${b}`);
 assert.deepEqual([p.nodes, p.debt, p.hurdle, base.q.delay, base.rows.length], [32,0,12,2,36]);
 
-function evaluate(path, volume=jobs, price=fee) {
-  const monthly = path === self ? 0 : volume * (price - wage * path.hours) - path.fixed;
+function evaluate(path, volume=jobs, price=fee, deliveryWage=wage) {
+  const monthly = path === self ? 0 : volume * (price - deliveryWage * path.hours) - path.fixed;
   let delta = 0, minimum = 0, npv = 0, projectLow = base.q.cash, payback = null;
   for (const {m,cash} of base.rows) {
     const flow = (m >= path.first ? monthly : 0) - (m === decision ? path.startup : 0);
@@ -63,6 +63,7 @@ for (const price of [fee,0]) {
   console.table(paths.map(path => {
     const {monthly,delta,minimum,npv,projectLow,payback} = evaluate(path,jobs,price);
     close(base.cash + delta, p.budget + base.profit + delta);
+    close(projectLow,base.rows[decision-1].cash - path.startup);
     if (!price && path !== self) assert.ok(npv < 0 && payback === null);
     return {path:path.name, monthly, delta, minimum, payback, npv:Math.round(npv),
       projectNPV:Math.round(base.npv+npv), projectLow:Math.round(projectLow),
@@ -90,3 +91,14 @@ const higherCost = evaluate({...license,fixed:license.fixed+200});
 assert.ok(higherCost.npv < evaluate(manual).npv);
 assert.ok(evaluate(manual).npv > evaluate(build).npv);
 console.log('License NPV with another $200/month of support', Math.round(higherCost.npv));
+
+// Hold prepaid work constant. Check adjacent cents on each side of the switch.
+for (const extra of [189.42,189.43]) {
+  const difference = evaluate({...license,fixed:license.fixed+extra}).npv - evaluate(manual).npv;
+  assert.equal(Math.sign(difference),extra === 189.42 ? 1 : -1);
+}
+for (const rate of [64.95,64.96]) {
+  const atRate = path => evaluate(path,jobs,fee,rate).npv;
+  const winner = rate === 64.95 ? manual : license;
+  for (const other of paths.filter(path=>path!==winner)) assert.ok(atRate(winner) > atRate(other));
+}
