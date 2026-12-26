@@ -13,6 +13,7 @@ for (const [id,index,npvs,delta,payback,cash,low,profit,projectNPV] of [
  ['setup',2,[0,32906,38102,30776],46650,6,19618825,2289599,-5381175,-8034581],
  ['network',1,[0,47161,44757],58390,9,19565285,2282099,-5434715,-8080055],
  ['cpu',2,[0,21140,49270,1539,-93924],66315,16,19638490,2252099,-5361510,-8023412],
+ ['recovery',1,[0,57223,46172],71700,10,18499425,2294099,-6500575,-8977411],
  ['orchestration',1,[0,319334,258428],395240,8,19967415,2294099,-5032585,-7753349],
  ['inference',2,[0,178887,280943],354312,10,19926487,2294099,-5073513,-7791740]
 ]) {
@@ -151,7 +152,7 @@ test('higher added NPV can coexist with lower project NPV when the baseline chan
 });
 
 test('saved calculations equal the full explorer for every option including ties and shortfalls',()=>{
- for(const id of ['setup','network','cpu','inference','orchestration']){
+ for(const id of ['setup','network','cpu','inference','orchestration','recovery']){
   const inputs=strategyDefaults(id);
   if(id==='inference') Object.assign(inputs,{volume:5500000,fill:0});
   const result=run(id,inputs);
@@ -188,7 +189,7 @@ test('a stale tab or failed write cannot overwrite a saved strategy',()=>{
 });
 
 test('one or all strategy saves round trip across browsers, with results recomputed',()=>{
- for (const id of ['setup','network','cpu','inference','orchestration']) {
+ for (const id of ['setup','network','cpu','inference','orchestration','recovery']) {
   const source=library(scenarioStorage(),id);
   const inputs=strategyDefaults(id);
   const rows=run(id).rows;
@@ -281,4 +282,45 @@ test('Kubernetes launch timing and custom costs apply only to the selected path'
  close(build.delta,33*960-50);
  for(const changes of [{fleet:2},{fleet:0.5},{volume:17},{rate:-1},{integrateMonth:3},{buildMonth:37}])
   assert.throws(()=>study(changes));
+});
+
+test('recovery reserves one node and applies the contract cap before comparing credits',()=>{
+ const {rows,bands}=run('recovery');
+ assert.deepEqual(ranges({bands}),[[0,1,'Manual'],[2,4,'Integrate'],[5,11,'Build'],[12,16,'Manual']]);
+ const [manual,buy,build]=rows;
+ close(manual.cash,18427724.891531263);
+ close(manual.projectNPV,-9034634.149632826);
+ assert.deepEqual([buy.hoursSaved,buy.creditsSaved,build.hoursSaved,build.creditsSaved],[279,139500,283.5,141750]);
+ assert.equal(build.payback,21);
+ const twelve=run('recovery',{volume:12}).rows;
+ assert.equal(twelve[1].creditsSaved,0);
+ assert.equal(twelve[2].payback,33);
+ assert.equal(Math.round(twelve[2].npv),-2850);
+ assert.equal(run('recovery',{volume:13}).rows[2].payback,null);
+});
+
+test('same incident total can change the decision when credits reset monthly',()=>{
+ for(const [pattern,events,buy,build] of [[1,90,-20562,-21016],[2,96,-18076,-17365]]) {
+  const result=run('recovery',{pattern});
+  assert.equal(result.label,'Manual');
+  assert.deepEqual(result.rows.map(r=>Math.round(r.npv)),[0,buy,build]);
+  assert.equal(result.rows[1].hoursSaved,events*3);
+  assert.equal(result.rows[1].creditsSaved,events/6*3000);
+  close(result.rows[0].cash,run('recovery').rows[0].cash+17*6000);
+ }
+});
+
+test('recovery separates customer hours, contract terms and editable costs',()=>{
+ const study=changes=>run('recovery',changes);
+ assert.deepEqual(ranges(study({uncapped:1,cap:0})),[[0,1,'Manual'],[2,16,'Integrate']]);
+ for(const settings of [{cap:0},{rate:0},{volume:0}]) {
+  const {rows}=study(settings);
+  assert.deepEqual(rows.map(r=>Math.round(r.npv)),[0,-57590,-68212]);
+  assert.equal(rows[1].hoursSaved,settings.volume===0?0:279);
+ }
+ const custom=study({rate:10,integrateHours:2,integration:50,integrateOps:5,buildHours:4,build:30,buildOps:10});
+ close(custom.rows[1].delta,31*(3*2*10-5)-50);
+ close(custom.rows[2].delta,-30-27*10);
+ for (const bad of [{volume:17},{pattern:3},{uncapped:0.5},{cap:-1},{buildHours:4.01},{integrateHours:NaN}])
+  assert.throws(()=>study(bad));
 });
