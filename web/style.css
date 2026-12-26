@@ -196,3 +196,22 @@ footer{padding:16px 0 30px;border-top:1px solid var(--rule);font-size:13px;color
   .decisionGrid .decisionNote { margin:5px 0 0 }
 }
 .decisionAlert { grid-column:1/-1; margin-top:6px; background:#ffecd9; color:#88320b; padding:3px 7px; border-radius:5px; font-weight:650 }
+
+#bidLibrary summary { cursor:pointer; font-weight:650; color:var(--blue) }
+#bidLibrary label { display:block; min-width:0; font-size:14px; color:var(--light) }
+#bidLibrary input,#bidLibrary select { display:block; width:100%; min-width:0; margin-top:5px; color:var(--ink) }
+#scenarioForm:not([hidden]),.scenarioPair { display:grid; grid-template-columns:1fr 1fr; gap:12px; align-items:end; margin:14px 0 }
+#scenarioForm:not([hidden]) { grid-template-columns:1fr auto }
+.scenarioActions { display:flex; gap:10px; flex-wrap:wrap }
+#scenarioStatus:not(:empty) { padding:10px; background:var(--paper); border-radius:8px; overflow-wrap:anywhere }
+#scenarioResults p { font-size:14px }
+#scenarioResults table { table-layout:fixed }
+#scenarioResults th,#scenarioResults td { position:static; white-space:normal; overflow-wrap:anywhere; vertical-align:top }
+#scenarioResults th[colspan] { text-align:left; background:var(--paper) }
+@media(max-width:600px) {
+  #scenarioForm:not([hidden]),.scenarioPair { grid-template-columns:1fr; gap:8px }
+  #scenarioResults th,#scenarioResults td { font-size:12px; padding:8px 3px }
+  #scenarioResults th:first-child { width:27% }
+  .scenarioActions button { font-size:14px; padding:8px }
+}
+#scenarioResults > strong { display:block; margin-top:16px; overflow-wrap:anywhere }
