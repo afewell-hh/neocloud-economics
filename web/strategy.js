@@ -44,7 +44,7 @@ function strategyDefaults(id) {
  return Object.fromEntries(Object.entries(serviceStudies[id].fields).map(([key,f])=>[key,f[1]]));
 }
 
-function strategyComparison(engine,book,id,values) {
+function validateStrategyInputs(id,values) {
  if (!Object.hasOwn(serviceStudies,id)) throw Error('Unknown study');
  const study=serviceStudies[id];
  for (const [key,[label,,min,max,step]] of Object.entries(study.fields)) {
@@ -52,6 +52,11 @@ function strategyComparison(engine,book,id,values) {
   if (!Number.isFinite(v)||v<min||v>max||Math.abs(v/step-Math.round(v/step))>1e-7)
    throw Error(`${label} needs a value from ${min} to ${max} in steps of ${step}.`);
  }
+}
+
+function strategyComparison(engine,book,id,values,includeBands=true) {
+ validateStrategyInputs(id,values);
+ const study=serviceStudies[id];
  const p=engine.params(book,id==='inference'?{fill:values.fill}:{});
  const base=engine.project(p,'sx');
  const power=p.power*(1-p.idle/100)*p.pue*p.energy;
@@ -110,6 +115,7 @@ function strategyComparison(engine,book,id,values) {
   const leaders=rows.filter(r=>top-r.npv<1e-6);
   return {rows,leaders,label:leaders.map(r=>r.name).join(' / ')};
  }
+ if (!includeBands) return run(values.volume);
  const bands=[];
  const max=study.fields.volume[3];
  function append(start,end) {
@@ -136,10 +142,30 @@ function strategyComparison(engine,book,id,values) {
  return {...run(values.volume),bands};
 }
 
-if (typeof module!=='undefined') module.exports={strategyDefaults,strategyComparison};
+// Advance the schema if a study's option order or cash-flow rules change.
+function strategyLibrary(storage,engine,book,engineId,id) {
+ const create=typeof module==='undefined'?scenarioBook:require('./scenarios').scenarioBook;
+ const plans=strategyComparison(engine,book,id,strategyDefaults(id),false).rows;
+ const fields=Object.keys(serviceStudies[id].fields);
+ return create(storage,`strategy-v1-${id}-${book.version}-${engineId}`,values=>{
+  if (!values || Array.isArray(values) || Object.keys(values).length!==fields.length+2 ||
+      !fields.every(k=>Object.hasOwn(values,k)) || !Number.isInteger(values.plan) || !plans[values.plan] ||
+      values.planName!==plans[values.plan].name)
+   throw Error('Invalid saved option or assumptions.');
+  validateStrategyInputs(id,values);
+ });
+}
+
+function strategySnapshot(engine,book,id,values) {
+ const {rows,label}=strategyComparison(engine,book,id,values,false);
+ return {values,leader:label,baseline:rows[0],option:rows[values.plan]};
+}
+
+if (typeof module!=='undefined') module.exports={strategyDefaults,strategyComparison,strategyLibrary,strategySnapshot};
 
 function showStrategy() {
  const studies=Object.entries(serviceStudies);
+ const selections={};
  const scenarios=Object.fromEntries(studies.map(([id])=>[id,strategyDefaults(id)]));
  root.innerHTML=`<section id="strategy">
   <div class="head"><div class="line"><span class="label">Service economics · 36 months · USD</span>
@@ -159,16 +185,26 @@ function showStrategy() {
    <p class="sub">${study.note}</p>
    <form id="strategyInputs">${Object.entries(study.fields).map(([key,[label,,min,max,step]])=>
     `<label>${label}<input name="${key}" type="number" required min="${min}" max="${max}" step="${step}" value="${scenarios[id][key]}"></label>`).join('')}</form>
-   <small>Illustrative inputs · No changes to your simulator or saved decisions.</small>
+   <small>Illustrative inputs · Edits leave your simulator and saved copies unchanged.</small>
    <div role="alert" class="down" id="strategyError"></div>
   </section>
+  <details class="panel" id="strategySaves">
+   <summary>Save and compare scenarios <span id="caseCount"></span></summary>
+   <div id="caseTools"></div><p role="status" id="caseStatus"></p>
+  </details>
   <div id="strategyResults"></div>
   ${fold('Assumptions and calculation',`<p>${study.terms}</p>
    <p>Spectrum-X · 32 servers · 256 GPUs · 730 hours/month · $25M equity · no debt or resale. Wholesale starts in month 3 at $6.30 net per billed GPU-hour and falls 10% every 12 operating months. ${id==='inference'?'Use your selected wholesale occupancy.':'Wholesale occupancy is 85%.'}</p>
    <p>Net present value (NPV) discounts month-end cash flows at 12% effective annual. Added NPV and cash are relative to the first option. Payback is the first calendar month after spending when cumulative undiscounted added cash reaches zero or above. Rankings compare NPV before funding checks. Minimum cash includes the order and month-ends. Values are rounded for display.</p>
    <a href="https://github.com/afewell-hh/neocloud-economics/blob/7d5eaeb5223786d2c7e2b2794c20c0417b0950bc/docs/research/${study.paper}.md">Read the original study and its limits ↗</a>`)}`;
   const form=body.querySelector('form'),results=body.querySelector('#strategyResults');
-  let selected;
+  let selected=selections[id];
+  const refresh=setupStrategyLibrary(body,id,values=>{
+   const {plan,planName,...inputs}=values;
+   selected=plan;
+   for (const field of form.elements) field.value=inputs[field.name];
+   update();
+  });
   function update() {
    const fields=[...form.elements];
    const values=Object.fromEntries(fields.map(el=>[el.name,el.valueAsNumber]));
@@ -177,6 +213,7 @@ function showStrategy() {
    fields.forEach(el=>el.setAttribute('aria-invalid',String(!el.validity.valid)));
    if (invalid) {
     error.textContent=study.fields[invalid.name][0]+' · '+invalid.validationMessage;
+    refresh(null);
     results.replaceChildren();
     return;
    }
@@ -209,6 +246,8 @@ function showStrategy() {
    const buttons=results.querySelectorAll('[data-plan]');
    function inspect(index) {
     const r=rows[index];
+    selections[id]=selected;
+    refresh({...values,plan:index,planName:r.name});
     buttons.forEach((btn,i)=>btn.setAttribute('aria-pressed',String(i===index)));
     results.querySelector('#strategyDetail').innerHTML=`
      <div class="label">Selected option</div><h2>${r.name}</h2>
@@ -228,7 +267,6 @@ function showStrategy() {
    inspect(selected??rows.indexOf(lead));
    results.querySelectorAll('[data-volume]').forEach(btn=>btn.onclick=()=>{
     form.elements.volume.value=btn.dataset.volume;
-    selected=undefined;
     update();
     form.elements.volume.focus();
    });
@@ -236,6 +274,7 @@ function showStrategy() {
   form.oninput=update;
   form.onsubmit=e=>e.preventDefault();
   body.querySelector('#strategyReset').onclick=()=>{
+   delete selections[id];
    scenarios[id]=strategyDefaults(id);
    open(id);
    body.querySelector('#strategyReset').focus();
@@ -244,4 +283,139 @@ function showStrategy() {
  }
  choices.forEach(btn=>btn.onclick=()=>open(btn.dataset.study));
  open('setup');
+}
+
+function setupStrategyLibrary(body,id,load) {
+ const study=serviceStudies[id];
+ const panel=body.querySelector('#strategySaves');
+ const tools=panel.querySelector('#caseTools'),status=panel.querySelector('#caseStatus');
+ let library,current;
+ try {
+  library=strategyLibrary(localStorage,E,B,ENGINE,id);
+ } catch {
+  status.textContent='Browser storage is unavailable or the saved list is unreadable. Existing data is untouched. You can still edit this study.';
+  return ()=>{};
+ }
+ tools.innerHTML=`<p class="sub">Stored only in this browser for ${study.title} · ${esc(B.version)}. Use a non-sensitive name. Save edits under a new name to keep both versions.</p>
+  <div id="caseOption" class="sub"></div>
+  <form id="caseSave" class="case-actions">
+   <label>Scenario name<input required maxlength="60" autocomplete="off" placeholder="e.g. September forecast"></label>
+   <button>Save scenario</button>
+  </form>
+  <div id="caseLibrary">
+   <div class="case-actions">
+    <label>A · Saved scenario<select id="caseA"></select></label>
+    <label>B · Compare with<select id="caseB"></select></label>
+    <button class="alt" id="caseLoad">Load A</button>
+    <button class="link" id="caseDelete">Delete A</button>
+   </div>
+   <div id="caseResults"></div>
+  </div>`;
+ const get=selector=>tools.querySelector(selector);
+ const a=get('#caseA'),b=get('#caseB'),save=get('#caseSave'),name=save.querySelector('input');
+ save.after(status);
+ const output=get('#caseResults');
+ function compare() {
+  if (!panel.open || !library.items.length) { output.replaceChildren(); return; }
+  if (!current && b.value==='live') {
+   output.textContent='Fix the current inputs or choose another saved scenario for B.';
+   return;
+  }
+  const left=library.items[Number(a.value)];
+  const right=b.value==='live'?{name:'Current inputs',values:current}:library.items[Number(b.value)];
+  const [x,y]=[left,right].map(item=>strategySnapshot(E,B,id,item.values));
+  const metric=(label,l,r,changed=false)=>`<tr class="${changed?'case-changed':''}"><th scope="row">${esc(label)}</th><td>${esc(l)}</td><td>${esc(r)}</td></tr>`;
+  const amount=(label,key)=>metric(label,usd(x.option[key],2),usd(y.option[key],2));
+  const difference=key=>{
+   const diff=y.option[key]-x.option[key];
+   if (Math.abs(diff)<0.005) return '<b>$0.00</b>';
+   return `<b class="${tone(diff)}">${diff>0?'+':''}${usd(diff,2)}</b>`;
+  };
+  const payback=s=>s.values.plan===0?'Baseline':s.option.payback?'Month '+s.option.payback:'None by month 36';
+  const baselineDiff=Math.abs(x.baseline.projectNPV-y.baseline.projectNPV)>=0.005;
+  output.innerHTML=`<div class="case-delta"><span>B − A · Added NPV ${difference('npv')}</span>
+   <span>B − A · Project NPV ${difference('projectNPV')}</span>
+   <span>B − A · Ending cash ${difference('cash')}</span></div>
+   ${baselineDiff?'<p class="warn">The baselines differ. Added NPV uses each scenario’s own baseline. Project NPV includes the change in that baseline.</p>':''}
+   <p class="sub">Figures use the selected options. The highest NPV row shows which option leads under each set of assumptions.</p>
+   <table aria-label="Scenario comparison"><thead><tr><th scope="col">Measure</th><th scope="col">A · ${esc(left.name)}</th><th scope="col">B · ${esc(right.name)}</th></tr></thead>
+   <tbody>
+   ${metric('Selected option',x.option.name,y.option.name,x.values.plan!==y.values.plan)}
+   ${metric('Highest NPV',x.leader,y.leader)}
+   ${metric('Baseline',x.baseline.name,y.baseline.name)}
+   ${metric('Baseline NPV',usd(x.baseline.projectNPV,2),usd(y.baseline.projectNPV,2))}
+   ${amount('Added NPV','npv')}${amount('Added cash','delta')}
+   ${amount('Initial spend','startup')}${metric('Payback',payback(x),payback(y))}
+   ${amount('Project NPV','projectNPV')}${amount('Pre-tax profit','profit')}
+   ${amount('Ending cash','cash')}${amount('Minimum cash','low')}
+   ${metric('Funding',x.option.low<0?'Shortfall':'Funded',y.option.low<0?'Shortfall':'Funded')}
+   </tbody></table>
+   <h3>Assumptions</h3><small>Changed inputs are marked with an asterisk.</small>
+   <table aria-label="Scenario assumptions"><thead><tr><th scope="col">Input</th><th scope="col">A</th><th scope="col">B</th></tr></thead>
+   <tbody>${Object.entries(study.fields).map(([key,[label]])=>{
+    const changed=x.values[key]!==y.values[key];
+    const format=v=>v.toLocaleString('en-US',{maximumFractionDigits:4});
+    return metric(label+(changed?' *':''),format(x.values[key]),format(y.values[key]),changed);
+   }).join('')}</tbody></table>`;
+ }
+ function chooseB(index) {
+  b.replaceChildren(new Option('Current inputs','live'));
+  library.items.forEach((item,i)=>{
+   if (String(i)!==a.value) b.add(new Option(item.name,String(i)));
+  });
+  b.value=index===undefined?'live':String(index);
+  compare();
+ }
+ function list(left=0,right) {
+  const {items}=library;
+  panel.querySelector('#caseCount').textContent='('+items.length+')';
+  get('#caseLibrary').hidden=!items.length;
+  a.replaceChildren(...items.map((item,i)=>new Option(item.name,String(i))));
+  a.value=String(left);
+  chooseB(right);
+ }
+ function write(action) {
+  try { action(); }
+  catch (error) {
+   const cause=error.name==='QuotaExceededError'?'Storage is full.':error.name==='SecurityError'?'Access is blocked.':'';
+   status.textContent=error.name==='Error'?error.message:
+    'Cannot write browser storage. '+cause+' Your saved scenarios have not changed.';
+  }
+ }
+ save.onsubmit=e=>{
+  e.preventDefault();
+  if (!current) return;
+  write(()=>{
+   const index=library.add(name.value,current);
+   name.value='';
+   list(Number(a.value),index===0?undefined:index);
+   status.textContent='Saved '+library.items[index].name+' in this browser.';
+  });
+ };
+ a.onchange=()=>chooseB();
+ b.onchange=compare;
+ get('#caseLoad').onclick=()=>{
+  const item=library.items[Number(a.value)];
+  load(item.values);
+  chooseB();
+  status.textContent='Loaded '+item.name+'. Editing the inputs leaves the saved copy unchanged.';
+ };
+ get('#caseDelete').onclick=()=>{
+  const index=Number(a.value),item=library.items[index];
+  if (!confirm('Delete “'+item.name+'” from this browser?')) return;
+  write(()=>{
+   library.remove(index);
+   list();
+   status.textContent='Deleted '+item.name+'.';
+   name.focus();
+  });
+ };
+ list();
+ panel.ontoggle=compare;
+ return values=>{
+  current=values;
+  get('#caseOption').textContent=current?'Selected for saving · '+current.planName+'. Choose a different option under Added NPV below.':'Fix the inputs above before saving.';
+  save.querySelector('button').disabled=!current;
+  compare();
+ };
 }

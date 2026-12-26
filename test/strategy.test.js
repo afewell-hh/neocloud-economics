@@ -104,3 +104,84 @@ test('independent discounted cash streams match to the cent',()=>{
   close(r.npv,npv);
  }
 });
+
+const {strategyLibrary,strategySnapshot}=require('../web/strategy');
+function scenarioStorage() {
+ const entries=new Map();
+ return {
+  getItem:key=>entries.get(key)??null,
+  setItem:(key,text)=>entries.set(key,text)
+ };
+}
+const library=(storage,id='network',edition=book,engineId='model')=>
+ strategyLibrary(storage,engine,edition,engineId,id);
+const handoffs=volume=>({...strategyDefaults('network'),volume,share:0,plan:1,planName:'License'});
+
+test('named strategy inputs and selected options survive edits and reopen per study and edition',()=>{
+ const storage=scenarioStorage(),list=library(storage);
+ const input=handoffs(8);
+ list.add(' Eight ',input);
+ input.volume=10;
+ input.plan=2;
+ input.planName='Build';
+ assert.throws(()=>list.add('EIGHT',input),/different name/);
+ assert.throws(()=>list.add('Current inputs',input));
+ assert.throws(()=>list.add('  ',input));
+ assert.deepEqual(library(storage).items,[{name:'Eight',values:handoffs(8)}]);
+ assert.equal(library(storage,'setup').items.length,0);
+ assert.equal(library(storage,'network',{...book,version:'other'}).items.length,0);
+ assert.equal(library(storage,'network',book,'other').items.length,0);
+ list.add('Ten',input);
+ list.remove(0);
+ assert.deepEqual(library(storage).items,[{name:'Ten',values:input}]);
+});
+
+test('higher added NPV can coexist with lower project NPV when the baseline changes',()=>{
+ const [a,b]=[8,10].map(n=>strategySnapshot(engine,book,'network',handoffs(n)));
+ const pv=(start,amount)=>Array.from({length:37-start},(_,i)=>amount/1.12**((start+i)/12)).reduce((a,b)=>a+b);
+ close(b.baseline.projectNPV-a.baseline.projectNPV,pv(3,-480));
+ close(b.option.npv-a.option.npv,pv(4,400));
+ close(b.option.projectNPV-a.option.projectNPV,pv(3,-480)+pv(4,400));
+ close(b.option.cash-a.option.cash,-3120);
+ assert.equal(a.option.payback,null);
+ assert.equal(b.option.payback,33);
+ assert.equal(b.leader,'Build');
+ assert.equal(b.option.name,'License');
+});
+
+test('saved calculations equal the full explorer for every option including ties and shortfalls',()=>{
+ for(const id of ['setup','network','cpu','inference']){
+  const inputs=strategyDefaults(id);
+  if(id==='inference') Object.assign(inputs,{volume:5500000,fill:0});
+  const result=run(id,inputs);
+  result.rows.forEach((option,plan)=>{
+   const values={...inputs,plan};
+   assert.deepEqual(strategySnapshot(engine,book,id,values),
+    {values,option,baseline:result.rows[0],leader:result.label});
+  });
+ }
+});
+
+test('invalid strategy records do not replace any existing data',()=>{
+ const storage=scenarioStorage(),list=library(storage);
+ list.add('A',handoffs(8));
+ for(const invalid of [{planName:'Build'},{plan:2},{plan:3},{volume:8.2},{plan:-1},{plan:'1'},{volume:null},{extra:1},{share:101}])
+  assert.throws(()=>list.add('B',{...handoffs(8),...invalid}));
+ assert.deepEqual(library(storage).items,list.items);
+ for(const raw of ['{', 'null', JSON.stringify([{name:'A',values:{plan:0}}])]){
+  let wrote=false;
+  assert.throws(()=>library({getItem:()=>raw,setItem:()=>{wrote=true;}}));
+  assert.equal(wrote,false);
+ }
+});
+
+test('a stale tab or failed write cannot overwrite a saved strategy',()=>{
+ const storage=scenarioStorage(),first=library(storage),other=library(storage);
+ first.add('A',handoffs(8));
+ assert.throws(()=>other.add('B',handoffs(10)),/another tab/);
+ storage.setItem=()=>{throw Error('quota');};
+ assert.throws(()=>first.add('B',handoffs(10)),/quota/);
+ assert.throws(()=>first.remove(0),/quota/);
+ assert.deepEqual(first.items,[{name:'A',values:handoffs(8)}]);
+ assert.deepEqual(library(storage).items,first.items);
+});
