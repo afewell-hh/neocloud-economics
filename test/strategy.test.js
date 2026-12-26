@@ -185,3 +185,66 @@ test('a stale tab or failed write cannot overwrite a saved strategy',()=>{
  assert.deepEqual(first.items,[{name:'A',values:handoffs(8)}]);
  assert.deepEqual(library(storage).items,first.items);
 });
+
+test('one or all strategy saves round trip across browsers, with results recomputed',()=>{
+ for (const id of ['setup','network','cpu','inference']) {
+  const source=library(scenarioStorage(),id);
+  const inputs=strategyDefaults(id);
+  const rows=run(id).rows;
+  for (const [plan,option] of rows.entries()) {
+   source.add('Case '+plan,{...inputs,plan,planName:option.name});
+  }
+  const single=source.backup(1);
+  assert.deepEqual(single.scenarios,[source.items[1]]);
+  const target=library(scenarioStorage(),id);
+  const file=JSON.stringify(source.backup());
+  const restore=target.restore(file,()=>true);
+  assert.equal(restore.added,rows.length);
+  assert.deepEqual(target.items,source.items);
+  for (const [i,item] of target.items.entries()) {
+   assert.deepEqual(strategySnapshot(engine,book,id,item.values).option,rows[i]);
+  }
+  assert.equal(target.restore(file,()=>assert.fail('duplicate')).skipped,rows.length);
+ }
+});
+
+test('strategy import rejects incompatible versions, studies, options and partial batches',()=>{
+ const source=library(scenarioStorage());
+ source.add('Eight',handoffs(8));
+ const file=source.backup();
+ const storage=scenarioStorage();
+ for(const target of [library(storage,'cpu'),library(storage,'network',{...book,version:'other'}),
+   library(storage,'network',book,'other')]) {
+  assert.throws(()=>target.restore(JSON.stringify(file),()=>true));
+  assert.deepEqual(target.items,[]);
+ }
+ const target=library(storage);
+ target.add('Existing',handoffs(10));
+ const before=JSON.stringify(target.backup());
+ for (const invalid of [{plan:2},{volume:'9'},{planName:'Build'},{npv:10},{share:120}]) {
+  const bad={name:'Invalid',values:{...handoffs(9),...invalid}};
+  const text=JSON.stringify({...file,scenarios:[...file.scenarios,bad]});
+  assert.throws(()=>target.restore(text,()=>true));
+  assert.equal(JSON.stringify(target.backup()),before);
+ }
+});
+
+test('strategy import preserves existing saves, including on cancellation, stale tabs and quota failures',()=>{
+ const source=library(scenarioStorage());
+ source.add('Example',handoffs(8));
+ const text=JSON.stringify(source.backup());
+ const storage=scenarioStorage(),target=library(storage),stale=library(storage);
+ target.add('Example',handoffs(10));
+ assert.equal(target.restore(text,()=>false),null);
+ assert.throws(()=>stale.restore(text,()=>true),/another tab/);
+ assert.throws(()=>stale.backup(),/another tab/);
+ assert.deepEqual(target.restore(text,()=>true),{added:1,renamed:1,skipped:0,index:1});
+ assert.equal(target.items[1].name,'Example copy 1');
+ assert.deepEqual(target.items[0].values,handoffs(10));
+ assert.equal(target.restore(text,()=>true).skipped,1);
+ source.add('More',handoffs(12));
+ storage.setItem=()=>{throw Error('quota');};
+ assert.throws(()=>target.restore(JSON.stringify(source.backup()),()=>true),/quota/);
+ assert.equal(library(storage).items.length,2);
+ assert.equal(target.items.length,2);
+});

@@ -153,7 +153,7 @@ function strategyLibrary(storage,engine,book,engineId,id) {
       values.planName!==plans[values.plan].name)
    throw Error('Invalid saved option or assumptions.');
   validateStrategyInputs(id,values);
- });
+ },[...fields,'plan','planName']);
 }
 
 function strategySnapshot(engine,book,id,values) {
@@ -193,9 +193,9 @@ function showStrategy() {
    <div id="caseTools"></div><p role="status" id="caseStatus"></p>
   </details>
   <div id="strategyResults"></div>
-  ${fold('Assumptions and calculation',`<p>${study.terms}</p>
+  ${fold('Assumptions and calculation',`<p>${study.terms}</p><div id="strategyMethod">
    <p>Spectrum-X · 32 servers · 256 GPUs · 730 hours/month · $25M equity · no debt or resale. Wholesale starts in month 3 at $6.30 net per billed GPU-hour and falls 10% every 12 operating months. ${id==='inference'?'Use your selected wholesale occupancy.':'Wholesale occupancy is 85%.'}</p>
-   <p>Net present value (NPV) discounts month-end cash flows at 12% effective annual. Added NPV and cash are relative to the first option. Payback is the first calendar month after spending when cumulative undiscounted added cash reaches zero or above. Rankings compare NPV before funding checks. Minimum cash includes the order and month-ends. Values are rounded for display.</p>
+   <p>Net present value (NPV) discounts month-end cash flows at 12% effective annual. Added NPV and cash are relative to the first option. Payback is the first calendar month after spending when cumulative undiscounted added cash reaches zero or above. Rankings compare NPV before funding checks. Minimum cash includes the order and month-ends. Values are rounded for display.</p></div>
    <a href="https://github.com/afewell-hh/neocloud-economics/blob/7d5eaeb5223786d2c7e2b2794c20c0417b0950bc/docs/research/${study.paper}.md">Read the original study and its limits ↗</a>`)}`;
   const form=body.querySelector('form'),results=body.querySelector('#strategyResults');
   let selected=selections[id];
@@ -302,12 +302,25 @@ function setupStrategyLibrary(body,id,load) {
    <label>Scenario name<input required maxlength="60" autocomplete="off" placeholder="e.g. September forecast"></label>
    <button>Save scenario</button>
   </form>
+  <div class="case-files">
+   <div class="actions">
+    <button type="button" class="alt" id="caseImport">Import JSON</button>
+    <input id="caseFile" type="file" hidden accept=".json,application/json">
+    <button type="button" class="alt" id="caseBackup">Export all saves for this study</button>
+   </div>
+   <small>Files contain names, selected options and inputs. Review them before sharing. Import into the same study, edition and model. Existing saves are kept.</small>
+  </div>
   <div id="caseLibrary">
    <div class="case-actions">
     <label>A · Saved scenario<select id="caseA"></select></label>
     <label>B · Compare with<select id="caseB"></select></label>
     <button class="alt" id="caseLoad">Load A</button>
+    <button class="alt" id="caseExport">Export A</button>
     <button class="link" id="caseDelete">Delete A</button>
+   </div>
+   <div class="line">
+    <h3>Investment comparison</h3>
+    <button id="casePrint">Print or save PDF</button>
    </div>
    <div id="caseResults"></div>
   </div>`;
@@ -316,6 +329,7 @@ function setupStrategyLibrary(body,id,load) {
  save.after(status);
  const output=get('#caseResults');
  function compare() {
+  get('#casePrint').disabled=true;
   if (!panel.open || !library.items.length) { output.replaceChildren(); return; }
   if (!current && b.value==='live') {
    output.textContent='Fix the current inputs or choose another saved scenario for B.';
@@ -357,6 +371,7 @@ function setupStrategyLibrary(body,id,load) {
     const format=v=>v.toLocaleString('en-US',{maximumFractionDigits:4});
     return metric(label+(changed?' *':''),format(x.values[key]),format(y.values[key]),changed);
    }).join('')}</tbody></table>`;
+  get('#casePrint').disabled=false;
  }
  function chooseB(index) {
   b.replaceChildren(new Option('Current inputs','live'));
@@ -370,6 +385,7 @@ function setupStrategyLibrary(body,id,load) {
   const {items}=library;
   panel.querySelector('#caseCount').textContent='('+items.length+')';
   get('#caseLibrary').hidden=!items.length;
+  get('#caseBackup').disabled=!items.length;
   a.replaceChildren(...items.map((item,i)=>new Option(item.name,String(i))));
   a.value=String(left);
   chooseB(right);
@@ -382,6 +398,50 @@ function setupStrategyLibrary(body,id,load) {
     'Cannot write browser storage. '+cause+' Your saved scenarios have not changed.';
   }
  }
+ const picker=get('#caseFile');
+ get('#caseImport').onclick=()=>picker.click();
+ bindScenarioImport(picker,panel,status,library,list,write);
+ get('#caseBackup').onclick=()=>write(()=>download(library.backup(),id+'-library-'+B.version));
+ get('#caseExport').onclick=()=>write(()=>download(library.backup(Number(a.value)),id+'-scenario-'+B.version));
+ get('#casePrint').onclick=()=>{
+  compare();
+  if (get('#casePrint').disabled) return;
+  const report=document.createElement('article');
+  report.id='scenarioReport';
+  report.className='strategy-report';
+  const edition=`NeoCloud Economics · ${esc(B.version)} · 36 months · USD`;
+  report.innerHTML=`<section>
+   <div class="label">${edition}</div>
+   <h1>${study.title} investment comparison</h1>
+   <p>${study.question}</p>
+   <div class="report-results"></div>
+   <p>Differences use unrounded cash flows. Funding covers the order and month-end balances. A higher NPV can still require additional funding.</p>
+   <p>Hypothetical inputs. Verify demand, performance and commercial terms before relying on these results.</p>
+  </section><section>
+   <div class="label">${edition}</div>
+   <h1>${study.title} assumptions</h1>
+   <p>An asterisk marks a changed input. The two columns use the selected options on page one.</p>
+   <div class="report-inputs"></div>
+   <h2>Operating assumptions</h2>
+   <p>${study.note} ${study.terms}</p>
+   <div class="report-method"></div>
+   <p>Model SHA-256 · ${esc(ENGINE)}</p>
+  </section>`;
+  // Freeze the visible pair and its exact labels, without controls or other saves.
+  const inputs=report.querySelector('.report-inputs');
+  for (const child of output.children) {
+   if (child.matches('h3,small')) continue;
+   const target=child.matches('table[aria-label="Scenario assumptions"]')?inputs:report.querySelector('.report-results');
+   target.append(child.cloneNode(true));
+  }
+  const headings=report.querySelectorAll('.report-results thead th');
+  inputs.querySelectorAll('thead th').forEach((th,i)=>{
+   if (i) th.textContent=headings[i].textContent;
+  });
+  const method=report.querySelector('.report-method');
+  for (const paragraph of body.querySelectorAll('#strategyMethod p')) method.append(paragraph.cloneNode(true));
+  printScenarioReport(report,status);
+ };
  save.onsubmit=e=>{
   e.preventDefault();
   if (!current) return;

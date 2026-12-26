@@ -372,3 +372,20 @@ dialog:has(#replay.paired) { width:min(800px,96vw) }
  .case-delta span{display:flex;justify-content:space-between;align-items:center;flex-basis:100%;gap:8px;flex-wrap:wrap}
  .case-delta b{font-size:16px}
 }
+
+.case-files{border-block:1px solid var(--rule);padding:14px 0;margin:14px 0}
+.case-files small{margin-top:10px}
+#caseLibrary>.line{margin:20px 0 12px}
+@media(max-width:680px){
+ .case-files button,#caseLibrary>.line button{width:100%}
+}
+@media print{
+ #scenarioReport.strategy-report .case-delta{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));color:var(--ink);background:none;padding:8pt 0;border-block:1pt solid var(--rule);font-size:9pt;margin:8pt 0}
+ #scenarioReport.strategy-report .case-delta span{display:block;overflow-wrap:anywhere}
+ #scenarioReport.strategy-report .case-delta b{font-size:12pt;color:var(--ink)}
+ #scenarioReport.strategy-report .warn{padding:5pt;border-left:2pt solid var(--down);background:none}
+ #scenarioReport.strategy-report .sub{font-size:9pt}
+ #scenarioReport.strategy-report tbody th{background:none;font-weight:500}
+ #scenarioReport.strategy-report .case-changed th{font-weight:700}
+ #scenarioReport.strategy-report p{line-height:1.35}
+}
