@@ -151,7 +151,9 @@ function compareProcurement(engine,book,fabric,service,a,b) {
       return {deposit,refund,due,balance,loss,rows,cash,profit,lowest,npv,feasible,
         firstRent:next.q.delay+1,gap,threshold};
     }
-    return {planned,late,other,expected,gap,leader,flip,paidMonth,payout,creditPV:payout*discount,requiredCredit,switchSupplier};
+    const canSwitch = !defaults.debt && !defaults.resale && planned.q.delay>=1 &&
+      ((side==='A'?b:a).slip ?? 0)<maxSlip;
+    return {planned,late,other,expected,gap,leader,flip,paidMonth,payout,creditPV:payout*discount,requiredCredit,canSwitch,switchSupplier};
   }
   return {first,second,change,lead,reversal,maxSlip,deliveryRisk,perNode,perMonth:perNode/annuity,
     siteStep:step(1),supportStep:step(annuity)};
@@ -212,6 +214,28 @@ function showProcurement() {
     <p>Compare project NPV over ${E.months} months at a ${hurdle}% annual return target. Select a decision to edit its assumptions.</p>
   </div>
   <section id="bidOverview" aria-label="Procurement decisions" tabindex="-1"></section>
+  <details class="panel" id="bidLibrary">
+    <summary>Save and compare scenarios <span id="scenarioCount"></span></summary>
+    <p class="sub">Saved only in this browser for edition ${esc(B.version)}. Clearing site data removes your saves. Use hypothetical terms and avoid confidential quotes.</p>
+    <form id="scenarioForm">
+      <label>Scenario name<input id="scenarioName" maxlength="60" required placeholder="e.g. Shorter delivery"></label>
+      <button>Save current inputs</button>
+    </form>
+    <div id="scenarioStatus" role="status"></div>
+    <div id="scenarioTools" hidden>
+      <div class="scenarioPair">
+        <label>Saved scenario<select id="savedScenario"></select></label>
+        <label>Compare with<select id="compareScenario"></select></label>
+      </div>
+      <div class="scenarioActions">
+        <button class="alt" id="openScenario">Load</button>
+        <button class="alt" id="copyScenario">Duplicate</button>
+        <button class="alt" id="updateScenario">Update from current</button>
+        <button class="link" id="deleteScenario">Delete</button>
+      </div>
+      <div id="scenarioResults"></div>
+    </div>
+  </details>
   <section id="buy" aria-label="Server offers">
     <div class="card">
       <div class="line"><h2>Cost per server</h2><button class="link" id="restoreBids">Reset example</button></div>
@@ -228,7 +252,7 @@ function showProcurement() {
       ${pair('deposit','Due at order','% of net price',100,100)}
       ${pair('slip','Extra delay','Whole months',0,0)}
       <p class="sub">Any remaining server balance is due at the end of month 1, even if launch slips. Separate delivery and site costs are due upfront. A delay leaves fewer months to earn rent.</p>
-      <p class="sub">Use only costs outside the net price and existing project budget. Included delivery adds $0. Values stay on this page and leave your simulator unchanged.</p>
+      <p class="sub">Use only costs outside the net price and existing project budget. Included delivery adds $0. Only saved scenarios persist. Your simulator stays unchanged.</p>
       <div class="bidOptions">
         <label>Network<select id="bidNetwork">${Object.entries(E.fabrics).map(([k,f])=>'<option value="'+k+'">'+f.name+'</option>').join('')}</select></label>
         <label>Service<select id="bidService"><option value="wholesale">Wholesale</option><option value="buy">License</option><option value="build">Build</option></select></label>
@@ -297,7 +321,9 @@ function showProcurement() {
     slip:get(side+'slip').valueAsNumber
   });
   let comparison;
+  const refreshScenarios = setupProcurementScenarios(get,update);
   function showOverview(side,risk,swap,unavailable=false) {
+    refreshScenarios();
     const {schedule,expected,confirmed,failures} = procurementSummary(comparison,side,risk,swap);
     const money = value=>usd(value,Math.abs(value)<100?2:0);
     function card(target,title,entry,detail,action) {
