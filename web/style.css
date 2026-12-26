@@ -171,3 +171,28 @@ footer{padding:16px 0 30px;border-top:1px solid var(--rule);font-size:13px;color
 
 #switchBid details { margin-top:18px }
 #switchBid summary { cursor:pointer; color:var(--blue) }
+
+#bidOverview,#buy,.decisionCard { scroll-margin-top:16px }
+#bidOverview { margin-bottom:20px }
+.decisionGrid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px }
+.decisionGrid button { display:flex; flex-direction:column; align-items:start; justify-content:start; text-align:left; background:white; border:1px solid var(--rule); border-radius:14px; color:var(--light); font-size:14px; font-weight:450; line-height:1.42; padding:18px; overflow-wrap:anywhere }
+.decisionGrid button:hover,.decisionGrid button:focus-visible { border-color:var(--blue); filter:none }
+.decisionGrid strong { font-size:clamp(21px,2vw,26px); color:var(--ink); letter-spacing:-.7px; margin:6px 0 2px }
+.decisionGrid .decisionNote { margin:12px 0; flex:1 }
+.decisionGrid .decisionLink { color:var(--blue); font-weight:650 }
+.decisionGrid button:nth-child(2) { background:var(--navy); color:#d2dff2 }
+.decisionGrid button:nth-child(2) .label { color:#83d3ff }
+.decisionGrid button:nth-child(2) strong { color:white }
+.decisionGrid button:nth-child(2) .decisionLink { color:#bded68 }
+.lateImpact { font-size:15px }
+.lateImpact b { color:var(--ink) }
+.bidBack { display:flex; margin-left:auto }
+@media(max-width:800px) {
+  .decisionGrid { grid-template-columns:1fr; gap:8px }
+  .decisionGrid button { display:grid; grid-template-columns:1fr auto; width:100%; padding:12px 14px }
+  .decisionGrid strong,.decisionGrid .decisionNote,.decisionGrid span:nth-child(3) { grid-column:1/-1 }
+  .decisionGrid strong { margin:3px 0 0 }
+  .decisionGrid .decisionLink { grid-area:1/2; font-size:13px }
+  .decisionGrid .decisionNote { margin:5px 0 0 }
+}
+.decisionAlert { grid-column:1/-1; margin-top:6px; background:#ffecd9; color:#88320b; padding:3px 7px; border-radius:5px; font-weight:650 }

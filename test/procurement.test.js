@@ -2,7 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const E = require('../economy/model');
 const {book} = require('../scripts/catalog');
-const {compareProcurement} = require('../web/procurement');
+const {compareProcurement,procurementSummary} = require('../web/procurement');
 
 const a = {price:600000,included:false,freight:2500,site:0,support:0};
 const b = {...a,price:565000,included:true};
@@ -287,4 +287,72 @@ test('switch validates refund terms and handles a zero deposit or unavailable re
   assert.deepEqual(risk.switchSupplier(0),risk.switchSupplier(100));
   for (const percent of [-1,0.5,101,NaN,Infinity]) assert.throws(()=>risk.switchSupplier(percent));
   assert.throws(()=>compare({...a,slip:10},b).deliveryRisk('B',2,50).switchSupplier(100));
+});
+
+test('overview separates the expected purchase from the confirmed decision and credit',()=>{
+  const c = compare(a,b);
+  const summary = (credit,chance=50)=>{
+    const r = c.deliveryRisk('B',2,chance,credit);
+    return procurementSummary(c,'B',r,r.switchSupplier(100));
+  };
+  const {schedule,expected,confirmed,failures} = summary(0);
+  assert.deepEqual(failures,[]);
+  assert.equal(schedule.winner,'Offer B');
+  close(schedule.margin,1242524.655753694);
+  assert.equal(schedule.reversal,2);
+  close(expected.margin,453801.06379555);
+  close(expected.impact,-1577447.183916288);
+  assert.equal(expected.flip,79);
+  assert.equal(confirmed.winner,'Wait for B');
+  close(confirmed.margin,444859.048411591);
+  assert.ok([schedule,expected,confirmed].every(x=>x.best<0));
+  const flip = summary(0,79);
+  assert.equal(flip.expected.winner,'Offer A');
+  assert.deepEqual(flip.confirmed,confirmed);
+  const paid = summary(11000);
+  assert.equal(paid.expected.payout,352000);
+  assert.equal(paid.expected.flip,null);
+  const pv = 352000/1.12**(5/12);
+  assert.equal(paid.expected.paidMonth,5);
+  close(paid.expected.creditPV,pv);
+  close(paid.expected.impact,expected.impact+pv);
+  close(paid.expected.margin,expected.margin+pv/2);
+  close(paid.confirmed.margin,confirmed.margin+pv);
+});
+
+test('overview tracks the selected side, individual funding failures, ties and missing results',()=>{
+  const c = compare({...b,deposit:20},a);
+  const r = c.deliveryRisk('A',4,50);
+  const s = procurementSummary(c,'A',r,r.switchSupplier(80));
+  assert.equal(s.schedule.winner,'Offer A');
+  assert.equal(s.confirmed.winner,'Switch to B');
+  assert.equal(s.confirmed.threshold,70);
+  close(s.confirmed.margin,386670.547554847);
+  const unfunded = procurementSummary(c,'A',r,r.switchSupplier(0));
+  assert.deepEqual(unfunded.failures.map(x=>x.label),['Switch to B']);
+  assert.ok(unfunded.confirmed.failed && !unfunded.expected.failed && !unfunded.schedule.failed);
+  assert.ok(unfunded.failures[0].lowest<0);
+  const stress = c.deliveryRisk('A',10,1);
+  assert.equal(procurementSummary(c,'A',stress).failures[0].label,'A late');
+  const tie = compare(a,a);
+  const tied = procurementSummary(tie,'B',tie.deliveryRisk('B',1,0));
+  assert.equal(tied.schedule.winner,null);
+  assert.equal(tied.expected.winner,null);
+  assert.equal(tied.confirmed,undefined);
+  assert.equal(procurementSummary(c,'A').expected,undefined);
+  assert.deepEqual(procurementSummary(null,'A'),{});
+});
+
+test('overview reconciles all nine paths with their detailed results',()=>{
+  for (const fabric of Object.keys(E.fabrics)) for (const service of ['wholesale','buy','build']) {
+    const c = compareProcurement(E,book,fabric,service,a,b);
+    const risk = c.deliveryRisk('A',3,65,7500,'missed');
+    const swap = risk.switchSupplier(60);
+    const s = procurementSummary(c,'A',risk,swap);
+    for (const [card,x,y] of [[s.schedule,c.first,c.second],[s.expected,risk.expected,risk.other],
+      [s.confirmed,risk.late,swap]]) {
+      close(card.margin,Math.abs(x.npv-y.npv));
+      close(card.best,Math.max(x.npv,y.npv));
+    }
+  }
 });
