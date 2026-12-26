@@ -46,7 +46,7 @@ function evaluateSavedBid(engine,book,values) {
   return {summary,a,b};
 }
 
-function scenarioBook(storage,key,validate) {
+function scenarioBook(storage,key,validate,fields=Object.keys(scenarioFields)) {
   let raw = storage.getItem(key);
   let items = raw===null?[]:JSON.parse(raw);
   const validName = name=>typeof name==='string' && name.length>0 && name.length<=60 && name.trim()===name;
@@ -103,8 +103,7 @@ function scenarioBook(storage,key,validate) {
       catch { throw Error('Choose a valid JSON scenario backup.'); }
       if (!exactFields(file,['format','scenarios']) || file.format!==key ||
           !Array.isArray(file.scenarios) || !file.scenarios.length)
-        throw Error('Choose a nonempty procurement backup from this edition and model.');
-      const fields = Object.keys(scenarioFields);
+        throw Error('Choose a nonempty backup from this edition and model for the current study.');
       const existing = new Map(items.map(item=>[item.name.toLowerCase(),item.values]));
       const pending = [];
       let renamed = 0;
@@ -133,6 +132,55 @@ function scenarioBook(storage,key,validate) {
       return {added,skipped,renamed,index};
     },
     remove(index){commit(items.filter((_,i)=>i!==index));}
+  };
+}
+
+function printScenarioReport(report,status) {
+  // Some browsers return from print() before preview has rendered.
+  const clean = ()=>{
+    report.remove();
+    window.removeEventListener('afterprint',clean);
+    window.removeEventListener('hashchange',clean);
+    window.removeEventListener('pointerdown',clean);
+    window.removeEventListener('keydown',clean);
+  };
+  document.body.append(report);
+  window.addEventListener('afterprint',clean);
+  window.addEventListener('hashchange',clean);
+  window.addEventListener('pointerdown',clean);
+  window.addEventListener('keydown',clean);
+  try { window.print(); } catch {
+    clean();
+    status.textContent = 'Print preview could not open in this browser.';
+  }
+}
+
+function bindScenarioImport(picker,panel,status,library,list,attempt) {
+  picker.onchange = async ()=>{
+    const file = picker.files[0];
+    picker.value = '';
+    if (!file) return;
+    if (file.size>backupLimit) {
+      status.textContent = 'Choose a JSON file up to 16 MiB.';
+      return;
+    }
+    let text;
+    try { text = await file.text(); }
+    catch { status.textContent = 'Could not read this file. Nothing was imported.'; return; }
+    if (!panel.isConnected) return;
+    attempt(()=>{
+      const result = library.restore(text,({added,renamed,skipped})=>confirm(
+        'Import '+added+' saved scenario(s)? '+renamed+' will get new names and '+skipped+
+        ' identical entries will be skipped. Existing saves and current inputs stay unchanged.'));
+      if (!result) {
+        status.textContent = 'Import cancelled.';
+      } else if (!result.added) {
+        status.textContent = 'All scenarios in this file are already saved.';
+      } else {
+        list(result.index);
+        status.textContent = 'Imported '+result.added+'. Renamed '+result.renamed+'. Skipped '+result.skipped+'. Current inputs are unchanged.';
+      }
+    });
   };
 }
 
@@ -232,23 +280,7 @@ function setupProcurementScenarios(get,update) {
         <tbody>${inputs}</tbody></table>
         <p>Model SHA-256 · ${esc(ENGINE)}</p>
       </section>`;
-      // Some browsers return from print() before preview has rendered.
-      const clean = ()=>{
-        report.remove();
-        window.removeEventListener('afterprint',clean);
-        window.removeEventListener('hashchange',clean);
-        window.removeEventListener('pointerdown',clean);
-        window.removeEventListener('keydown',clean);
-      };
-      document.body.append(report);
-      window.addEventListener('afterprint',clean);
-      window.addEventListener('hashchange',clean);
-      window.addEventListener('pointerdown',clean);
-      window.addEventListener('keydown',clean);
-      try { window.print(); } catch {
-        clean();
-        status.textContent = 'Print preview could not open in this browser.';
-      }
+      printScenarioReport(report,status);
     }
   }
   function list(index=0) {
@@ -278,32 +310,7 @@ function setupProcurementScenarios(get,update) {
   get('exportCase').onclick = ()=>attempt(()=>download(library.backup(left.selectedIndex),'procurement-scenario-'+B.version));
   const picker = get('scenarioFile');
   get('importCases').onclick = ()=>picker.click();
-  picker.onchange = async ()=>{
-    const file = picker.files[0];
-    picker.value = '';
-    if (!file) return;
-    if (file.size>backupLimit) {
-      status.textContent = 'Choose a JSON file up to 16 MiB.';
-      return;
-    }
-    let text;
-    try { text = await file.text(); }
-    catch { status.textContent = 'Could not read this file. Nothing was imported.'; return; }
-    if (!panel.isConnected) return;
-    attempt(()=>{
-      const result = library.restore(text,({added,renamed,skipped})=>confirm(
-        'Import '+added+' saved scenario(s)? '+renamed+' will get new names and '+skipped+
-        ' identical entries will be skipped. Existing saves and current inputs stay unchanged.'));
-      if (!result) {
-        status.textContent = 'Import cancelled.';
-      } else if (!result.added) {
-        status.textContent = 'All scenarios in this file are already saved.';
-      } else {
-        list(result.index);
-        status.textContent = 'Imported '+result.added+'. Renamed '+result.renamed+'. Skipped '+result.skipped+'. Current inputs are unchanged.';
-      }
-    });
-  };
+  bindScenarioImport(picker,panel,status,library,list,attempt);
   get('scenarioForm').onsubmit = event=>{
     event.preventDefault();
     attempt(()=>{
