@@ -152,7 +152,7 @@ test('higher added NPV can coexist with lower project NPV when the baseline chan
 });
 
 test('saved calculations equal the full explorer for every option including ties and shortfalls',()=>{
- for(const id of ['setup','network','cpu','inference','orchestration','recovery']){
+ for(const id of ['setup','network','cpu','inference','orchestration','recovery','buyer']){
   const inputs=strategyDefaults(id);
   if(id==='inference') Object.assign(inputs,{volume:5500000,fill:0});
   const result=run(id,inputs);
@@ -189,7 +189,7 @@ test('a stale tab or failed write cannot overwrite a saved strategy',()=>{
 });
 
 test('one or all strategy saves round trip across browsers, with results recomputed',()=>{
- for (const id of ['setup','network','cpu','inference','orchestration','recovery']) {
+ for (const id of ['setup','network','cpu','inference','orchestration','recovery','buyer']) {
   const source=library(scenarioStorage(),id);
   const inputs=strategyDefaults(id);
   const rows=run(id).rows;
@@ -323,4 +323,58 @@ test('recovery separates customer hours, contract terms and editable costs',()=>
  close(custom.rows[2].delta,-30-27*10);
  for (const bad of [{volume:17},{pattern:3},{uncapped:0.5},{cap:-1},{buildHours:4.01},{integrateHours:NaN}])
   assert.throws(()=>study(bad));
+});
+
+test('network buyer response starts off and only changes the served contract contribution',()=>{
+ const [ticket,self]=run('buyer').rows;
+ const base=engine.project(engine.params(book,{}),'sx');
+ const pv=Array.from({length:12},(_,i)=>1.12**(-(i+6)/12)).reduce((a,b)=>a+b);
+ close(ticket.served,3.86790586441026);
+ close(ticket.cash,base.cash+ticket.served*3000*12);
+ close(ticket.projectNPV,base.npv+ticket.served*3000*pv);
+ close(self.npv,-20000/1.12**0.25-500*pv);
+ close(self.delta,-26000);
+ assert.equal(self.buyer.benefit,0);
+ assert.equal(self.payback,null);
+ assert.deepEqual(run('buyer',{channel:1,response:1,shift:0}).rows,[ticket,self]);
+ for(const [shift,expected] of [[-5,-53823.07141851275],[5,-392.8698277893752]]){
+  const [same,scenario]=run('buyer',{response:1,shift}).rows;
+  close(same.projectNPV,ticket.projectNPV);
+  close(scenario.npv,expected);
+  close(scenario.projectNPV-ticket.projectNPV,expected);
+  close(scenario.buyer.benefit-scenario.buyer.cost,expected);
+  close(scenario.profit-ticket.profit,scenario.delta);
+  assert.equal(scenario.payback,shift>0?17:null);
+ }
+});
+
+test('buyer break-even uses capacity on each outcome and the first feasible 0.01 point step',()=>{
+ const model=changes=>run('buyer',{response:1,...changes}).rows[1];
+ assert.equal(model({}).buyer.threshold,5.1);
+ assert.ok(model({shift:5.09}).npv<0);
+ assert.ok(model({shift:5.1}).npv>=0);
+ for(const change of [{volume:0},{slots:0},{slots:1},{net:0},{baseRate:100}])
+  assert.equal(model(change).buyer.threshold,null);
+ assert.equal(model({volume:0,setup:0,monthly:0}).buyer.threshold,0);
+ // Two prospects, one slot. Probability of at least one acceptance is 1 - (1-p)^2.
+ const capped=model({volume:2,slots:1,baseRate:50,shift:25});
+ close(capped.buyer.ticket,0.75);
+ close(capped.served,0.9375);
+ close(model({slots:32,baseRate:20,shift:-20}).served,0);
+ close(model({slots:32,baseRate:20,shift:80}).served,20);
+});
+
+test('buyer scenarios reject out-of-range probabilities and hidden shifts on import',()=>{
+ const store=library(scenarioStorage(),'buyer');
+ const inputs={...strategyDefaults('buyer'),plan:1,planName:'Self-service'};
+ store.add('Cost only',inputs);
+ for (const change of [{shift:1},{response:1,shift:-20.01},{response:1,shift:80.01},
+                       {channel:2},{slots:33},{baseRate:101},{net:-1},{volume:0.5}]){
+  assert.throws(()=>run('buyer',change));
+  const file=JSON.parse(JSON.stringify(store.backup()));
+  file.scenarios[0].name='Invalid';
+  Object.assign(file.scenarios[0].values,change);
+  assert.throws(()=>store.restore(JSON.stringify(file),()=>true));
+ }
+ assert.equal(store.items.length,1);
 });
