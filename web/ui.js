@@ -119,7 +119,7 @@ function market(){
  const v=E.params(B);
  root.innerHTML=`<section class="hero"><div class="intro"><div class="label">US market &nbsp; / &nbsp; ${B.asOf} &nbsp; / &nbsp; USD</div>
  <h1>What does a B300 cluster cost?</h1><p>Trace each number behind a 32-server cloud. Compare network designs, test a wholesale offer and see when managed services pay off.</p>
- <div class="actions"><a class="primary" href="#sim">Run the simulation</a><a class="alt" href="#procurement">Compare server offers</a>${button('export','Download data','alt')}</div></div>${picture()}</section>
+ <div class="actions"><a class="primary" href="#sim">Run the simulation</a><a class="alt" href="#procurement">Compare server offers</a><a class="alt" href="#stress">Stress test</a>${button('export','Download data','alt')}</div></div>${picture()}</section>
  <div class="stats">
  ${stat('Compute purchase',short(v.server*32),'32 servers · before discounts')}
  ${stat('B300 server',short(v.server),'8 GPUs · supplier midpoint')}
@@ -200,7 +200,7 @@ function ledger(r){
  <tbody>${r.rows.map(a=>`<tr><td>${a.m}</td><td>${a.stage}</td>${[a.sales,a.op,a.fee,a.depreciation,a.int,a.principal,a.sale,a.profit,a.cash].map(n=>'<td>'+usd(n)+'</td>').join('')}</tr>`).join('')}</tbody></table></div>
  <p class="sub">Full forecast in USD. Depreciation begins at launch. Setup is expensed when committed. Sales are collected in the same month.</p>`;
 }
-function supplierButton(){return button('supplier','Run saved scenario','alt');}
+function supplierButton(){return button('supplier','Run saved scenario','alt')+'<a class="alt" href="#stress">Stress test</a>';}
 function compare(){
  const v=p(), sx=E.project(v,'sx'),q=sx.q;
  return `<div class="head"><div class="label">NeoCloud Tycoon &nbsp; / &nbsp; Founder & CEO</div><h1>Build your first 256-GPU cloud</h1>
@@ -278,6 +278,7 @@ function render(){
  const page=location.hash.slice(1)||'market';
  document.querySelectorAll('nav a').forEach(a=>a.classList.toggle('active',a.hash==='#'+(page==='study'?'market':page)));
  if(page==='sim')root.innerHTML=state.f?operate():compare();
+ else if(page==='stress')showStress();
  else if(page==='procurement')showProcurement();
  else if(page==='method')root.innerHTML=method();
  else market();

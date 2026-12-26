@@ -272,3 +272,34 @@ dialog:has(#replay.paired) { width:min(800px,96vw) }
   .paired #runPosition { padding:10px }
   .paired #runPosition strong { font-size:20px }
 }
+
+/* Wholesale stress test */
+#stressFilters{display:flex;flex-wrap:wrap;align-items:end;gap:12px;margin-top:24px}
+#stressFilters label{flex:1 1 150px;font-size:14px;color:var(--light)}
+#stressFilters select{display:block;width:100%;margin-top:4px;font-weight:600;font-size:15px}
+.stress-layout{display:grid;grid-template-columns:1.75fr 1fr;gap:16px}
+.stress-layout .card{margin:0;min-width:0}
+#stressMap{table-layout:fixed;border-collapse:separate;border-spacing:5px;font-size:14px;margin:18px 0}
+#stressMap th,#stressMap td{position:static;padding:0;text-align:center;background:none;border:0}
+#stressMap th:first-child{width:12%}
+#stressStatus{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+#stressMap .shortfall::after{content:"!";position:absolute;top:2px;right:4px;color:var(--navy);font:bold 12px/1 system-ui}
+#stressMap button{position:relative;width:100%;min-width:0;padding:0;min-height:50px;font-size:16px;border-radius:6px}
+#stressMap .up{background-color:#d8f6e9}
+#stressMap .down{background-color:#ffe6d8}
+#stressMap .shortfall{background-image:repeating-linear-gradient(135deg,transparent 0 5px,#14264312 5px 8px)}
+#stressMap [aria-pressed=true]{box-shadow:inset 0 0 0 3px var(--blue)}
+#stressMap button:focus-visible{outline-color:var(--navy)}
+#stressDetail h2{margin-top:8px}
+#stressDetail p{font-weight:650}
+#stressDetail h3{margin-top:20px}
+@media(max-width:940px){.stress-layout{grid-template-columns:1fr}}
+@media(max-width:600px){
+ #stressFilters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+ #stressFilters select{font-size:13px;padding:8px 22px 8px 6px;background-position:right 4px center}
+ #stressFilters button{grid-column:1/-1}
+ .stress-layout .card{padding:12px}
+ #stressMap{border-spacing:2px;font-size:clamp(11px,3vw,14px)}
+ #stressMap button{font-size:clamp(11px,3.1vw,15px);min-height:44px}
+ #stressDetail .row{font-size:14px}
+}
