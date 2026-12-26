@@ -21,7 +21,7 @@ function supplierRuns(engine,book,values) {
       if (r.fee) payments.push(['Service setup',-r.fee]);
       if (r.sale) payments.push(['Resale',r.sale]);
       if (r.int || r.principal) payments.push(['Debt service',-r.int-r.principal]);
-      payments.push(['Rent collected',r.sales],['Operating costs',-r.op]);
+      payments.push([r.stage==='Managed'?'Managed revenue':'Rent collected',r.sales],['Operating costs',-r.op]);
       months.push({...r,payments,writeOff:switching && r.m===1?swap.loss:0});
     }
     if (opening.q.debt) months[0].payments.push(['Loan proceeds',opening.q.debt]);
@@ -94,12 +94,13 @@ function openSupplierReplay(items,selected=0) {
       (current.writeOff?row('Cancellation write-off',usd(-current.writeOff)):'')+
       (current.depreciation?row('Depreciation',usd(-current.depreciation)):'')+
       amount('Monthly pre-tax profit',current.profit);
+    const managed = run.months.find(r=>r.stage==='Managed');
     const shortfall = run.months.find(r=>r.cash< -0.00001);
     get('runWarning').innerHTML = run.feasible?'':`<div class="warn">${shortfall?'Cash first falls below zero in month '+shortfall.m+'.':'The cash or power check fails.'} This forecast assumes operations continue.</div>`;
     get('runForecast').innerHTML = `
       <h3>36-month forecast</h3>
       ${amount('Minimum cash',run.lowest)+amount('End cash',run.months[E.months].cash)+amount('Pre-tax profit',run.profit)+amount('Project NPV',run.npv)}
-      <small>Dashed line marks zero cash. Depreciation and write-offs affect profit only. The saved service plan starts with wholesale rent in month ${run.firstRent}.</small>`;
+      <small>Dashed line marks zero cash. Depreciation and write-offs affect profit only. Wholesale rent starts in month ${run.firstRent}.${managed?' Managed service starts in month '+managed.m+'.':''}</small>`;
   }
   function choose() {
     const values = items[source.selectedIndex].values;
@@ -110,7 +111,7 @@ function openSupplierReplay(items,selected=0) {
     get('runTerms').textContent = E.fabrics[values.bidNetwork].name+' · '+service+' · '+values.riskSide+
       ' has a '+values.riskChance+'% chance of '+values.riskMonths+' extra month'+(values.riskMonths===1?'':'s')+
       (runs.length===3?' · Switching unavailable':'');
-    display(0);
+    display(slider.valueAsNumber);
   }
   source.onchange = choose;
   path.onchange = slider.oninput = ()=>display(slider.valueAsNumber);

@@ -74,3 +74,14 @@ test('infeasible forecasts stay flagged, unavailable switches are omitted and in
   assert.equal(runs({Aslip:10}).length,3);
   assert.throws(()=>runs({riskMonths:-1}));
 });
+
+test('a first-month launch cannot be cancelled and the late path stays idle until its own launch',()=>{
+  const immediate = {...book,inputs:book.inputs.map(x=>x.id==='sxDelay'?{...x,value:0}:x)};
+  const paths = supplierRuns(E,immediate,base);
+  assert.equal(paths.length,3);
+  assert.equal(paths[1].firstRent,1);
+  assert.ok(paths[1].months[1].sales>0);
+  assert.equal(paths[2].firstRent,3);
+  assert.equal(paths[2].months[1].sales,0);
+  assert.equal(paths[2].months[1].depreciation,0);
+});

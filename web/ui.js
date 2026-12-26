@@ -200,11 +200,12 @@ function ledger(r){
  <tbody>${r.rows.map(a=>`<tr><td>${a.m}</td><td>${a.stage}</td>${[a.sales,a.op,a.fee,a.depreciation,a.int,a.principal,a.sale,a.profit,a.cash].map(n=>'<td>'+usd(n)+'</td>').join('')}</tr>`).join('')}</tbody></table></div>
  <p class="sub">Full forecast in USD. Depreciation begins at launch. Setup is expensed when committed. Sales are collected in the same month.</p>`;
 }
+function supplierButton(){return button('supplier','Run saved scenario','alt');}
 function compare(){
  const v=p(), sx=E.project(v,'sx'),q=sx.q;
  return `<div class="head"><div class="label">NeoCloud Tycoon &nbsp; / &nbsp; Founder & CEO</div><h1>Build your first 256-GPU cloud</h1>
  <p>You have <b>${short(v.budget)}</b> in equity and no hardware. Order 32 HGX B300 servers and choose a network. Your goal is to recover the investment over 36 months. You’ll start by renting bare servers, then decide whether to sell managed services.</p></div>
- <div class="actions">${button('edit:server','Edit prices and financing') + button('edit:capacity','Size the facility','alt') +button('edit:reserved','Set rental terms','alt')}<a class="alt" href="#procurement">Compare server offers</a></div>
+ <div class="actions">${button('edit:server','Edit prices and financing') + button('edit:capacity','Size the facility','alt') +button('edit:reserved','Set rental terms','alt')}<a class="alt" href="#procurement">Compare server offers</a>${supplierButton()}</div>
  <div class="stats">${stat('Net server cost',short(q.servers),v.discount+'% purchase discount')+stat('IT capacity',fmt(v.capacity)+' kW',fmt(q.peak)+' kW design demand')+stat('Wholesale price',usd(v.reserved*(1-v.haircut/100),2),v.fill+'% of hours sold')+stat('Financing',v.debt+'% debt',v.apr+'% annual interest')}</div>
  ${v.capacity<q.peak?'<div class="warn">Reserve at least '+q.peak+' kW of IT capacity to continue.</div>':''}
  <h2>Choose a compute network</h2><p>Compare the entire project on the same wholesale terms. Review each offer before committing capital.</p>
@@ -249,7 +250,7 @@ function operate(){
  return `<div class="head"><div class="label">Northstar Compute / Month ${m} of 36 / ${f.name}${time}</div><h1>${mode}</h1><p>${prompt}</p></div>
  <div class="stats">${stat('Available cash',short(cash),'Starting equity '+short(v.budget))+stat('Month '+(m||1)+' rent',short((a||next).sales),m?'Collected':'Forecast')+stat('Monthly pre-tax profit',short((a||next).profit),'Includes depreciation',tone((a||next).profit))+stat('36-month forecast',short(r.profit),'Pre-tax profit',tone(r.profit))}</div>
  <div class="actions">${end?'':button('advance:1','Run one month')+button('advance:'+(m<=r.q.delay?r.q.delay+1-m:Math.min(6,36-m)),m<=r.q.delay?'Collect first rent':'Run up to six months','alt')}
- ${button('edit:server','Inputs','alt')+button('reset','New company','link')}</div>
+ ${button('edit:server','Inputs','alt')+supplierButton()+button('reset','New company','link')}</div>
  ${a?`<div class="card"><h3>Month ${m} · ${a.stage}</h3>
  ${row('Billed hours × rate',fmt(a.volume)+' × '+usd(a.rate,2))+row('Rent collected',usd(a.sales))+row('Operating expenses',usd(a.op))+row('Debt service',usd(a.int+a.principal))+(a.fee?row('Software setup',usd(a.fee)):'')+(end?row('Resale',usd(a.sale)):'')+row('Cash change',usd(a.net),tone(a.net))}
  <small>Average site draw ${fmt(a.kw)} kW including cooling. ${usd(a.energy)} of electricity is in operating expenses. Depreciation of ${usd(a.depreciation)} affects profit only.</small></div>`:''}
@@ -276,10 +277,7 @@ function method(){
 function render(){
  const page=location.hash.slice(1)||'market';
  document.querySelectorAll('nav a').forEach(a=>a.classList.toggle('active',a.hash==='#'+(page==='study'?'market':page)));
- if(page==='sim'){
-   root.innerHTML=state.f?operate():compare();
-   root.querySelector('.actions').insertAdjacentHTML('beforeend',button('supplier','Run saved scenario','alt'));
- }
+ if(page==='sim')root.innerHTML=state.f?operate():compare();
  else if(page==='procurement')showProcurement();
  else if(page==='method')root.innerHTML=method();
  else market();
