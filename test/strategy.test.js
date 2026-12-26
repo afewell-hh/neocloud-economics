@@ -1,0 +1,106 @@
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const engine=require('../economy/model');
+const {book}=require('../scripts/catalog');
+const {strategyComparison,strategyDefaults}=require('../web/strategy');
+
+const run=(id,changes={})=>strategyComparison(engine,book,id,{...strategyDefaults(id),...changes});
+const close=(a,b)=>assert.ok(Math.abs(a-b)<1e-5,`${a} differs from ${b}`);
+const ranges=result=>result.bands.map(b=>[b.start,b.end,b.label]);
+
+// The independent calculations in docs/research provide the rounded anchors.
+for (const [id,index,npvs,delta,payback,cash,low,profit,projectNPV] of [
+ ['setup',2,[0,32906,38102,30776],46650,6,19618825,2289599,-5381175,-8034581],
+ ['network',1,[0,47161,44757],58390,9,19565285,2282099,-5434715,-8080055],
+ ['cpu',2,[0,21140,49270,1539,-93924],66315,16,19638490,2252099,-5361510,-8023412],
+ ['inference',2,[0,178887,280943],354312,10,19926487,2294099,-5073513,-7791740]
+]) {
+ test(id+' reproduces the paper and keeps its baseline separate',()=>{
+  const before=JSON.stringify(book);
+  const {rows,leaders}=run(id);
+  assert.equal(JSON.stringify(book),before);
+  assert.deepEqual(rows.map(r=>Math.round(r.npv)),npvs);
+  const r=rows[index];
+  assert.deepEqual(leaders,[r]);
+  assert.deepEqual([r.delta,r.payback,r.cash,r.low,r.profit,r.projectNPV].map(Math.round),
+    [delta,payback,cash,low,profit,projectNPV]);
+  for (const option of rows) {
+   close(option.projectNPV-rows[0].projectNPV,option.npv);
+   close(option.cash-rows[0].cash,option.delta);
+   close(option.profit+25000000,option.cash);
+  }
+ });
+}
+
+test('server setup volume and support cost can change the choice',()=>{
+ assert.deepEqual(ranges(run('setup')),[[0,0,'Customer setup'],[1,10,'Manual'],[11,32,'License']]);
+ assert.equal(run('setup',{license:1189.42}).label,'License');
+ assert.equal(run('setup',{license:1189.43}).label,'Manual');
+ assert.equal(run('setup',{fee:0}).label,'Customer setup');
+ assert.equal(run('setup').rows[1].payback,3);
+});
+
+test('handoffs charge template costs even before activation and recover only sold hours',()=>{
+ const baseline=engine.project(engine.params(book),'sx');
+ close(run('network').rows[0].cash,baseline.cash-34*8*3*80);
+ for (const [share,label] of [[0,'Templates'],[8.87,'Templates'],[8.88,'Build'],[23.43,'Build'],[23.44,'License']])
+  assert.equal(run('network',{share}).label,label);
+ assert.equal(run('network',{wage:0,share:47.22}).label,'Templates');
+ assert.equal(run('network',{wage:0,share:47.23}).label,'License');
+});
+
+test('CPU peak forces overflow despite spare monthly capacity',()=>{
+ const burst=run('cpu',{duty:50});
+ assert.deepEqual(ranges(burst),[[0,45,'GPU only'],[46,117,'Partner only'],[118,233,'4 hosts'],[234,256,'8 hosts']]);
+ assert.equal(burst.rows[2].overflow,23360);
+ assert.equal(Math.round(burst.rows[2].npv),20196);
+ assert.equal(run('cpu',{duty:50,partner:0.0458}).label,'2 hosts');
+ assert.equal(run('cpu',{volume:0}).label,'GPU only');
+});
+
+test('inference counts each request and exposes ties and unmet thresholds',()=>{
+ assert.deepEqual(ranges(run('inference')),[
+  [0,5499999,'Fixed hosting'],[5500000,5500000,'Fixed hosting / Metered'],[5500001,12000000,'Metered']
+ ]);
+ assert.equal(run('inference',{volume:5500000}).leaders.length,2);
+ assert.equal(run('inference',{input:0,output:0}).bands.length,1);
+ for (const [fill,n] of [[60,3610027],[85,4623586],[100,5231721]]) {
+  const options={fill,fixed:0};
+  assert.equal(run('inference',{...options,volume:n-1}).label,'Wholesale');
+  assert.equal(run('inference',{...options,volume:n}).label,'Metered');
+  assert.equal(run('inference',options).bands[1].start,n);
+ }
+ assert.equal(Math.round(run('inference',{volume:0}).rows[2].npv),-943729);
+});
+
+test('invalid field values cannot produce rankings',()=>{
+ for (const [id,values] of [['setup',{volume:0.5}],['cpu',{duty:75}],['network',{share:101}],
+   ['inference',{busy:0}],['setup',{fee:NaN}],['cpu',{partner:-1}],['network',{wage:Infinity}]])
+  assert.throws(()=>run(id,values),/needs a value/);
+});
+
+test('funding is checked against the whole project even when the service adds value',()=>{
+ const result=run('inference',{fill:0});
+ assert.ok(result.leaders[0].npv>0);
+ assert.ok(result.leaders[0].low<0);
+});
+
+test('independent discounted cash streams match to the cent',()=>{
+ const cases=[
+  ['setup',2,4500,4,()=>1550],
+  ['network',1,12000,4,rate=>384*(rate-0.15341015625)],
+  ['cpu',2,42000,3,()=>70080*0.065-1250-119.455375],
+  ['inference',1,40000,6,rate=>44000-7000-134.387296875-4964*rate]
+ ];
+ for (const [id,i,setup,start,flow] of cases) {
+  const r=run(id).rows[i];
+  let cash=-setup, npv=-setup/1.12**((id==='inference'?3:2)/12);
+  for(let m=start;m<=36;m++){
+   const amount=flow(m<=14?6.30:m<=26?5.67:5.103);
+   cash+=amount;
+   npv+=amount/1.12**(m/12);
+  }
+  close(r.delta,cash);
+  close(r.npv,npv);
+ }
+});
