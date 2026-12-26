@@ -156,7 +156,40 @@ function compareProcurement(engine,book,fabric,service,a,b) {
   return {first,second,change,lead,reversal,maxSlip,deliveryRisk,perNode,perMonth:perNode/annuity,
     siteStep:step(1),supportStep:step(annuity)};
 }
-if (typeof module!=='undefined') module.exports = {compareProcurement};
+// These are separate decisions. The expected case never assumes a later
+// switch, and the confirmed delay is never weighted by its probability.
+function procurementSummary(comparison,side,risk,swap) {
+  const summary = {};
+  if (!comparison) return summary;
+  const decision = (winner,gap,x,y)=>({
+    winner,margin:Math.abs(gap),best:Math.max(x.npv,y.npv)
+  });
+  const {lead,change,first,second,reversal} = comparison;
+  summary.schedule = {
+    ...decision(lead && 'Offer '+lead,change,first,second),reversal
+  };
+  const cases = [['Offer A',first],['Offer B',second]];
+  if (risk) {
+    const {leader,gap,expected,other,planned,late,flip,payout} = risk;
+    summary.expected = {
+      ...decision(leader && 'Offer '+leader,gap,expected,other),
+      flip,payout,impact:late.npv-planned.npv,months:late.q.delay-planned.q.delay
+    };
+    cases.push([side+' late',late]);
+    if (swap) {
+      const alternative = side==='A'?'B':'A';
+      const choice = swap.gap>0?'Switch to '+alternative:'Wait for '+side;
+      summary.confirmed = {
+        ...decision(Math.abs(swap.gap)<0.005?null:choice,swap.gap,late,swap),
+        threshold:swap.threshold,deposit:swap.deposit
+      };
+      cases.push(['Switch to '+alternative,swap]);
+    }
+  }
+  summary.failures = cases.filter(([,r])=>!r.feasible).map(([label,r])=>({label,lowest:r.lowest}));
+  return summary;
+}
+if (typeof module!=='undefined') module.exports = {compareProcurement,procurementSummary};
 
 function showProcurement() {
   const defaults = E.params(B);
@@ -172,9 +205,10 @@ function showProcurement() {
   root.innerHTML = `
   <div class="head">
     <div class="label">Procurement &nbsp; / &nbsp; ${nodes} HGX B300 servers &nbsp; / &nbsp; USD</div>
-    <h1>Which server offer costs less?</h1>
-    <p>See when a later launch or higher costs erase a price advantage over ${E.months} months.</p>
+    <h1>Which server offer leads?</h1>
+    <p>Compare project NPV over ${E.months} months at a ${hurdle}% annual return target. Select a decision to edit its assumptions.</p>
   </div>
+  <section id="bidOverview" aria-label="Procurement decisions" tabindex="-1"></section>
   <section id="buy">
     <div class="card">
       <div class="line"><h2>Cost per server</h2><button class="link" id="restoreBids">Reset example</button></div>
@@ -260,11 +294,59 @@ function showProcurement() {
     slip:get(side+'slip').valueAsNumber
   });
   let comparison;
+  function showOverview(side,risk,swap) {
+    const {schedule,expected,confirmed,failures} = procurementSummary(comparison,side,risk,swap);
+    const money = value=>usd(value,Math.abs(value)<100?2:0);
+    function card(target,title,entry,detail,action) {
+      const result = !entry?'Check inputs':entry.winner?entry.winner+' by '+money(entry.margin):'Tied to the cent';
+      return `<button type="button" data-jump="${target}">
+        <span class="label">${title}</span>
+        <strong>${result}</strong>
+        ${entry?`<span>Best NPV ${money(entry.best)} · ${entry.best<0?'Below target':'Meets target'}</span>`:''}
+        <span class="decisionNote">${detail}</span>
+        <span class="decisionLink">${action} ↓</span>
+      </button>`;
+    }
+    const plannedNote = !schedule?'Check both offers.':!schedule.winner?'Neither offer leads.':
+      schedule.reversal?`${schedule.winner} falls behind after ${schedule.reversal} more month${schedule.reversal===1?'':'s'} of delay.`:
+        'No reversal within the delay limit.';
+    const riskNote = !expected?'Check offers and delay terms.':
+      `${side} · ${get('riskChance').valueAsNumber}% chance of ${expected.months} extra month${expected.months===1?'':'s'}.`+
+      (expected.flip?` The lead flips at ${expected.flip}% delay risk.`:schedule.winner?' No reversal through 100%.':'');
+    const switchNote = !confirmed?'Check offers, delay and refund terms.':!confirmed.deposit?'No deposit to recover.':
+      `${get('refundPercent').valueAsNumber}% refund.`+(confirmed.threshold===null?' Even a full refund cannot put switching ahead.':
+        confirmed.threshold===0?' Switching leads even without a refund.':` Switching leads from ${confirmed.threshold}%.`);
+    const overview = get('bidOverview');
+    overview.innerHTML = `<div class="decisionGrid">
+      ${card('buy','On schedule',schedule,plannedNote,'Edit offers')}
+      ${card('deliveryRisk','Expected with risk',expected,riskNote,'Edit risk and credit')}
+      ${card('switchBid','Delay confirmed',confirmed,switchNote,'Edit refund')}
+    </div>
+    ${expected?`<p class="lateImpact">If ${side} is late, its NPV ${expected.impact<0?'falls':'rises'} by <b>${money(Math.abs(expected.impact))}</b> vs plan${expected.payout?', including '+money(expected.payout)+' in credits':' with no late credit'}.</p>`:''}
+    ${failures?.length?`<p class="warn">Cash or power check failed · ${failures.map(({label,lowest})=>
+      label+(lowest<0?' ('+money(-lowest)+' cash shortfall)':'')).join(' · ')}</p>`:''}`;
+  }
+  // Keep navigation within this page so edited offers survive the jump.
+  for (const id of ['buy','deliveryRisk','switchBid']) {
+    const section = get(id);
+    section.tabIndex = -1;
+    section.insertAdjacentHTML('afterend','<button class="link bidBack" data-jump="bidOverview">↑ Back to decisions</button>');
+  }
+  function jump(event) {
+    const button = event.target.closest('[data-jump]');
+    if (!button) return;
+    const target = get(button.dataset.jump);
+    target.focus({preventScroll:true});
+    target.scrollIntoView({block:'start'});
+  }
+  get('bidOverview').onclick = jump;
+  for (const button of root.querySelectorAll('.bidBack')) button.onclick = jump;
   function updateSwitch(side,risk) {
     const panel = get('switchResult'), button = get('refundTest'), input = get('refundPercent');
     input.oninput = ()=>updateSwitch(side,risk);
     button.hidden = true;
     if (!risk) {
+      showOverview(side,null,null);
       panel.textContent = 'Correct the offer and delay inputs above to compare cancellation.';
       return;
     }
@@ -272,9 +354,11 @@ function showProcurement() {
     try {
       swap = risk.switchSupplier(input.valueAsNumber);
     } catch (err) {
+      showOverview(side,risk,null);
       panel.textContent = err.message;
       return;
     }
+    showOverview(side,risk,swap);
     const {late} = risk;
     const {gap,threshold} = swap;
     const row = (label,x,y)=>`<tr><th scope="row">${label}</th><td>${x}</td><td>${y}</td></tr>`;
