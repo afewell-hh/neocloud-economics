@@ -188,7 +188,7 @@ function setupProcurementScenarios(get,update) {
     refresh();
     status.textContent = 'Updated '+name+'.';
   });
-  get('openScenario').onclick = ()=>{
+  get('openScenario').onclick = ()=>attempt(()=>{
     const {name,values} = library.items[left.value];
     const edits = current();
     if (!matches(edits,loaded) && !matches(edits,values) && !library.items.some(item=>matches(item.values,edits)) &&
@@ -197,6 +197,7 @@ function setupProcurementScenarios(get,update) {
       const el = get(id);
       if (el.type==='checkbox') el.checked = values[id];
       else {
+        // Let update() capture the restored quote before zeroing included delivery.
         if (id.endsWith('freight')) el.disabled = false;
         el.value = values[id];
       }
@@ -204,8 +205,8 @@ function setupProcurementScenarios(get,update) {
     right.value = '';
     update();
     loaded = current();
-    status.textContent = 'Loaded '+name+'. Edits stay separate until you save or update.';
-  };
+    status.textContent = 'Loaded '+name+'. Comparing with current inputs. Edits stay separate until you save or update.';
+  });
   get('deleteScenario').onclick = ()=>attempt(()=>{
     const name = library.items[left.value].name;
     if (!confirm('Delete “'+name+'” from this browser?')) return;
@@ -214,8 +215,11 @@ function setupProcurementScenarios(get,update) {
     status.textContent = 'Deleted '+name+'. Current inputs are unchanged.';
   });
   left.onchange = right.onchange = ()=>{
-    if (left.value===right.value) right.value = '';
     status.textContent = '';
+    if (left.value===right.value) {
+      right.value = '';
+      status.textContent = 'You selected the same scenario twice. Comparing with current inputs instead.';
+    }
     refresh();
   };
   panel.ontoggle = refresh;
