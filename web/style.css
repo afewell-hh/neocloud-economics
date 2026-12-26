@@ -343,3 +343,32 @@ dialog:has(#replay.paired) { width:min(800px,96vw) }
  .strategy-axis i{top:3px;height:10px}
  #strategyDetail .row{font-size:14px;flex-wrap:wrap;gap:4px}
 }
+
+/* Saved service scenarios */
+#caseCount{color:var(--blue)}
+#caseStatus{overflow-wrap:anywhere;font-size:14px}
+#caseStatus:empty{display:none}
+.case-actions,.case-delta{display:flex;gap:12px;align-items:end;flex-wrap:wrap;margin:16px 0}
+.case-actions label{flex:1 1 185px;min-width:0;color:var(--light);font-size:14px}
+.case-actions input,.case-actions select{display:block;width:100%;margin-top:4px;font-size:16px}
+#caseDelete{color:var(--down)}
+.case-delta{background:var(--navy);color:white;padding:16px;border-radius:10px;font-size:14px}
+.case-delta span{flex:1 1 180px}
+.case-delta b{display:block;font-size:20px}
+.case-delta b.up{color:#bded68}
+.case-delta b.down{color:#ffbb9a}
+#caseResults table{table-layout:fixed;margin:10px 0 20px}
+#caseResults th,#caseResults td{position:static;padding:8px;overflow-wrap:anywhere;white-space:normal}
+#caseResults tbody th{font-weight:500;background:none}
+#caseResults .case-changed{background:#eaf0ff;color:#143da6}
+@media(max-width:680px){
+ #caseSave button,.case-actions label{flex-basis:100%}
+ #caseResults tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));border-bottom:1px solid var(--rule)}
+ #caseResults table,#caseResults tbody,#caseResults thead{display:block}
+ #caseResults th,#caseResults td{padding:5px 3px;font-size:13px;border:none;text-align:left}
+ #caseResults th:first-child{grid-column:1/-1;color:var(--light);font-size:12px}
+ #caseResults thead th:first-child{display:none}
+ #caseResults td:last-child,#caseResults th:last-child{text-align:right}
+ .case-delta span{display:flex;justify-content:space-between;align-items:center;flex-basis:100%;gap:8px;flex-wrap:wrap}
+ .case-delta b{font-size:16px}
+}
