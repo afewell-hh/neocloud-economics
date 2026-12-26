@@ -66,6 +66,19 @@ const serviceStudies = {
    build:['Build setup ($)',50000,0,5000000,0.01],buildOps:['Build ($/mo)',900,0,500000,0.01],
    buildHours:['Build hours / incident',0.5,0,4,0.01]
   }
+ },
+ buyer:{
+  title:'Network self-service',question:'Would more buyers choose self-service?',
+  note:'Compare a network change requested by ticket with the same change through a portal or API. Keep isolation, delivery time, price and support identical. Buyer response is unknown. Start with costs alone.',
+  terms:'One group of independent, equally likely prospects decides in month 6. Win rate means acceptance before capacity limits. Each served contract replaces one node of wholesale rental for months 6–17. Enter monthly contribution after delivery costs and displaced wholesale margin. Both offers include this contribution. Self-service adds setup in month 3 and fixed operations in months 6–17 only. No renewals or separate labor savings. Do not add the network segmentation results.',
+  fields:{
+   volume:['Qualified opportunities',20,0,100,1],slots:['Available nodes',6,0,32,1],
+   baseRate:['Ticket win rate (%)',20,0,100,0.01],net:['Net $ / deal / month',3000,0,100000,0.01],
+   channel:['Self-service channel',0,0,1,1,['Portal','API']],
+   setup:['Extra setup ($)',20000,0,5000000,0.01],monthly:['Extra cost ($/month)',500,0,500000,0.01],
+   response:['Buyer response',0,0,1,1,['Off · costs only','Test my assumption']],
+   shift:['Win-rate change (percentage points)',0,-100,100,0.01]
+  }
  }
 };
 
@@ -81,6 +94,39 @@ function validateStrategyInputs(id,values) {
   if (!Number.isFinite(v)||v<min||v>max||Math.abs(v/step-Math.round(v/step))>1e-7)
    throw Error(`${label} needs a value from ${min} to ${max} in steps of ${step}.`);
  }
+ if (id==='buyer') {
+  const rate=Math.round((values.baseRate+values.shift)*100);
+  if (rate<0 || rate>10000 || (!values.response && values.shift!==0))
+   throw Error('Keep the resulting win rate between 0% and 100% and use zero change when response is off.');
+ }
+}
+
+// Expected min(acceptances, slots). Each prospect wins with probability p.
+// For each remaining capacity k, a win earns one deal and leaves k-1 slots.
+function servedDeals(count,slots,p) {
+ const served=Array(Math.min(count,slots)+1).fill(0);
+ for (let i=0;i<count;i++) {
+  for (let k=served.length-1;k>0;k--)
+   served[k]+=p*(1+served[k-1]-served[k]);
+ }
+ return served.at(-1);
+}
+
+function buyerCase(v,discount) {
+ const base=Math.round(v.baseRate*100);
+ const deals=bp=>servedDeals(v.volume,v.slots,bp/10000);
+ const ticket=deals(base),self=deals(base+Math.round(v.shift*100));
+ const weight=discount.slice(5,17).reduce((a,b)=>a+b,0);
+ const cost=v.setup*discount[2]+v.monthly*weight;
+ const value=count=>(count-ticket)*v.net*weight;
+ // Search the same 0.01 percentage-point grid the user can enter.
+ let lo=base,hi=10001;
+ while (lo<hi) {
+  const mid=Math.floor((lo+hi)/2);
+  if (value(deals(mid))>=cost) hi=mid;
+  else lo=mid+1;
+ }
+ return {ticket,self,cost,benefit:value(self),threshold:lo>10000?null:(lo-base)/100};
 }
 
 // Month 3 starts the first two-month pair. Preserve the same incident total.
@@ -95,7 +141,7 @@ function strategyComparison(engine,book,id,values,includeBands=true) {
  const p=engine.params(book,id==='inference'?{fill:values.fill}:{});
  const base=engine.project(p,'sx');
  const power=p.power*(1-p.idle/100)*p.pue*p.energy;
- const decision=['inference','orchestration','recovery'].includes(id)?3:2;
+ const decision=['inference','orchestration','recovery','buyer'].includes(id)?3:2;
  const discount=base.rows.map(r=>(1+p.hurdle/100)**(-r.m/12));
 
  function run(n) {
@@ -129,6 +175,17 @@ function strategyComparison(engine,book,id,values,includeBands=true) {
    add('Templates',0,Infinity);
    add('License',12000,4,r=>extra(r)+n*2.5*v.wage-v.license);
    add('Build',40000,6,r=>extra(r)+n*2.75*v.wage-600);
+  } else if (id==='buyer') {
+   const result=buyerCase(v,discount);
+   const active=m=>m>=6 && m<=17;
+   // Common ticket contribution adds to wholesale. Only the difference
+   // in expected served deals belongs in the self-service increment.
+   baselineCost=r=>active(r.m)?-result.ticket*v.net:0;
+   add('Ticket',0,Infinity);
+   add('Self-service',v.setup,6,r=>active(r.m)?(result.self-result.ticket)*v.net-v.monthly:0);
+   rows[0].served=result.ticket;
+   rows[1].served=result.self;
+   for (const row of rows) row.buyer=result;
   } else if (id==='cpu') {
    add('GPU only',0,Infinity);
    for (const hosts of [0,2,4,8]) {
@@ -184,7 +241,7 @@ function strategyComparison(engine,book,id,values,includeBands=true) {
   const leaders=rows.filter(r=>top-r.npv<1e-6);
   return {rows,leaders,label:leaders.map(r=>r.name).join(' / ')};
  }
- if (!includeBands) return run(values.volume);
+ if (!includeBands || id==='buyer') return run(values.volume);
  const bands=[];
  const max=study.fields.volume[3];
  function append(start,end) {
@@ -232,6 +289,18 @@ function strategySnapshot(engine,book,id,values) {
 
 if (typeof module!=='undefined') module.exports={strategyDefaults,strategyComparison,strategyLibrary,strategySnapshot};
 
+function buyerThreshold({threshold}) {
+ return threshold===null?'Unreachable':threshold===0?'No increase needed':'+'+fmt(threshold,2)+' percentage points';
+}
+
+function buyerResearch() {
+ return `<section class="card"><div class="label">Research note · Reviewed December 26, 2026</div>
+  <h2>What would make a buyer switch?</h2>
+  <p>A portal lets an engineer initiate a change. An API can let a deployment pipeline do it. A ticket can give someone the reassurance of human review. Check whether each route offers clear status, rollback and escalation. If an API is mandatory for procurement, evaluate that segment separately.</p>
+  <p><a href="https://dora.dev/capabilities/platform-engineering/">DORA’s platform engineering guidance</a> links clear feedback about task outcomes to better developer experience in its <a href="https://dora.dev/survey/">2025 survey</a>. Google Cloud runs DORA. This association concerns internal platforms and does not estimate GPU cloud purchases or a price premium.</p>
+  <p><strong>Test locally.</strong> Define qualified opportunities before showing the offer. Compare like buyers in the same period, ideally assigning equally deliverable offers at random. Track accepted offers, capacity refusals and signed contracts separately. Record bundled changes, timing and sample uncertainty before attributing any difference to the interface.</p></section>`;
+}
+
 function showStrategy() {
  const studies=Object.entries(serviceStudies);
  const selections={};
@@ -252,12 +321,15 @@ function showStrategy() {
   body.innerHTML=`<section class="card">
    <div class="line"><h2>${study.question}</h2><button class="link" id="strategyReset">Reset this study</button></div>
    <p class="sub">${study.note}</p>
+   ${id==='network'?'<button type="button" class="link" id="buyerLink">Explore buyer response to self-service →</button>':''}
+   ${id==='buyer'?'<p class="sub">Model one group of prospects and twelve months of service. Each deal uses one node. Enter net contribution after delivery costs and displaced wholesale margin. Only your inputs change the result when switching between portal and API.</p>':''}
    <form id="strategyInputs" data-service="${id}">${Object.entries(study.fields).map(([key,[label,,min,max,step,options]])=>{
     const value=scenarios[id][key];
     const control=options
      ? `<select name="${key}">${options.map((s,i)=>`<option value="${i}" ${i===value?'selected':''}>${s}</option>`).join('')}</select>`
      : `<input name="${key}" type="number" required min="${min}" max="${max}" step="${step}" value="${value}">`;
-    return `<label>${label}${control}</label>`;
+    const threshold=id==='buyer' && key==='response'?'<div id="buyerThreshold" role="status"></div>':'';
+    return threshold+`<label>${label}${control}</label>`;
    }).join('')}</form>
    <small>Illustrative inputs · Edits leave your simulator and saved copies unchanged.</small>
    <div role="alert" class="down" id="strategyError"></div>
@@ -267,10 +339,16 @@ function showStrategy() {
    <div id="caseTools"></div><p role="status" id="caseStatus"></p>
   </details>
   <div id="strategyResults"></div>
+  ${id==='buyer'?buyerResearch():''}
   ${fold('Assumptions and calculation',`<p>${study.terms}</p><div id="strategyMethod">
    <p>Spectrum-X · 32 servers · 256 GPUs · 730 hours/month · $25M equity · no debt or resale. Wholesale starts in month 3 at $6.30 net per billed GPU-hour and falls 10% every 12 operating months. ${id==='inference'?'Use your selected wholesale occupancy.':'Wholesale occupancy is 85%.'}</p>
    <p>Net present value (NPV) discounts month-end cash flows at 12% effective annual. Added NPV and cash are relative to the first option. Payback is the first calendar month after spending when cumulative undiscounted added cash reaches zero or above. Rankings compare NPV before funding checks. Minimum cash includes the order and month-ends. Values are rounded for display.</p></div>
-   <a href="https://github.com/afewell-hh/neocloud-economics/blob/597ac3b5d67f054822f7f2730b050cfcb71a3701/docs/research/${study.paper}.md">Read the original study and its limits ↗</a>`)}`;
+   ${id==='buyer'?'<p>For each offer, take the binomial distribution of acceptances and cap each possible outcome at available nodes before averaging. Multiply the difference in expected deals by net monthly contribution and discount months 6–17. Break-even is the smallest win-rate increase in steps of 0.01 percentage points that covers discounted costs. Cash, funding and payback reflect an expected path. Individual outcomes can differ.</p>':
+   `<a href="https://github.com/afewell-hh/neocloud-economics/blob/597ac3b5d67f054822f7f2730b050cfcb71a3701/docs/research/${study.paper}.md">Read the original study and its limits ↗</a>`}`)}`;
+  if (id==='network') body.querySelector('#buyerLink').onclick=()=>{
+   open('buyer');
+   body.querySelector('[name=volume]').focus();
+  };
   const form=body.querySelector('form'),results=body.querySelector('#strategyResults');
   let selected=selections[id];
   const refresh=setupStrategyLibrary(body,id,values=>{
@@ -280,6 +358,14 @@ function showStrategy() {
    update();
   });
   function update() {
+   if (id==='buyer') {
+    const {response,shift,baseRate}=form.elements;
+    shift.disabled=response.value==='0';
+    if (shift.disabled) shift.value=0;
+    const rate=baseRate.validity.valid?baseRate.valueAsNumber:0;
+    shift.min=(-rate).toFixed(2);
+    shift.max=(100-rate).toFixed(2);
+   }
    if (id==='recovery') {
     const cap=form.elements.cap;
     if (!cap.validity.valid && form.elements.uncapped.value==='1') cap.value=scenarios[id].cap;
@@ -291,6 +377,7 @@ function showStrategy() {
    const invalid=fields.find(el=>!el.validity.valid);
    fields.forEach(el=>el.setAttribute('aria-invalid',String(!el.validity.valid)));
    if (invalid) {
+    if (id==='buyer') body.querySelector('#buyerThreshold').replaceChildren();
     error.textContent=study.fields[invalid.name][0]+' · '+invalid.validationMessage;
     refresh(null);
     results.replaceChildren();
@@ -304,6 +391,17 @@ function showStrategy() {
    const nearTie=rows.some(r=>lead.npv-r.npv>1e-6&&lead.npv-r.npv<1);
    const signed=x=>(x>0?'+':'')+usd(x,nearTie||Math.abs(x)<1&&x!==0?2:0);
    const insight={
+    buyer:()=>{
+     const b=rows[1].buyer;
+     const channel=study.fields.channel[5][v.channel];
+     const rate=v.baseRate+v.shift;
+     return `<p>${channel} win rate · ${fmt(rate,2)}% ${v.response?'(your assumption)':'(response off)'}</p>
+      ${row('Expected deals · ticket',fmt(b.ticket,3))}
+      ${row('Expected deals · '+channel,fmt(b.self,3))}
+      ${row('Self-service costs only · NPV',usd(-b.cost,2))}
+      ${row('Buyer response alone · NPV',usd(b.benefit,2))}
+      ${row('Combined change · NPV',usd(rows[1].npv,2))}`;
+    },
     recovery:()=>{
      const pair=incidentPair(v.volume,v.pattern);
      const timing=v.pattern?'Alternate '+pair.join(' and ')+' starting in month 3.':v.volume+' each month.';
@@ -316,6 +414,13 @@ function showStrategy() {
     cpu:()=>`${fmt(v.volume*E.hours)} core-hours per month · ${fmt(v.volume*100/v.duty)} cores at peak.`,
     inference:()=>`${usd(v.volume*2000*v.input/1e6,2)} input + ${usd(v.volume*500*v.output/1e6,2)} output per month. Requires ${fmt(Math.ceil(v.volume/(E.hours*3600*v.busy/100)*1000)/1000,3)} successful requests per busy second across the node.`
    };
+   if (id==='buyer') {
+    const b=rows[1].buyer;
+    body.querySelector('#buyerThreshold').innerHTML=`<div class="label">Break-even change in win rate</div>
+     <strong>${buyerThreshold(b)}</strong>
+     <div>${b.threshold===null?'Even 100% acceptance cannot cover the extra cost at this capacity and contribution.':
+      `From ${fmt(v.baseRate,2)}% to ${fmt(v.baseRate+b.threshold,2)}% to cover ${usd(b.cost,2)} in present costs.`} Actual buyer response is unknown.</div>`;
+   }
    results.innerHTML=`<div class="strategy-layout"><section class="card">
     <h2>Added NPV</h2><p class="sub">Baseline · ${rows[0].name} · Select an option for its cash flows.</p>
     <div class="strategy-lines">${rows.map((r,i)=>`<button type="button" data-plan="${i}">
@@ -323,12 +428,12 @@ function showStrategy() {
       <b class="${tone(r.npv)}">${signed(r.npv)}</b></button>`).join('')}</div>
     <p role="status" class="strategy-lead">${leaders.length>1?'Tied for highest NPV':'Highest NPV'} · <strong>${label}</strong></p>
     ${leaders.some(r=>r.low<0)?'<p class="warn">A leading option needs additional funding. Check minimum cash before committing.</p>':''}
-    <p class="sub">${insight[id]()}</p>
+    <div class="sub">${insight[id]()}</div>
    </section><section class="card" id="strategyDetail" aria-live="polite"></section></div>
-   <section class="card"><h2>Where the choice changes</h2>
+   ${bands?`<section class="card"><h2>Where the choice changes</h2>
    <p class="sub">${study.fields.volume[0]} · Highest NPV at each whole value. Choose a range to test its first value.</p>
    <div class="strategy-bands">${bands.map(b=>`<button type="button" class="alt" data-volume="${b.start}">
-    <b>${fmt(b.start)}${b.start===b.end?'':' – '+fmt(b.end)}</b>${b.label}</button>`).join('')}</div></section>`;
+    <b>${fmt(b.start)}${b.start===b.end?'':' – '+fmt(b.end)}</b>${b.label}</button>`).join('')}</div></section>`:''}`;
    const buttons=results.querySelectorAll('[data-plan]');
    function inspect(index) {
     const r=rows[index];
@@ -449,6 +554,8 @@ function setupStrategyLibrary(body,id,load) {
    ${metric('Baseline',x.baseline.name,y.baseline.name)}
    ${metric('Baseline NPV',usd(x.baseline.projectNPV,2),usd(y.baseline.projectNPV,2))}
    ${amount('Added NPV','npv')}${amount('Added cash','delta')}
+   ${id==='buyer'?metric('Expected deals',fmt(x.option.served,3),fmt(y.option.served,3))+
+    metric('Self-service break-even',buyerThreshold(x.option.buyer),buyerThreshold(y.option.buyer)):''}
    ${id==='recovery'?metric('Customer outage hours avoided',fmt(x.option.hoursSaved,2),fmt(y.option.hoursSaved,2))+
     amount('Credits saved','creditsSaved'):''}
    ${amount('Initial spend','startup')}${metric('Payback',payback(x),payback(y))}
