@@ -51,6 +51,21 @@ const serviceStudies = {
    build:['Build setup ($)',160000,0,5000000,0.01],buildOps:['Build operations ($/mo)',13000,0,500000,0.01],
    buildMonth:['Build launch month',10,4,36,1]
   }
+ },
+ recovery:{
+  title:'Node recovery',paper:'node-recovery',question:'When does faster node replacement pay?',
+  note:'One training contract needs all 16 nodes together. Manual recovery takes 4 hours per incident. Rent continues during outages. Try alternating busy and quiet months to see how a monthly credit cap changes the result.',
+  terms:'Reserve one of 32 nodes from month 3. Remove its rent and above-idle power. Assume separate incidents and a ready spare each time. Alternating months double the average count in busy months and have zero incidents in quiet months. Start in month 3. Cap credits per contract each month unless uncapped. Expense setup in month 3. Use manual recovery until integration launches in month 6 or build in month 10. Pay monthly costs from launch even in quiet months. No rating or renewal benefit assumed.',
+  fields:{
+   volume:['Average incidents / month',3,0,16,1],
+   pattern:['Incident timing',0,0,2,1,['Steady','Busy then quiet','Quiet then busy']],
+   uncapped:['Credit terms',0,0,1,1,['Monthly cap','Uncapped']],
+   rate:['Credit / outage hour ($)',500,0,10000,0.01],cap:['Monthly cap ($)',6000,0,1000000,0.01],
+   integration:['Integration setup ($)',12000,0,5000000,0.01],integrateOps:['Integration ($/mo)',1800,0,500000,0.01],
+   integrateHours:['Integration hours / incident',1,0,4,0.01],
+   build:['Build setup ($)',50000,0,5000000,0.01],buildOps:['Build ($/mo)',900,0,500000,0.01],
+   buildHours:['Build hours / incident',0.5,0,4,0.01]
+  }
  }
 };
 
@@ -68,25 +83,31 @@ function validateStrategyInputs(id,values) {
  }
 }
 
+// Month 3 starts the first two-month pair. Preserve the same incident total.
+function incidentPair(average,pattern) {
+ if (pattern===0) return [average,average];
+ return pattern===1?[2*average,0]:[0,2*average];
+}
+
 function strategyComparison(engine,book,id,values,includeBands=true) {
  validateStrategyInputs(id,values);
  const study=serviceStudies[id];
  const p=engine.params(book,id==='inference'?{fill:values.fill}:{});
  const base=engine.project(p,'sx');
  const power=p.power*(1-p.idle/100)*p.pue*p.energy;
- const decision=id==='inference'||id==='orchestration'?3:2;
+ const decision=['inference','orchestration','recovery'].includes(id)?3:2;
  const discount=base.rows.map(r=>(1+p.hurdle/100)**(-r.m/12));
 
  function run(n) {
   const rows=[];
-  // Baseline expense is common to all paths. Only handoffs add an expense
-  // before switching, and automation replaces that work upon activation.
+  // Charge the baseline once per project. Each option adds only its difference.
   const templates=id==='network'?n*values.wage*3:0;
+  let baselineCost=()=>templates;
   function add(name,startup,first,margin) {
    let delta=0,npv=0,projectNPV=base.npv,low=base.q.cash,cash=base.q.cash,payback=null;
    for (const [i,r] of base.rows.entries()) {
     const flow=r.m===decision?-startup:r.m>=first?margin(r):0;
-    const net=flow-(r.m>base.q.delay?templates:0);
+    const net=flow-(r.m>base.q.delay?baselineCost(r):0);
     delta+=flow;
     npv+=flow*discount[i];
     projectNPV+=net*discount[i];
@@ -118,6 +139,26 @@ function strategyComparison(engine,book,id,values,includeBands=true) {
     add(hosts?hosts+' hosts':'Partner only',6000+18000*hosts,3,()=>n*hours*v.price-costs);
     rows.at(-1).overflow=n*hours-local;
    }
+  } else if (id==='recovery') {
+   const pair=incidentPair(n,v.pattern);
+   const incidents=m=>pair[(m-3)%2];
+   const credit=(count,hours)=>Math.min(v.uncapped?Infinity:v.cap,count*hours*v.rate);
+   // Keep idle electricity and all installed capital in the common fleet.
+   baselineCost=r=>r.sales/p.nodes-power*r.occupancy*engine.hours+credit(incidents(r.m),4);
+   function recovery(name,setup,first,monthly,hours) {
+    let hoursSaved=0,creditsSaved=0;
+    add(name,setup,first,r=>{
+     const count=incidents(r.m);
+     const savings=credit(count,4)-credit(count,hours);
+     hoursSaved+=count*(4-hours);
+     creditsSaved+=savings;
+     return savings-monthly;
+    });
+    Object.assign(rows.at(-1),{hoursSaved,creditsSaved});
+   }
+   recovery('Manual',0,Infinity,0,4);
+   recovery('Integrate',v.integration,6,v.integrateOps,v.integrateHours);
+   recovery('Build',v.build,10,v.buildOps,v.buildHours);
   } else if (id==='orchestration') {
    const covered=(v.fleet?p.nodes:n)*p.perNode;
    const license=Math.max(v.minimum,covered*v.rate);
@@ -229,7 +270,7 @@ function showStrategy() {
   ${fold('Assumptions and calculation',`<p>${study.terms}</p><div id="strategyMethod">
    <p>Spectrum-X · 32 servers · 256 GPUs · 730 hours/month · $25M equity · no debt or resale. Wholesale starts in month 3 at $6.30 net per billed GPU-hour and falls 10% every 12 operating months. ${id==='inference'?'Use your selected wholesale occupancy.':'Wholesale occupancy is 85%.'}</p>
    <p>Net present value (NPV) discounts month-end cash flows at 12% effective annual. Added NPV and cash are relative to the first option. Payback is the first calendar month after spending when cumulative undiscounted added cash reaches zero or above. Rankings compare NPV before funding checks. Minimum cash includes the order and month-ends. Values are rounded for display.</p></div>
-   <a href="https://github.com/afewell-hh/neocloud-economics/blob/911f106ca3323dab425fe83ca3ed09003edf0f35/docs/research/${study.paper}.md">Read the original study and its limits ↗</a>`)}`;
+   <a href="https://github.com/afewell-hh/neocloud-economics/blob/597ac3b5d67f054822f7f2730b050cfcb71a3701/docs/research/${study.paper}.md">Read the original study and its limits ↗</a>`)}`;
   const form=body.querySelector('form'),results=body.querySelector('#strategyResults');
   let selected=selections[id];
   const refresh=setupStrategyLibrary(body,id,values=>{
@@ -239,6 +280,11 @@ function showStrategy() {
    update();
   });
   function update() {
+   if (id==='recovery') {
+    const cap=form.elements.cap;
+    if (!cap.validity.valid && form.elements.uncapped.value==='1') cap.value=scenarios[id].cap;
+    cap.disabled=form.elements.uncapped.value==='1';
+   }
    const fields=[...form.elements];
    const values=Object.fromEntries(fields.map(el=>[el.name,el.type==='select-one'?Number(el.value):el.valueAsNumber]));
    const error=body.querySelector('#strategyError');
@@ -258,6 +304,12 @@ function showStrategy() {
    const nearTie=rows.some(r=>lead.npv-r.npv>1e-6&&lead.npv-r.npv<1);
    const signed=x=>(x>0?'+':'')+usd(x,nearTie||Math.abs(x)<1&&x!==0?2:0);
    const insight={
+    recovery:()=>{
+     const pair=incidentPair(v.volume,v.pattern);
+     const timing=v.pattern?'Alternate '+pair.join(' and ')+' starting in month 3.':v.volume+' each month.';
+     const terms=v.uncapped?'Credits have no cap.':'The credit cap resets every month.';
+     return `${fmt(34*v.volume)} incidents in 34 rental months. ${timing} ${terms} All options reserve one spare.`;
+    },
     orchestration:()=>`${usd(v.volume*v.fee,2)} in monthly fees. Integration covers ${rows[1].covered} GPUs and costs ${usd(rows[1].license,2)} per month in licenses${rows[1].covered*v.rate<v.minimum?' at the contract minimum':''}.`,
     setup:()=>`${fmt(v.volume)} jobs × ${usd(v.fee,2)} = ${usd(v.volume*v.fee,2)} gross sales per live month.`,
     network:()=>`${fmt(96*v.volume*v.share/100,2)} additional billed GPU-hours per month after automation launches.`,
@@ -287,6 +339,8 @@ function showStrategy() {
      <div class="label">Selected option</div><h2>${r.name}</h2>
      ${row('Initial spend',usd(r.startup))}
      ${index?row('First service month',r.first):''}
+     ${id==='recovery'?row('Customer outage hours avoided',fmt(r.hoursSaved,2))+
+      row('Credits saved by month 36',usd(r.creditsSaved,2)):''}
      ${r.margin===undefined?'':row('Monthly contribution',usd(r.margin,2))+
       row('Break-even fee / workspace / mo',r.floor===null?'No subscribers':usd(Math.ceil(r.floor*100-1e-8)/100,2))}
      ${row('Added cash by month 36',signed(r.delta))}
@@ -395,6 +449,8 @@ function setupStrategyLibrary(body,id,load) {
    ${metric('Baseline',x.baseline.name,y.baseline.name)}
    ${metric('Baseline NPV',usd(x.baseline.projectNPV,2),usd(y.baseline.projectNPV,2))}
    ${amount('Added NPV','npv')}${amount('Added cash','delta')}
+   ${id==='recovery'?metric('Customer outage hours avoided',fmt(x.option.hoursSaved,2),fmt(y.option.hoursSaved,2))+
+    amount('Credits saved','creditsSaved'):''}
    ${amount('Initial spend','startup')}${metric('Payback',payback(x),payback(y))}
    ${amount('Project NPV','projectNPV')}${amount('Pre-tax profit','profit')}
    ${amount('Ending cash','cash')}${amount('Minimum cash','low')}
@@ -403,9 +459,10 @@ function setupStrategyLibrary(body,id,load) {
    <h3>Assumptions</h3><small>Changed inputs are marked with an asterisk.</small>
    <table aria-label="Scenario assumptions"><thead><tr><th scope="col">Input</th><th scope="col">A</th><th scope="col">B</th></tr></thead>
    <tbody>${Object.entries(study.fields).map(([key,[label]])=>{
-    const changed=x.values[key]!==y.values[key];
-    const format=v=>study.fields[key][5]?.[v]??v.toLocaleString('en-US',{maximumFractionDigits:4});
-    return metric(label+(changed?' *':''),format(x.values[key]),format(y.values[key]),changed);
+    const format=values=>id==='recovery' && key==='cap' && values.uncapped?'Unused':
+      study.fields[key][5]?.[values[key]]??values[key].toLocaleString('en-US',{maximumFractionDigits:4});
+    const a=format(x.values),b=format(y.values);
+    return metric(label+(a!==b?' *':''),a,b,a!==b);
    }).join('')}</tbody></table>`;
   get('#casePrint').disabled=false;
  }

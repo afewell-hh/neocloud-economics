@@ -307,6 +307,8 @@ dialog:has(#replay.paired) { width:min(800px,96vw) }
 /* Service Strategy Explorer */
 .strategy-choices,.strategy-bands,#strategyInputs{display:flex;flex-wrap:wrap;gap:10px}
 .strategy-choices button,.strategy-bands button{flex:1 1 180px}
+@media(min-width:901px){.strategy-choices{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}}
+#strategyInputs input:disabled{opacity:.55}
 .strategy-choices button{gap:12px;background:white;border:1px solid var(--rule);color:var(--ink);min-height:54px}
 .strategy-choices button span{font:600 13px ui-monospace,monospace;color:var(--blue)}
 .strategy-choices button[aria-pressed=true]{background:var(--navy);color:white}
@@ -344,13 +346,15 @@ dialog:has(#replay.paired) { width:min(800px,96vw) }
  #strategyDetail .row{font-size:14px;flex-wrap:wrap;gap:4px}
 }
 
-#strategyInputs[data-service="orchestration"]{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));align-items:end}
-#strategyInputs[data-service="orchestration"] label{grid-column:span 2}
-#strategyInputs[data-service="orchestration"] label:nth-child(-n+2){grid-column:span 3}
+#strategyInputs:is([data-service="orchestration"],[data-service="recovery"]){display:grid;grid-template-columns:repeat(6,minmax(0,1fr));align-items:end}
+#strategyInputs:is([data-service="orchestration"],[data-service="recovery"]) label{grid-column:span 2}
+#strategyInputs:is([data-service="orchestration"],[data-service="recovery"]) label:nth-child(-n+2){grid-column:span 3}
 @media(max-width:900px){.strategy-choices button:last-child:nth-child(odd){grid-column:1/-1}}
 @media(max-width:680px){
- #strategyInputs[data-service="orchestration"] label{grid-column:span 3}
- #strategyInputs[data-service="orchestration"] label:has(select){grid-column:1/-1}
+ #strategyInputs:is([data-service="orchestration"],[data-service="recovery"]) label{grid-column:span 3}
+ #strategyInputs:is([data-service="orchestration"],[data-service="recovery"]) label:has(select),
+ #strategyInputs[data-service="recovery"] label:first-child,
+ #strategyInputs[data-service="recovery"] label:has(input[name$="Hours"]){grid-column:1/-1}
 }
 
 /* Saved service scenarios */
