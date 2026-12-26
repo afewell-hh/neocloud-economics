@@ -402,3 +402,18 @@ dialog:has(#replay.paired) { width:min(800px,96vw) }
  #scenarioReport.strategy-report .case-changed th{font-weight:700}
  #scenarioReport.strategy-report p{line-height:1.35}
 }
+
+/* Network buyer response */
+@media(min-width:901px){.strategy-choices button:last-child:nth-child(7){grid-column:1/-1}}
+#strategyInputs[data-service="buyer"]{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));align-items:end}
+#strategyInputs[data-service="buyer"] label{grid-column:span 4}
+#strategyInputs[data-service="buyer"] label:nth-child(-n+4){grid-column:span 3}
+#strategyInputs[data-service="buyer"] label:nth-last-child(-n+2){grid-column:span 6}
+#buyerThreshold{grid-column:1/-1;background:#eff3ff;border-left:4px solid var(--blue);padding:14px 18px;border-radius:6px;font-size:14px}
+#buyerThreshold:empty{display:none}
+#buyerThreshold strong{display:block;color:var(--navy);font-size:clamp(20px,3vw,28px);margin:4px 0}
+@media(max-width:760px){
+ #strategyInputs[data-service="buyer"] label:nth-child(n){grid-column:span 6}
+ #strategyInputs[data-service="buyer"] label:nth-child(n):has(select),#strategyInputs[data-service="buyer"] label:last-child{grid-column:1/-1}
+ #strategyResults .sub .row{flex-wrap:wrap;gap:4px}
+}
