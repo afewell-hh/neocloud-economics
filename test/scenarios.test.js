@@ -78,3 +78,65 @@ test('invalid settings rejected, unavailable cancellation and changed risk side 
   assert.ok(result.a.npv<evaluate({...base,riskSide:'A',Bslip:10,riskChance:0}).a.npv);
   close(result.b.npv,evaluate({...base,riskSide:'A',Bslip:10,riskChance:0}).b.npv);
 });
+
+test('selected and full JSON backups round-trip inputs and recalculate the decision',()=>{
+  const source = scenarioBook(store(),key,evaluate);
+  source.add('Base',base);
+  source.add('Late risk',{...base,riskChance:90});
+  assert.deepEqual(source.backup(1),{format:key,scenarios:[source.items[1]]});
+  const json = JSON.stringify(source.backup());
+  const storage = store();
+  const target = scenarioBook(storage,key,evaluate);
+  assert.deepEqual(target.restore(json,()=>true),{added:2,renamed:0,skipped:0,index:0});
+  const saved = scenarioBook(storage,key,evaluate).items;
+  assert.deepEqual(saved,source.items);
+  const [x,y] = saved.map(item=>evaluate(item.values));
+  assert.equal(x.summary.expected.winner,'Offer B');
+  assert.equal(y.summary.expected.winner,'Offer A');
+  close(x.summary.expected.best-y.summary.expected.best,453801.06379555);
+  close(y.b.cash,19407356.4135);
+  close(y.b.profit,-5592643.5865);
+  close(y.b.npv,-8249860.3885587165);
+  assert.deepEqual(x.summary.schedule,y.summary.schedule);
+  assert.deepEqual(x.summary.confirmed,y.summary.confirmed);
+});
+
+test('restore preserves conflicts, skips identical saves and supports cancellation',()=>{
+  const library = scenarioBook(store(),key,evaluate);
+  library.add('Base',base);
+  const json = JSON.stringify({format:key,scenarios:[
+    {name:'Base',values:base},{name:'base',values:{...base,lateCredit:100}}
+  ]});
+  assert.equal(library.restore(json,()=>false),null);
+  assert.equal(library.items.length,1);
+  assert.deepEqual(library.restore(json,()=>true),{added:1,renamed:1,skipped:1,index:1});
+  assert.deepEqual(library.items[0],{name:'Base',values:base});
+  assert.equal(library.items[1].name,'base copy 1');
+  assert.equal(library.restore(json,()=>assert.fail('already imported')).skipped,2);
+});
+
+test('an invalid, incompatible or incomplete file never commits even the first valid item',()=>{
+  const storage = store(), library = scenarioBook(storage,key,evaluate);
+  library.add('Existing',base);
+  const before = storage.getItem(key);
+  const file = {format:key,scenarios:[{name:'New',values:base}]};
+  const invalid = [
+    {name:'',values:base},{name:'Current inputs',values:base},
+    {name:'Wrong type',values:{...base,riskChance:'50'}},
+    {name:'Partial',values:{...base,Asite:undefined}},
+    {name:'Unknown',values:{...base,npv:45}},
+    {name:'Invalid',values:{...base,Bdeposit:101}},
+    {name:'Extra',values:base,cash:1}
+  ];
+  for (const value of [null,{},[],{...file,format:key+'x'},{...file,scenarios:[]},
+    ...invalid.map(item=>({...file,scenarios:[...file.scenarios,item]}))]) {
+    assert.throws(()=>library.restore(JSON.stringify(value),()=>true));
+    assert.equal(storage.getItem(key),before);
+    assert.equal(library.items.length,1);
+  }
+  assert.throws(()=>library.restore('{',()=>true));
+  storage.setItem = ()=>{throw Error('quota');};
+  assert.throws(()=>library.restore(JSON.stringify(file),()=>true),/quota/);
+  assert.equal(library.items.length,1);
+  assert.equal(storage.getItem(key),before);
+});

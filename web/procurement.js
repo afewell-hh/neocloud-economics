@@ -221,6 +221,14 @@ function showProcurement() {
       <label>Scenario name<input id="scenarioName" maxlength="60" required placeholder="e.g. Shorter delivery"></label>
       <button>Save current inputs</button>
     </form>
+    <div id="scenarioFiles">
+      <div class="scenarioActions">
+        <button class="alt" id="importCases">Import JSON</button>
+        <input type="file" id="scenarioFile" accept=".json,application/json" hidden>
+        <button class="alt" id="backupCases">Back up all</button>
+      </div>
+      <small>Files stay on your device. Backups include saved names and inputs, including separate freight quotes. Import requires the same edition and model.</small>
+    </div>
     <div id="scenarioStatus" role="status"></div>
     <div id="scenarioTools" hidden>
       <div class="scenarioPair">
@@ -231,8 +239,10 @@ function showProcurement() {
         <button class="alt" id="openScenario">Load</button>
         <button class="alt" id="copyScenario">Duplicate</button>
         <button class="alt" id="updateScenario">Update from current</button>
+        <button class="alt" id="exportCase">Export selected</button>
         <button class="link" id="deleteScenario">Delete</button>
       </div>
+      <button id="printCases">Print comparison / Save PDF</button>
       <div id="scenarioResults"></div>
     </div>
   </details>

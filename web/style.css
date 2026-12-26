@@ -215,3 +215,24 @@ footer{padding:16px 0 30px;border-top:1px solid var(--rule);font-size:13px;color
   .scenarioActions button { font-size:14px; padding:8px }
 }
 #scenarioResults > strong { display:block; margin-top:16px; overflow-wrap:anywhere }
+
+#bidLibrary #scenarioFile,#scenarioReport { display:none }
+#scenarioFiles { padding:12px 0; border-top:1px solid var(--rule) }
+#scenarioFiles small { margin-top:8px }
+#printCases { margin:12px 0 0 }
+@media print {
+  body:has(#scenarioReport) { background:white }
+  body:has(#scenarioReport) > :not(#scenarioReport) { display:none !important }
+  #scenarioReport { display:block; font-size:10pt; color:#111f39 }
+  #scenarioReport section { padding:7mm }
+  #scenarioReport section + section { break-before:page }
+  #scenarioReport h1 { font-size:22pt; letter-spacing:-.5pt; margin:10pt 0 }
+  #scenarioReport h2 { font-size:13pt; margin-top:14pt }
+  #scenarioReport .label { font-size:8pt }
+  #scenarioReport p { color:#344868; margin:8pt 0; overflow-wrap:anywhere }
+  #scenarioReport strong { display:block; font-size:13pt; overflow-wrap:anywhere }
+  #scenarioReport table { table-layout:fixed; font-size:9pt; margin:10pt 0 }
+  #scenarioReport tr { break-inside:avoid }
+  #scenarioReport th,#scenarioReport td { position:static; padding:4pt; white-space:normal; overflow-wrap:anywhere }
+  #scenarioReport thead th { border-bottom:1.5pt solid #173fff }
+}
