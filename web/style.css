@@ -236,3 +236,17 @@ footer{padding:16px 0 30px;border-top:1px solid var(--rule);font-size:13px;color
   #scenarioReport th,#scenarioReport td { position:static; padding:4pt; white-space:normal; overflow-wrap:anywhere }
   #scenarioReport thead th { border-bottom:1.5pt solid #173fff }
 }
+
+#replay select { display:block; width:100%; margin-top:5px }
+#replay label { min-width:0 }
+#runPosition { padding:14px 16px 6px; background:var(--paper); border-radius:12px; margin-top:12px }
+#runPosition strong { font-size:26px; letter-spacing:-.8px }
+#runPosition svg { display:block; width:100% }
+#runMonth { display:block; width:100%; margin:0; accent-color:var(--blue) }
+.runActions { display:flex; flex-wrap:wrap; gap:8px }
+#runForecast { margin-top:18px }
+#runPayments .row,#runForecast .row { padding:6px 0 }
+@media(max-width:540px) {
+  #replay .formgrid { grid-template-columns:1fr; gap:4px }
+  .runActions { display:grid; grid-template-columns:1fr 1fr; gap:4px }
+}
