@@ -250,3 +250,25 @@ footer{padding:16px 0 30px;border-top:1px solid var(--rule);font-size:13px;color
   #replay .formgrid { grid-template-columns:1fr; gap:4px }
   .runActions { display:grid; grid-template-columns:1fr 1fr; gap:4px }
 }
+
+dialog:has(#replay.paired) { width:min(800px,96vw) }
+#replay [hidden] { display:none }
+.paired .runSelectors,.pairBalances { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px }
+.paired .formgrid { margin:4px 0; gap:6px; grid-template-columns:1fr }
+.paired .sub { font-size:13px }
+.pairKey,.pairBalances span { font-size:14px; font-weight:650; color:var(--blue) }
+#runTwo .pairKey,.pairBalances span + span { color:#ad450d }
+.pairBalances { margin:6px 0; overflow-wrap:anywhere }
+#runChanges { color:var(--light); font-size:14px; margin:6px 0 }
+#runChanges button { margin:0 5px; font-size:14px }
+.paired table { table-layout:fixed }
+.paired th,.paired td { white-space:normal; overflow-wrap:anywhere; padding:8px 5px; position:static }
+@media(max-width:540px) {
+  .paired .runSelectors,.pairBalances { gap:8px }
+  .paired .runActions { grid-template-columns:1fr 1fr 1fr }
+  .paired .runActions button { padding:5px; font-size:13px }
+  .paired th,.paired td { font-size:12px; padding:7px 2px }
+  .paired .pairBalances span { font-size:12px }
+  .paired #runPosition { padding:10px }
+  .paired #runPosition strong { font-size:20px }
+}
