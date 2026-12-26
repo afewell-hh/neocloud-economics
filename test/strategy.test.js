@@ -13,6 +13,7 @@ for (const [id,index,npvs,delta,payback,cash,low,profit,projectNPV] of [
  ['setup',2,[0,32906,38102,30776],46650,6,19618825,2289599,-5381175,-8034581],
  ['network',1,[0,47161,44757],58390,9,19565285,2282099,-5434715,-8080055],
  ['cpu',2,[0,21140,49270,1539,-93924],66315,16,19638490,2252099,-5361510,-8023412],
+ ['orchestration',1,[0,319334,258428],395240,8,19967415,2294099,-5032585,-7753349],
  ['inference',2,[0,178887,280943],354312,10,19926487,2294099,-5073513,-7791740]
 ]) {
  test(id+' reproduces the paper and keeps its baseline separate',()=>{
@@ -150,7 +151,7 @@ test('higher added NPV can coexist with lower project NPV when the baseline chan
 });
 
 test('saved calculations equal the full explorer for every option including ties and shortfalls',()=>{
- for(const id of ['setup','network','cpu','inference']){
+ for(const id of ['setup','network','cpu','inference','orchestration']){
   const inputs=strategyDefaults(id);
   if(id==='inference') Object.assign(inputs,{volume:5500000,fill:0});
   const result=run(id,inputs);
@@ -187,7 +188,7 @@ test('a stale tab or failed write cannot overwrite a saved strategy',()=>{
 });
 
 test('one or all strategy saves round trip across browsers, with results recomputed',()=>{
- for (const id of ['setup','network','cpu','inference']) {
+ for (const id of ['setup','network','cpu','inference','orchestration']) {
   const source=library(scenarioStorage(),id);
   const inputs=strategyDefaults(id);
   const rows=run(id).rows;
@@ -247,4 +248,37 @@ test('strategy import preserves existing saves, including on cancellation, stale
  assert.throws(()=>target.restore(JSON.stringify(source.backup()),()=>true),/quota/);
  assert.equal(library(storage).items.length,2);
  assert.equal(target.items.length,2);
+});
+
+test('Kubernetes license coverage, minimum and adoption change the investment decision',()=>{
+ const study=changes=>run('orchestration',changes);
+ assert.deepEqual(ranges(study()),[[0,4,'Defer'],[5,12,'Integrate'],[13,16,'Build']]);
+ const [,buy,build]=study().rows;
+ assert.deepEqual([buy.covered,buy.license,buy.margin,build.margin,build.payback],[64,8960,14040,19000,18]);
+ close(buy.floor,2435.4965251483086);
+ close(build.floor,2517.322717959917);
+ const fleet=study({fleet:1});
+ assert.deepEqual(ranges(fleet),[[0,5,'Defer'],[6,16,'Build']]);
+ const all=fleet.rows[1];
+ assert.deepEqual([all.covered,all.license,all.delta,Math.round(all.npv),all.payback],[256,35840,-438040,-366482,null]);
+ close(all.floor,5795.496525148309);
+ assert.deepEqual(fleet.rows[2],build);
+ assert.equal(study({volume:7}).rows[1].license,8000);
+ assert.equal(study({volume:0}).rows[1].floor,null);
+ assert.equal(study({volume:0}).rows[1].license,8000);
+ assert.deepEqual(study({fee:0}).rows.map(r=>Math.round(r.npv)),[0,-497114,-438765]);
+ assert.equal(study({volume:5}).rows[2].payback,32);
+});
+
+test('Kubernetes launch timing and custom costs apply only to the selected path',()=>{
+ const study=changes=>run('orchestration',changes);
+ for (const [integrateMonth,buildMonth,firstBuild] of [[7,10,11],[6,11,16],[7,11,14]]) {
+  assert.deepEqual(study({integrateMonth,buildMonth}).bands.at(-1),{start:firstBuild,end:16,label:'Build'});
+ }
+ const [,buy,build]=study({volume:1,rate:10,minimum:0,fee:1000,
+  integration:100,integrateOps:20,integrateMonth:36,build:50,buildOps:40,buildMonth:4}).rows;
+ close(buy.npv,900/1.12**3-100/1.12**0.25);
+ close(build.delta,33*960-50);
+ for(const changes of [{fleet:2},{fleet:0.5},{volume:17},{rate:-1},{integrateMonth:3},{buildMonth:37}])
+  assert.throws(()=>study(changes));
 });
