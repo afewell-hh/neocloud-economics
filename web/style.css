@@ -307,7 +307,11 @@ dialog:has(#replay.paired) { width:min(800px,96vw) }
 /* Service Strategy Explorer */
 .strategy-choices,.strategy-bands,#strategyInputs{display:flex;flex-wrap:wrap;gap:10px}
 .strategy-choices button,.strategy-bands button{flex:1 1 180px}
-@media(min-width:901px){.strategy-choices{display:grid;grid-template-columns:repeat(5,minmax(0,1fr))}}
+@media(min-width:901px){
+ .strategy-choices{display:grid;grid-template-columns:repeat(12,minmax(0,1fr))}
+ .strategy-choices button{grid-column:span 3}
+ .strategy-choices button:nth-last-child(-n+3){grid-column:span 4}
+}
 #strategyInputs input:disabled{opacity:.55}
 .strategy-choices button{gap:12px;background:white;border:1px solid var(--rule);color:var(--ink);min-height:54px}
 .strategy-choices button span{font:600 13px ui-monospace,monospace;color:var(--blue)}
@@ -446,4 +450,19 @@ dialog:has(#replay.paired) { width:min(800px,96vw) }
 @media(max-width:760px){
  #strategyInputs[data-service="portal"] label:nth-child(n){grid-column:span 6}
  #strategyInputs[data-service="portal"] label:nth-child(n):has(select,[name="developer"],[name="delay"],[name="renewal"],[name="scenario"]){grid-column:1/-1}
+}
+
+#strategyInputs[data-service="metering"],.meter-limits{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+#strategyInputs[data-service="metering"]{align-items:end}
+#strategyInputs[data-service="metering"] .label{grid-column:1/-1;border-top:1px solid var(--rule);padding-top:14px;margin-top:6px}
+@media(min-width:761px){
+ #strategyInputs[data-service="metering"]{grid-template-columns:repeat(12,minmax(0,1fr))}
+ #strategyInputs[data-service="metering"] label{grid-column:span 4}
+ #strategyInputs[data-service="metering"] label:has([name="rent"],[name="usage"],[name="rate"],[name="floor"]){grid-column:span 3}
+}
+.meter-limits>div{background:#eff3ff;border-radius:8px;padding:0 14px 12px}
+@media(max-width:900px){.meter-limits{grid-template-columns:1fr}}
+@media(max-width:760px){
+ #strategyInputs[data-service="metering"]{grid-template-columns:repeat(2,minmax(0,1fr))}
+ #strategyInputs[data-service="metering"] label:has(select,[name$="Loss"],[name="delay"]){grid-column:1/-1}
 }
