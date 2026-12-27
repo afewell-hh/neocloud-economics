@@ -152,7 +152,7 @@ test('higher added NPV can coexist with lower project NPV when the baseline chan
 });
 
 test('saved calculations equal the full explorer for every option including ties and shortfalls',()=>{
- for(const id of ['setup','network','cpu','inference','orchestration','recovery','buyer','spares','recognition','portal','metering','scheduling','storage','hosting','rag','tuning']){
+ for(const id of ['setup','network','cpu','inference','orchestration','recovery','buyer','spares','recognition','portal','metering','scheduling','storage','hosting','rag','tuning','identity']){
   const inputs=strategyDefaults(id);
   if(id==='inference') Object.assign(inputs,{volume:5500000,fill:0});
   const result=run(id,inputs);
@@ -189,7 +189,7 @@ test('a stale tab or failed write cannot overwrite a saved strategy',()=>{
 });
 
 test('one or all strategy saves round trip across browsers, with results recomputed',()=>{
- for (const id of ['setup','network','cpu','inference','orchestration','recovery','buyer','spares','recognition','portal','metering','scheduling','storage','hosting','rag','tuning']) {
+ for (const id of ['setup','network','cpu','inference','orchestration','recovery','buyer','spares','recognition','portal','metering','scheduling','storage','hosting','rag','tuning','identity']) {
   const source=library(scenarioStorage(),id);
   const inputs=strategyDefaults(id);
   const rows=run(id).rows;
@@ -909,4 +909,57 @@ test('fine-tuning thresholds bracket wholesale after dispatch and supplier charg
    assert.ok(score(fee)>=0 && score(fee-1)<0);
   }
  }
+});
+
+test('enterprise identity matches the reviewed contract counts, returns and price floors',()=>{
+ const result=run('identity');
+ assert.deepEqual(ranges(result),[[0,0,'SSO'],[1,4,'Combine']]);
+ const rows=result.rows.slice(1);
+ assert.deepEqual(rows.map(r=>r.served),[2,4,4,4]);
+ assert.deepEqual(rows.map(r=>r.contracts),[1,2,2,3]);
+ assert.deepEqual(rows.map(r=>r.peakNeed),[67000,128000,160000,245000]);
+ assert.deepEqual(rows.map(r=>Math.round(r.npv)),[190744,338491,357427,288048]);
+ assert.deepEqual(rows.map(r=>Math.round(r.cash)),[19822860,20017546,20051546,19984546]);
+ assert.deepEqual(rows.map(r=>Math.round(r.profit)),[-5177140,-4982454,-4948454,-5015454]);
+ assert.deepEqual(rows.map(r=>Math.round(r.projectNPV)),[-7881938,-7734191,-7715256,-7784634]);
+ assert.deepEqual(rows.map(r=>r.payback),[19,19,19,22]);
+ assert.deepEqual(rows.map(r=>r.feeFloor),[33393,34138,33810,35012]);
+ assert.deepEqual(rows.slice(1).map(r=>[r.firstVsWholesale,r.firstMarginal,r.firstVsSSO,r.lastMarginal]),
+  [[26156,29395,39370,30395],[25344,29895,38558,29895],[30651,29395,43865,29395]]);
+});
+
+test('enterprise fee thresholds distinguish adding one award from investing over SSO',()=>{
+ const price=(i,delegatedFee)=>run('identity',{volume:1,delegatedFee}).rows[i].npv;
+ const base=run('identity',{volume:0}).rows;
+ for(const i of [2,3,4]) {
+  for(const [key,target] of [['firstMarginal',base[i].npv],['firstVsSSO',base[1].npv],['firstVsWholesale',0]]) {
+   const fee=base[i][key];
+   assert.ok(price(i,fee)>=target && price(i,fee-1)<target);
+  }
+ }
+ assert.ok(price(3,30000)>base[3].npv && price(3,30000)<base[1].npv);
+ assert.equal(run('identity',{volume:1}).rows[2].supplier,5000);
+ assert.equal(run('identity').rows[2].supplier,6000);
+});
+
+test('proof deadlines, award type, available nodes and ongoing costs constrain enterprise returns',()=>{
+ assert.equal(run('identity',{cutoff:10}).label,'Suite');
+ assert.equal(run('identity',{cutoff:8}).label,'SSO');
+ assert.equal(run('identity',{cutoff:5}).label,'Wholesale');
+ assert.equal(run('identity',{combine:10,cutoff:10}).rows[3].served,4);
+ const missed=run('identity',{cutoff:10}).rows[3];
+ assert.ok(!missed.eligible && !missed.served && missed.launchMargin===-5000);
+ assert.equal(missed.firstMarginal,null);
+ assert.equal(run('identity',{sso:15}).rows[3].firstVsSSO,null);
+ assert.equal(run('identity',{basic:0}).rows[1].served,0);
+ assert.equal(run('identity',{capacity:0}).label,'Wholesale');
+ assert.equal(run('identity',{capacity:2}).rows[3].firstMarginal,null);
+ assert.equal(run('identity',{capacity:2}).label,'SSO');
+ assert.equal(run('identity',{capacity:3}).label,'Combine');
+ assert.equal(Math.round(run('identity',{basic:0,volume:0}).rows[3].npv),-240476);
+ const short=run('identity',{fee:33000}).rows[1];
+ assert.ok(short.delta<0 && short.delta+4*3000>0);
+ assert.equal(short.payback,null);
+ assert.throws(()=>run('identity',{cutoff:15}));
+ assert.throws(()=>run('identity',{capacity:5}));
 });
