@@ -196,7 +196,49 @@ function procurementSummary(comparison,side,risk,swap) {
   summary.failures = cases.filter(([,r])=>!r.feasible).map(([label,r])=>({label,lowest:r.lowest}));
   return summary;
 }
-if (typeof module!=='undefined') module.exports = {compareProcurement,procurementSummary};
+// Overlay only the months between the promised start and local delivery.
+// The baseline already excludes unserved orders and retains idle costs.
+function signedStarts(risk,swap,hurdle,share,term,amount) {
+  if (!Number.isInteger(share) || share<0 || share>100 ||
+      !['cover','cancel','defer'].includes(term) ||
+      !Number.isFinite(amount) || amount<0 || amount> (term==='cancel'?100:1000000))
+    throw Error('Check the whole signed percentage and the selected contract amount.');
+  const start = risk.planned.q.delay+1;
+  const {volume,rate} = risk.planned.rows[start-1];
+  function adjust(project,first,pct) {
+    const missed = Math.max(0,first-start);
+    const hours = volume*pct/100;
+    const rent = term==='cover'?hours*rate:0;
+    const cover = term==='cover'?hours*amount:0;
+    const credit = term==='cancel'?hours*rate*amount/100:0;
+    const net = rent-cover-credit;
+    let npv = project.npv, delta = 0, lowest = risk.planned.q.cash;
+    for (const row of project.rows) {
+      if (row.m>=start && row.m<first) {
+        delta += net;
+        npv += net/(1+hurdle/100)**(row.m/12);
+      }
+      lowest = Math.min(lowest,row.cash+delta);
+    }
+    return {missed,rent:rent*missed,cover:cover*missed,credit:credit*missed,
+      delta,lowest,cash:project.cash+delta,profit:project.profit+delta,npv};
+  }
+  const wait = pct=>adjust(risk.late,risk.late.q.delay+1,pct);
+  const change = pct=>adjust(swap,swap.firstRent,pct);
+  const baseline = swap.npv-risk.late.npv;
+  let flip = null;
+  if (Math.abs(baseline)>=0.005) {
+    for (let p=1;p<=100;p++) {
+      if ((change(p).npv-wait(p).npv)*Math.sign(baseline)<=-0.005) {
+        flip = p;
+        break;
+      }
+    }
+  }
+  return {start,volume,rate,baseline,flip,wait:wait(share),change:change(share)};
+}
+
+if (typeof module!=='undefined') module.exports = {signedStarts,compareProcurement,procurementSummary};
 
 function showProcurement() {
   const defaults = E.params(B);
@@ -305,7 +347,7 @@ function showProcurement() {
     <div>
       <div class="label">Month 1 · hypothetical cancellation</div>
       <h2>Wait or switch suppliers?</h2>
-      <p>Assume the delay above is confirmed just before the balance is due. The delay probability no longer applies. Only waiting earns any late credit.</p>
+      <p>Assume the delay above is confirmed just before the balance is due. The delay probability no longer applies. Only waiting earns any late credit. These rankings exclude customer obligations. Test signed wholesale starts below.</p>
       <label>Refund of server deposit (%)<input id="refundPercent" type="number" min="0" max="100" step="1" required value="100"></label>
       <small>The starting 100% refund is a best-case assumption. Enter the share you could recover.</small>
       <button class="link" id="refundTest" hidden></button>
@@ -315,6 +357,23 @@ function showProcurement() {
       </details>
     </div>
     <div id="switchResult" aria-live="polite"></div>
+  </section>
+  <section class="card decisionCard" id="starts" aria-label="Signed rental starts">
+    <div>
+      <div class="label">Confirmed delay · separate scenario</div>
+      <h2>What if customers have signed?</h2>
+      <p>Keep the same wholesale orders. Change how much you promised to deliver on the original start date.</p>
+      <label>Signed share of expected hours (%)<input id="signedShare" type="number" min="0" max="100" value="100"></label>
+      <label>Before your servers arrive<select id="signedTerm">
+        <option value="cover">Rent substitute capacity</option>
+        <option value="cancel">Cancel missed months and pay a credit</option>
+        <option value="defer">Defer the start without penalty</option>
+      </select></label>
+      <label id="coverLabel">Substitute cost ($ per GPU-hour)<input id="coverRate" type="number" min="0" max="1000000" step="any" value="10"></label>
+      <label id="cancelLabel" hidden>Customer credit (% of missed rent)<input id="cancelRate" type="number" min="0" max="100" step="any" value="25"></label>
+      <small>Illustrative terms only. This test stays out of saved scenarios, replay and the rankings above.</small>
+    </div>
+    <div id="signedResult" aria-live="polite"></div>
   </section>
   <section class="card bidSource">
     <h2>What the example assumes</h2>
@@ -387,11 +446,50 @@ function showProcurement() {
   }
   get('bidOverview').onclick = jump;
   for (const button of root.querySelectorAll('.bidBack')) button.onclick = jump;
+  function showStarts(side,risk,swap) {
+    const panel = get('signedResult'), term = get('signedTerm').value;
+    get('coverLabel').hidden = term!=='cover';
+    get('cancelLabel').hidden = term!=='cancel';
+    get('starts').oninput = ()=>showStarts(side,risk,swap);
+    if (!swap || get('bidService').value!=='wholesale') {
+      panel.textContent = 'Select wholesale and complete the wait or switch comparison above.';
+      return;
+    }
+    const amount = term==='defer'?0:get(term+'Rate').valueAsNumber;
+    let result;
+    try {
+      result = signedStarts(risk,swap,hurdle,get('signedShare').valueAsNumber,term,amount);
+    } catch (err) {
+      panel.textContent = err.message;
+      return;
+    }
+    const {wait,change,start,rate,volume,flip,baseline} = result;
+    const gap = change.npv-wait.npv;
+    const money = (label,key)=>`<tr><th scope="row">${label}</th><td>${usd(wait[key])}</td><td>${usd(change[key])}</td></tr>`;
+    panel.innerHTML = `
+      <div class="label">Adjusted project NPV</div>
+      <h2>${Math.abs(gap)<0.005?'Tie to the cent':(gap>0?'Switching':'Waiting')+' leads by '+usd(Math.abs(gap),Math.abs(gap)<100?2:0)}</h2>
+      <p>${Math.abs(baseline)<0.005?'The choices tie at zero commitments.':
+        (baseline>0?'Switching':'Waiting')+' leads at 0% signed. '+(flip?'The lead reverses at '+flip+'% signed in whole steps.':'No reversal through 100% signed.')}</p>
+      <p>On time, ${side} starts in month ${start} with ${volume.toLocaleString('en-US')} GPU-hours at ${usd(rate,2)} each. Project NPV is ${usd(risk.planned.npv)}.</p>
+      <table><thead><tr><th>36 months</th><th>Wait</th><th>Switch</th></tr></thead>
+      <tbody><tr><th scope="row">Months without local supply</th><td>${wait.missed}</td><td>${change.missed}</td></tr>
+        ${money('Rent on substitutes','rent')}${money('Substitute cost','cover')}${money('Customer credits','credit')}
+        ${money('Cash adjustment','delta')}${money('Minimum cash','lowest')}${money('End cash','cash')}
+        ${money('Pre-tax profit','profit')}${money('NPV','npv')}</tbody></table>
+      ${Math.min(wait.lowest,change.lowest)<-0.00001?'<p class="warn">Check funding. At least one path runs out of cash.</p>':''}
+      ${Math.max(wait.npv,change.npv)<0?'<p>Both choices miss the return target.</p>':''}
+      <details><summary>How missed orders settle</summary>
+        <p>The comparison above already loses sales before launch. Unsigned demand expires. A deferred start earns nothing until launch, with no catch-up by month 36. Cancellation also pays a cash credit for each missed signed month.</p>
+        <p>With substitutes, assume equivalent capacity is available. Customers pay the opening rate on signed hours. Rent, all-in substitute costs and customer credits settle at each affected month end. Local idle costs continue. Only waiting retains any supplier credit. Once local service starts, the original sales path resumes.</p>
+      </details>`;
+  }
   function updateSwitch(side,risk) {
     const panel = get('switchResult'), button = get('refundTest'), input = get('refundPercent');
     input.oninput = ()=>updateSwitch(side,risk);
     button.hidden = true;
     if (!risk) {
+      showStarts(side,risk,null);
       showOverview(side,null,null);
       panel.textContent = 'Correct the offer and delay inputs above to compare cancellation.';
       return;
@@ -400,10 +498,12 @@ function showProcurement() {
     try {
       swap = risk.switchSupplier(input.valueAsNumber);
     } catch (err) {
+      showStarts(side,risk,null);
       showOverview(side,risk,null,input.validity.valid);
       panel.textContent = err.message;
       return;
     }
+    showStarts(side,risk,swap);
     showOverview(side,risk,swap);
     const {late} = risk;
     const {gap,threshold} = swap;
