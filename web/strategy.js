@@ -204,6 +204,25 @@ const serviceStudies = {
    support:['Extra support $ / month',0,0,100000,1],
    qualified:['Service requirements',1,0,1,1,['Cannot meet','Assume validated']]
   }
+ },
+ tuning:{
+  title:'Fine-tuning',paper:'fine-tuning',question:'Which training orders can you deliver on time?',
+  note:'One server has eight GPUs. A full fine-tune occupies all eight. Each LoRA adapter needs a pair. Try adding one minute to the adapter runtime, then see whether shifting the bookings can recover the lost orders.',
+  terms:'Repeat the same booking 30 times per month. All jobs arrive at the start of each window. Changing its length shifts the next submission time too. Verify customer consent, maintenance time, isolation, quality and concurrent runtimes including staging, evaluation, retries and cleanup. Enter zero demand for unqualified jobs. LoRA updates an adapter for a specific base model. Full fine-tuning updates all weights. Bill only successful deliveries and assume all admitted jobs succeed. Decline excess requests before booking. No carryover or idle resale. Pick the highest monthly contribution after direct costs ($30 per adapter and $200 per full job), operations and software. Ties favor fewer full jobs, then fewer adapters. Fund setup in month 3. License launches in month 6 at $4,000 monthly plus the greater of $6,000 or 15% of sales. Combine licensed scheduling with an internal API from month 8 at $5,000 plus the greater of $3,000 or 5%. Build from month 10 at $7,000 monthly. Add extra operating costs to each path from launch. Displace one node of wholesale rent and budget full power for all 730 hours from launch. All prices, durations and demand are illustrative.',
+  fields:{
+   volume:['LoRA orders / window',8,0,16,1],
+   full:['Full orders / window',1,0,1,1],
+   parallel:['Concurrent LoRA jobs',2,0,2,1,['1 job','2 jobs','4 jobs']],
+   minutes:['LoRA duration (min)',360,1,1460,1],
+   fullMinutes:['Full duration (min)',720,1,1460,1],
+   window:['Booking length (min)',1440,720,1460,1],
+   adapterFee:['$ / LoRA delivery',130,0,100000,1],
+   fullFee:['$ / full delivery',1050,0,100000,1],
+   extraOps:['Extra costs $ / month',0,0,100000,1],
+   license:['License setup ($)',40000,0,5000000,1],
+   combine:['Combined setup ($)',90000,0,5000000,1],
+   build:['Build setup ($)',160000,0,5000000,1]
+  }
  }
 };
 
@@ -411,13 +430,45 @@ function spareStatus(r) {
  return r.misses?r.misses+' missed / month':'Meets deadline';
 }
 
+// Each full job blocks every pair. Identical adapters then fit in waves.
+function tuningSchedule(v,demand,fixed,minimum,share,required) {
+ const pairs=2**v.parallel;
+ let best,adapterFloor=Infinity,fullFloor=Infinity;
+ for (let f=0;f<=v.full;f++) {
+  const remaining=v.window-f*v.fullMinutes;
+  if (remaining<0) continue;
+  const limit=Math.min(demand,pairs*Math.floor(remaining/v.minutes));
+  for (let a=0;a<=limit;a++) {
+   const revenue=30*(a*v.adapterFee+f*v.fullFee);
+   const direct=30*(a*30+f*200);
+   const supplier=Math.max(minimum,revenue*share);
+   const costs=direct+fixed+v.extraOps;
+   const contribution=revenue-costs-supplier;
+   if (!best || contribution>best.contribution) {
+    const elapsed=f*v.fullMinutes+Math.ceil(a/pairs)*v.minutes;
+    const gpuHours=30*(2*a*v.minutes+8*f*v.fullMinutes)/60;
+    best={a,f,pairs,elapsed,gpuHours,revenue,direct,supplier,contribution};
+   }
+   // Revenue must cover both the supplier minimum and percentage tests.
+   // Minimize over every feasible schedule, including ones that lose today.
+   const needed=Math.max(required+costs+minimum,(required+costs)/(1-share));
+   if (!a && contribution>=required) adapterFloor=0;
+   if (!f && contribution>=required) fullFloor=0;
+   if (a) adapterFloor=Math.min(adapterFloor,(needed-30*f*v.fullFee)/(30*a));
+   if (f) fullFloor=Math.min(fullFloor,(needed-30*a*v.adapterFee)/(30*f));
+  }
+ }
+ const floor=value=>Number.isFinite(value)?Math.max(0,Math.ceil(value-1e-8)):null;
+ return {...best,adapterFloor:floor(adapterFloor),fullFloor:floor(fullFloor)};
+}
+
 function strategyComparison(engine,book,id,values,includeBands=true) {
  validateStrategyInputs(id,values);
  const study=serviceStudies[id];
  const p=engine.params(book,id==='inference'?{fill:values.fill}:{});
  const base=engine.project(p,'sx');
  const power=p.power*(1-p.idle/100)*p.pue*p.energy;
- const decision=id==='rag'?6:['inference','orchestration','recovery','buyer','recognition','portal','metering','scheduling','storage','hosting'].includes(id)?3:2;
+ const decision=id==='rag'?6:['inference','orchestration','recovery','buyer','recognition','portal','metering','scheduling','storage','hosting','tuning'].includes(id)?3:2;
  const discount=base.rows.map(r=>(1+p.hurdle/100)**(-r.m/12));
  const serviceWeight=discount.slice(8).reduce((a,b)=>a+b,0);
 
@@ -452,6 +503,22 @@ function strategyComparison(engine,book,id,values,includeBands=true) {
    add('Templates',0,Infinity);
    add('License',12000,4,r=>extra(r)+n*2.5*v.wage-v.license);
    add('Build',40000,6,r=>extra(r)+n*2.75*v.wage-600);
+  } else if (id==='tuning') {
+   add('Wholesale',0,Infinity);
+   const displaced=r=>r.sales/p.nodes+power*engine.hours*(1-r.occupancy);
+   function offer(name,setup,launch,fixed,minimum,share) {
+    let hurdle=setup*discount[decision-1],weight=0;
+    for (let i=launch-1;i<base.rows.length;i++) {
+     hurdle+=displaced(base.rows[i])*discount[i];
+     weight+=discount[i];
+    }
+    const schedule=tuningSchedule(v,n,fixed,minimum,share,hurdle/weight);
+    add(name,setup,launch,r=>schedule.contribution-displaced(r));
+    Object.assign(rows.at(-1),schedule,{launchMargin:schedule.contribution-displaced(base.rows[launch-1])});
+   }
+   offer('License',v.license,6,4000,6000,0.15);
+   offer('Combine',v.combine,8,5000,3000,0.05);
+   offer('Build',v.build,10,7000,0,0);
   } else if (id==='rag') {
    // Dedicated hosting continues unchanged, including the two displaced rentals.
    baselineCost=r=>r.m===3?48000:r.m<6?0:
@@ -743,6 +810,38 @@ function strategySnapshot(engine,book,id,values) {
 
 if (typeof module!=='undefined') module.exports={strategyDefaults,strategyComparison,strategyLibrary,strategySnapshot};
 
+function tuningTimeline(v,r,wholesale) {
+ const time=m=>Math.floor(m/60)+':'+String(m%60).padStart(2,'0');
+ const width=m=>100*m/v.window;
+ const full=r.f*v.fullMinutes;
+ const spare=v.window-r.elapsed;
+ const missing=v.minutes-spare;
+ const tracks=Array.from({length:4},(_,pair)=>{
+  const count=pair<r.pairs?Math.max(0,Math.ceil((r.a-pair)/r.pairs)):0;
+  return `<div class="tuning-lane"><span>GPU ${pair*2+1}–${pair*2+2}</span><div>
+   ${full?`<i class="tuning-full" style="width:${width(full)}%" title="Full fine-tune · 0:00–${time(full)}"></i>`:''}
+   ${Array.from({length:count},(_,wave)=>{
+    const start=full+wave*v.minutes;
+    return `<i class="tuning-adapter" style="width:${width(v.minutes)}%" title="LoRA · ${time(start)}–${time(start+v.minutes)}"></i>`;
+   }).join('')}
+  </div></div>`;
+ }).join('');
+ return `<h2>One booking window · ${r.name}</h2>
+  ${wholesale?'<p class="sub">Wholesale selected. This schedule shows the highest NPV managed alternative.</p>':''}
+  <div class="tuning-key"><span>Full fine-tune</span><span>LoRA adapter</span><span>Unused</span></div>
+  <div aria-hidden="true">${tracks}
+   <div class="hosting-scale"><span>0:00</span><span>${time(Math.floor(v.window/2))}</span><span>${time(v.window)}</span></div>
+  </div>
+  <p role="status"><strong>${r.a} of ${v.volume} LoRA · ${r.f} of ${v.full} full</strong> per window.
+   Finish at ${time(r.elapsed)} with ${fmt(spare)} minutes left.
+   ${r.a<v.volume && missing>0 && r.a%r.pairs===0?`The next LoRA batch needs ${fmt(missing)} more minutes.`:''}</p>
+  <p class="sub">30 windows leave ${fmt(730-v.window/2,1)} hours for maintenance this month.
+   ${v.window>1440?'Later starts require customer agreement. Keeping the same daily arrivals can create a queue.':v.window===1440?'Each window starts 24 hours after the last.':'Each window starts as the previous one ends.'}</p>
+  <div class="strategy-bands">${['360 min · 24 h','361 min · 24 h','361 min · 24 h 2 min'].map((label,i)=>
+   `<button type="button" class="alt" data-timing="${i}">${label}</button>`).join('')}</div>
+  <small>Try a LoRA duration and booking length. Other inputs stay unchanged.</small>`;
+}
+
 function retrievalChart(curve,rows,v,label) {
  if (!v.qualified) return '<p class="warn">Keep dedicated hosting until the retrieval service meets customer requirements.</p>';
  const colors=['#405069','#265bc1','#08735f','#b34816'];
@@ -893,6 +992,10 @@ function showStrategy() {
      rent:'Monthly offers · minimum applies to each tenant',
      manual:'Meter costs and share of allocated hours missed',
      minimum:'License fee · greater of minimum or percentage · build timing'
+    })[key]:id==='tuning'?({
+     minutes:'Timing · include staging, evaluation and delivery',
+     adapterFee:'Customer prices and operating costs',
+     license:'Implementation costs · month 3'
     })[key]:id==='rag'?({
      fee:'Subscription and overage · two customers share the allowance',
      support:'Operating assumptions · both customers'
@@ -937,7 +1040,7 @@ function showStrategy() {
    <p>Spectrum-X · 32 servers · 256 GPUs · 730 hours/month · $25M equity · no debt or resale. Wholesale starts in month 3 at $6.30 net per billed GPU-hour and falls 10% every 12 operating months. ${id==='inference'?'Use your selected wholesale occupancy.':'Wholesale occupancy is 85%.'}</p>
    <p>Net present value (NPV) discounts month-end cash flows at 12% effective annual. Added NPV and cash are relative to the first option. Payback is the first calendar month after spending when cumulative undiscounted added cash reaches zero or above. Rankings compare NPV before funding checks. Minimum cash includes the order and month-ends. Values are rounded for display.</p></div>
    ${id==='buyer'?'<p>For each offer, take the binomial distribution of acceptances and cap each possible outcome at available nodes before averaging. Multiply the difference in expected deals by net monthly contribution and discount months 6–17. Break-even is the smallest win-rate increase in steps of 0.01 percentage points that covers discounted costs. Cash, funding and payback reflect an expected path. Individual outcomes can differ.</p>':
-   `<a href="https://github.com/afewell-hh/neocloud-economics/blob/${id==='rag'?'2741c992e8bf79ab0f1b6a1b9903459ec0a0975c':id==='hosting'?'b74a355738ac04c892c271df9320f9fcc9cbab1d':id==='storage'?'f6e1ca323c5edb5ec66f69d32901d1103ed81e9b':'28db04817209e2d1247dd075842ff5968e2c9033'}/docs/research/${study.paper}.md">Read the original study and its limits ↗</a>`}`)}`;
+   `<a href="https://github.com/afewell-hh/neocloud-economics/blob/${id==='tuning'?'7078da3de6b386e1d05c5cdd2e195d64f1f89580':id==='rag'?'2741c992e8bf79ab0f1b6a1b9903459ec0a0975c':id==='hosting'?'b74a355738ac04c892c271df9320f9fcc9cbab1d':id==='storage'?'f6e1ca323c5edb5ec66f69d32901d1103ed81e9b':'28db04817209e2d1247dd075842ff5968e2c9033'}/docs/research/${study.paper}.md">Read the original study and its limits ↗</a>`}`)}`;
   if (id==='network') body.querySelector('#buyerLink').onclick=()=>{
    open('buyer');
    body.querySelector('[name=volume]').focus();
@@ -1011,6 +1114,10 @@ function showStrategy() {
    const nearTie=lead && rows.some(r=>lead.npv-r.npv>1e-6&&lead.npv-r.npv<1);
    const signed=x=>(x>0?'+':'')+usd(x,nearTie||Math.abs(x)<1&&x!==0?2:0);
    const insight={
+    tuning:()=>`<h3>Fee to match wholesale NPV</h3>
+     <p>LoRA / full fine-tune · per completed job</p>
+     ${rows.slice(1).map(r=>row(r.name,[r.adapterFloor,r.fullFloor].map(f=>f===null?'—':usd(f)).join(' / '))).join('')}
+     <p>Change one price at a time and reselect orders. Zero means the other jobs can cover the investment. A dash means the job is unavailable or cannot fit. Demand stays fixed.</p>`,
     rag:()=>v.qualified?`<h3>Minimum subscription per customer</h3>
      ${rows.slice(1).map(r=>row(r.name,usd(r.feeFloor))).join('')}
      <p>First whole monthly dollar to match hosting NPV after overages. Both customers pay the same subscription. Buyer acceptance is unknown.</p>
@@ -1114,7 +1221,7 @@ function showStrategy() {
    const ranking=(id==='spares'||id==='hosting'||id==='rag')?'Highest eligible NPV':'Highest NPV';
    const rankLabel=leaders.length>1?'Tied for '+ranking.replace('Highest','highest'):ranking;
    if (id==='scheduling') windowIndex=Math.min(windowIndex,rows[1].windows-1);
-   results.innerHTML=`${id==='scheduling'?reservationTimeline(rows,v,windowIndex):id==='storage'?storageChart(rows):id==='hosting'?hostingTimeline(v,rows[2]):''}<div class="strategy-layout"><section class="card">
+   results.innerHTML=`${id==='tuning'?'<section class="card" id="tuningTimeline"></section>':''}${id==='scheduling'?reservationTimeline(rows,v,windowIndex):id==='storage'?storageChart(rows):id==='hosting'?hostingTimeline(v,rows[2]):''}<div class="strategy-layout"><section class="card">
     <h2>Added NPV</h2><p class="sub">Baseline · ${rows[0].name} · Select an option for its cash flows.</p>
     ${id==='spares' && !rows[0].eligible?`<p class="warn">On demand is ineligible. Its cash flows include repair for uncovered failures and serve only as a reference.</p>`:''}
     <div class="strategy-lines">${rows.map((r,i)=>`<button type="button" data-plan="${i}"${r.eligible===false?' class="ineligible"':''}>
@@ -1143,6 +1250,18 @@ function showStrategy() {
    const buttons=results.querySelectorAll('[data-plan]');
    function inspect(index) {
     const r=rows[index];
+    if (id==='tuning') {
+     const chart=results.querySelector('#tuningTimeline');
+     const best=rows.slice(1).reduce((a,b)=>a.npv>=b.npv?a:b);
+     chart.innerHTML=tuningTimeline(v,index?r:best,index===0);
+     chart.querySelectorAll('[data-timing]').forEach(button=>button.onclick=()=>{
+      const preset=Number(button.dataset.timing);
+      form.elements.minutes.value=preset===0?360:361;
+      form.elements.window.value=preset===2?1442:1440;
+      update();
+      results.querySelector(`[data-timing="${preset}"]`).focus();
+     });
+    }
     selections[id]=selected;
     refresh({...values,plan:index,planName:r.name});
     buttons.forEach((btn,i)=>btn.setAttribute('aria-pressed',String(i===index)));
@@ -1159,6 +1278,15 @@ function showStrategy() {
       r.blocked && id==='rag'?'<p class="warn">Service requirements unmet · keep hosting</p>':
       r.blocked && id==='hosting'?`<p class="warn">${r.blocked} · stay wholesale</p>`:
       row('Initial spend',usd(r.startup))+(index?row('First service month',r.first):'')}
+     ${id==='tuning' && index?`<h3>Monthly training orders</h3>
+      ${row('LoRA deliveries',fmt(r.a*30))}
+      ${row('Full deliveries',fmt(r.f*30))}
+      ${row('GPU-hours occupied',fmt(r.gpuHours,1))}
+      ${row('Job revenue',usd(r.revenue))}
+      ${row('Direct expenses',usd(r.direct))}
+      ${row('Software fee',usd(r.supplier,2))}
+      ${row('Operations',usd(r.revenue-r.direct-r.supplier-r.contribution))}
+      ${row('Added launch-month margin',usd(r.launchMargin,2))}`:''}
      ${id==='rag' && r.initial!==undefined?`
       ${row('Initial ingestion · month '+(r.first-1),usd(r.initial,2))}
       <h3>Monthly retrieval service</h3>
@@ -1331,6 +1459,11 @@ function setupStrategyLibrary(body,id,load) {
    ${metric('Baseline',x.baseline.name,y.baseline.name)}
    ${metric('Baseline NPV',usd(x.baseline.projectNPV,2),usd(y.baseline.projectNPV,2))}
    ${amount('Added NPV','npv')}${amount('Added cash','delta')}
+   ${id==='tuning'?metric('LoRA deliveries / month',30*(x.option.a??0),30*(y.option.a??0))+
+    metric('Full deliveries / month',30*(x.option.f??0),30*(y.option.f??0))+
+    metric('GPU-hours occupied / month',fmt(x.option.gpuHours??0,1),fmt(y.option.gpuHours??0,1))+
+    metric('LoRA fee vs wholesale',hostingFee(x.option.adapterFloor),hostingFee(y.option.adapterFloor))+
+    metric('Full fee vs wholesale',hostingFee(x.option.fullFloor),hostingFee(y.option.fullFloor)):''}
    ${id==='rag'?metric('Service status',x.option.blocked||'Eligible',y.option.blocked||'Eligible')+
     metric('Minimum subscription / customer',hostingFee(x.option.feeFloor),hostingFee(y.option.feeFloor))+
     ['initial','overage','cost','monthly'].map((key,i)=>{
