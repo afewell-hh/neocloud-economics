@@ -115,6 +115,18 @@ function marketStudy(){
  choices.forEach(b=>b.onclick=()=>{region=b.dataset.region;draw();remember();});
  draw();
 }
+function capacityGuide(){
+ return fold('What does GPU utilization measure?',`
+ <p>For a fleet percentage, divide GPU-hours by installed GPU-hours over the same period. Check which hours the numerator counts. One hour can appear in several measures.</p>
+ <p><b>Contracted.</b> Read the reservation to see which GPUs the customer can claim and when. A minimum payment alone may give no exclusive rights.</p>
+ <p><b>Billed.</b> Apply each customer’s minimum before adding invoices. Count the hours included in a dedicated rental. Keep charges without an hourly equivalent in dollars.</p>
+ <p><b>Allocated and active.</b> A scheduler records time assigned to a job, including waits. To measure activity, check device counters over the hours monitored. The simulator assumes billed share also determines power above idle.</p>
+ <p><b>Available to sell.</b> Check whether a new job fits the whole window. Exclude outages and replacement holds. Reuse an exclusive reservation only with permission and enough time to return it.</p>
+ <h3>One illustrative month · GPU-hours</h3>
+ <p>Of 32 eight-GPU nodes, 24 are reserved for all 730 hours but run jobs only for the first 548. Hourly buyers request 32 nodes for the first 365 hours and eight thereafter. All eight unreserved nodes sell every hour.</p>
+ ${row('Monthly entitlement','140,160')+row('Hourly sales','46,720')+row('Total billed','186,880')+row('Allocated to jobs','151,936')+row('Exclusive idle time','34,944')+row('Measured activity','Unknown')+row('Left after dispatch','0')}
+ <p>Hourly buyers requested 116,800 GPU-hours. Of those, 46,720 were served and 70,080 were denied at the peak. Those requests expired before the reserved nodes went idle.</p>`);
+}
 function market(){
  const v=E.params(B);
  root.innerHTML=`<section class="hero"><div class="intro"><div class="label">US market &nbsp; / &nbsp; ${B.asOf} &nbsp; / &nbsp; USD</div>
@@ -135,6 +147,7 @@ function market(){
  </section>
  <div class="line"><h2>Reference catalog</h2><span class="sub">${inputs.length} inputs · ${Object.keys(source).length} sources · ${inputs.filter(x=>x.kind==='Assumption').length} assumptions</span></div>
  <p class="sub">Select a row for its source, derivation and review date. This snapshot stays fixed when you change the simulator.</p>
+ ${capacityGuide()}
  <div class="bar"><input id="q" aria-label="Search catalog" type="search" placeholder="Search costs, models or sources" value="${esc(query)}"><select id="kind" aria-label="Evidence type">
  ${['All',...new Set(inputs.map(x=>x.kind))].map(k=>`<option value="${k}" ${kind===k?'selected':''}>${k==='All'?'All evidence types':k}</option>`).join('')}</select></div>
  <div class="tabs">${['All',...groups].map(g=>button('filter:'+g,g,group===g?'sel':'')).join('')}</div>
