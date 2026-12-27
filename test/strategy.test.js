@@ -152,7 +152,7 @@ test('higher added NPV can coexist with lower project NPV when the baseline chan
 });
 
 test('saved calculations equal the full explorer for every option including ties and shortfalls',()=>{
- for(const id of ['setup','network','cpu','inference','orchestration','recovery','buyer','spares','recognition','portal','metering','scheduling','storage','hosting','rag']){
+ for(const id of ['setup','network','cpu','inference','orchestration','recovery','buyer','spares','recognition','portal','metering','scheduling','storage','hosting','rag','tuning']){
   const inputs=strategyDefaults(id);
   if(id==='inference') Object.assign(inputs,{volume:5500000,fill:0});
   const result=run(id,inputs);
@@ -189,7 +189,7 @@ test('a stale tab or failed write cannot overwrite a saved strategy',()=>{
 });
 
 test('one or all strategy saves round trip across browsers, with results recomputed',()=>{
- for (const id of ['setup','network','cpu','inference','orchestration','recovery','buyer','spares','recognition','portal','metering','scheduling','storage','hosting','rag']) {
+ for (const id of ['setup','network','cpu','inference','orchestration','recovery','buyer','spares','recognition','portal','metering','scheduling','storage','hosting','rag','tuning']) {
   const source=library(scenarioStorage(),id);
   const inputs=strategyDefaults(id);
   const rows=run(id).rows;
@@ -860,6 +860,53 @@ test('a late RAG overage can restore a lead after hosting alone wins',()=>{
   for(const volume of [start,Math.floor((start+end)/2),end]) {
    const values={...strategyDefaults('rag'),...inputs,volume};
    assert.equal(strategyComparison(engine,book,'rag',values,false).label,label);
+  }
+ }
+});
+
+test('fine-tuning matches reviewed jobs, funding and fleet economics',()=>{
+ const result=run('tuning');
+ const rows=result.rows.slice(1);
+ assert.deepEqual(ranges(result),[[0,4,'Wholesale'],[5,16,'Combine']]);
+ assert.deepEqual(rows.map(r=>Math.round(r.npv)),[155797,222923,161228]);
+ assert.deepEqual(rows.map(r=>[r.supplier,r.payback,r.adapterFloor,r.fullFloor]),
+  [[9405,14,101,811],[3135,16,91,732],[0,22,100,804]]);
+ const r=rows[1];
+ assert.deepEqual([r.a,r.f,r.elapsed,r.gpuHours,r.revenue,r.direct],[8,1,1440,5760,62700,13200]);
+ assert.deepEqual([r.cash,r.profit,r.projectNPV,r.low,r.delta].map(Math.round),
+  [19867887,-5132113,-7849760,2294099,295712]);
+ close(r.launchMargin,9957.412703125);
+ assert.equal(Math.round(run('tuning',{extraOps:5000}).rows[2].npv),104757);
+});
+
+test('fine-tuning uses whole batches, shifts submission windows and reselects orders',()=>{
+ const late=changes=>run('tuning',{minutes:361,...changes}).rows[2];
+ const r=late();
+ assert.deepEqual([r.a,r.f,r.elapsed,r.gpuHours,Math.round(r.npv)],[4,1,1081,4324,-57483]);
+ assert.equal(late({window:1441}).a,4);
+ const flexible=late({window:1442});
+ assert.deepEqual([flexible.a,flexible.elapsed,flexible.gpuHours],[8,1442,5768]);
+ close(flexible.npv,run('tuning').rows[2].npv);
+ assert.equal(late({fullFee:600}).f,0);
+ assert.equal(late({fullFee:601}).f,1);
+ assert.equal(run('tuning',{parallel:0}).rows[2].a,2);
+ assert.equal(run('tuning',{parallel:1}).rows[2].a,4);
+ assert.equal(late({fullMinutes:1460}).fullFloor,null);
+ assert.equal(late({volume:0}).adapterFloor,null);
+ assert.equal(late({volume:0,full:0}).gpuHours,0);
+ assert.equal(late({adapterFee:0,fullFee:0}).revenue,0);
+ assert.throws(()=>late({window:1461}));
+});
+
+test('fine-tuning thresholds bracket wholesale after dispatch and supplier charges change',()=>{
+ for (const minutes of [360,361]) {
+  const rows=run('tuning',{minutes}).rows;
+  if (minutes===361) assert.deepEqual(rows.slice(1).map(r=>[r.adapterFloor,r.fullFloor]),
+   [[165,1190],[151,1132],[169,1204]]);
+  for(const i of [1,2,3]) for(const kind of ['adapter','full']) {
+   const fee=rows[i][kind+'Floor'];
+   const score=price=>run('tuning',{minutes,[kind+'Fee']:price}).rows[i].npv;
+   assert.ok(score(fee)>=0 && score(fee-1)<0);
   }
  }
 });
