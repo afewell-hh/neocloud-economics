@@ -152,7 +152,7 @@ test('higher added NPV can coexist with lower project NPV when the baseline chan
 });
 
 test('saved calculations equal the full explorer for every option including ties and shortfalls',()=>{
- for(const id of ['setup','network','cpu','inference','orchestration','recovery','buyer','spares','recognition','portal','metering','scheduling','storage','hosting']){
+ for(const id of ['setup','network','cpu','inference','orchestration','recovery','buyer','spares','recognition','portal','metering','scheduling','storage','hosting','rag']){
   const inputs=strategyDefaults(id);
   if(id==='inference') Object.assign(inputs,{volume:5500000,fill:0});
   const result=run(id,inputs);
@@ -189,7 +189,7 @@ test('a stale tab or failed write cannot overwrite a saved strategy',()=>{
 });
 
 test('one or all strategy saves round trip across browsers, with results recomputed',()=>{
- for (const id of ['setup','network','cpu','inference','orchestration','recovery','buyer','spares','recognition','portal','metering','scheduling','storage','hosting']) {
+ for (const id of ['setup','network','cpu','inference','orchestration','recovery','buyer','spares','recognition','portal','metering','scheduling','storage','hosting','rag']) {
   const source=library(scenarioStorage(),id);
   const inputs=strategyDefaults(id);
   const rows=run(id).rows;
@@ -801,4 +801,65 @@ test('hosting gates throughput and physical isolation before accepting revenue',
  assert.equal(run('hosting',{hybrid:5000000}).label,'License');
  assert.equal(run('hosting',{dedicatedFee:0,fee:0}).label,'Wholesale');
  assert.throws(()=>run('hosting',{volume:301}));
+});
+
+test('managed RAG reproduces the dedicated baseline, ingestion timing and traffic bands',()=>{
+ const result=run('rag');
+ const rows=result.rows;
+ assert.deepEqual(ranges(result),[[0,1666332,'License'],[1666333,4700743,'Combine'],
+  [4700744,5339214,'Build'],[5339215,6480000,'Hosting only']]);
+ assert.deepEqual(rows.map(r=>Math.round(r.npv)),[0,63145,94998,33686]);
+ assert.deepEqual(rows.map(r=>Math.round(r.cash)),[20064798,20149108,20198328,20136548]);
+ assert.deepEqual(rows.map(r=>Math.round(r.profit)),[-4935202,-4850892,-4801672,-4863452]);
+ assert.deepEqual(rows.map(r=>Math.round(r.projectNPV)),[-7683803,-7620659,-7588805,-7650117]);
+ assert.deepEqual(rows.slice(1).map(r=>[r.cost,r.payback,r.feeFloor]),[
+  [13610,17,7665],[9610,21,6820],[8610,29,8157]]);
+ assert.equal(rows[2].initial,3000);
+ assert.equal(rows[2].delta,133530);
+ const pv=m=>1.12**(-m/12);
+ close(rows[2].npv,-90000*pv(6)-3000*pv(9)+8390*Array.from({length:27},(_,i)=>pv(i+10)).reduce((a,b)=>a+b));
+});
+
+test('pooled RAG overage is prorated once and fee floors include that revenue',()=>{
+ const inputs={overage:1.51};
+ const basic=run('rag',inputs);
+ assert.deepEqual(ranges(basic),[[0,1666332,'License'],[1666333,5070670,'Combine'],[5070671,6480000,'Build']]);
+ assert.equal(basic.rows[2].overage,0);
+ close(run('rag',{...inputs,volume:2000001}).rows[2].overage,0.00151);
+ const max=run('rag',{...inputs,volume:6480000});
+ close(max.rows[2].monthly,8390+4480*0.005);
+ for (const [i,r] of max.rows.entries()) {
+  if (!i) continue;
+  const plan=fee=>run('rag',{...inputs,volume:6480000,fee}).rows[i];
+  assert.ok(plan(r.feeFloor).npv>=0);
+  assert.ok(plan(r.feeFloor-1).npv<0);
+ }
+ assert.equal(run('rag',{volume:6480000,allowance:0,overage:100}).rows[2].feeFloor,0);
+ assert.equal(run('rag',{volume:0,allowance:0}).rows[1].supplier,5000);
+});
+
+test('managed retrieval cost sensitivities and service gates apply to every plan',()=>{
+ const small=run('rag',{chunks:5000000,refresh:20}).rows[2];
+ assert.equal(small.initial,1500);
+ assert.equal(small.refreshCost,300);
+ assert.equal(run('rag',{refresh:100}).rows[2].feeFloor,8170);
+ assert.equal(run('rag',{support:5000}).rows[2].feeFloor,9320);
+ const off=run('rag',{qualified:0});
+ assert.deepEqual(ranges(off),[[0,6480000,'Hosting only']]);
+ assert.ok(off.rows.slice(1).every(r=>r.eligible===false && r.cash===off.rows[0].cash));
+ assert.throws(()=>run('rag',{volume:6480001}));
+ assert.throws(()=>run('rag',{overage:-1}));
+});
+
+test('a late RAG overage can restore a lead after hosting alone wins',()=>{
+ const inputs={allowance:5800000,overage:10};
+ const result=run('rag',inputs);
+ assert.deepEqual(result.curve.map(point=>point.n),[0,1250000,2000000,5800000,6480000]);
+ assert.deepEqual(result.bands.slice(-2).map(b=>b.label),['Hosting only','Build']);
+ for(const {start,end,label} of result.bands) {
+  for(const volume of [start,Math.floor((start+end)/2),end]) {
+   const values={...strategyDefaults('rag'),...inputs,volume};
+   assert.equal(strategyComparison(engine,book,'rag',values,false).label,label);
+  }
+ }
 });
