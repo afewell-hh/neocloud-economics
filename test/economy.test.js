@@ -5,6 +5,34 @@ const {proposed}=require('../scripts/watch');
 const E=require('../economy/model');
 const p=E.params(book);
 const close=(a,b)=>assert(Math.abs(a-b)<.01,a+' ≠ '+b);
+test('capacity guide reconciles requests and allocations independently of invoices',()=>{
+  const installed=32*8*730, reserved=24*8*730;
+  let requested=0, served=0, denied=0, allocated=0, idle=0, available=0;
+  for(let hour=0;hour<730;hour++){
+    const orders=(hour<365?32:8)*8;
+    const running=hour<548?24*8:0;
+    const sold=Math.min(orders,(32-24)*8);
+    requested+=orders;
+    served+=sold;
+    denied+=orders-sold;
+    allocated+=running+sold;
+    idle+=24*8-running;
+    available+=32*8-24*8-sold;
+  }
+  assert.equal(requested,served+denied);
+  assert.equal(allocated+idle+available,installed);
+  assert.equal(reserved+served,installed);
+  const guide=require('node:fs').readFileSync(require.resolve('../web/ui'),'utf8');
+  for(const [label,value] of [['Monthly entitlement',reserved],['Hourly sales',served],
+    ['Total billed',reserved+served],['Allocated to jobs',allocated],
+    ['Exclusive idle time',idle],['Left after dispatch',available]]){
+    assert.ok(guide.includes(`row('${label}','${value.toLocaleString('en-US')}')`),label);
+  }
+  assert.ok(guide.includes("row('Measured activity','Unknown')"));
+  assert.ok(guide.includes(requested.toLocaleString('en-US')+' GPU-hours'));
+  assert.ok(guide.includes(denied.toLocaleString('en-US')+' were denied'));
+});
+
 test('Every release is complete and reconciles',validateAll);
 test('Missing observations, duplicate identifiers, bad units and invalid dates fail',()=>{
   for(const bad of [b=>b.inputs.push(b.inputs[0]),b=>b.inputs[0].unit='CNY',b=>b.inputs[6].sources=[],b=>b.sources.am.checked='2026-02-30',b=>b.inputs[4].value=64,b=>b.inputs.shift()]){
@@ -70,32 +98,4 @@ test('The operator keeps wholesale during construction, never sells the same hou
     assert.throws(()=>E.project(v,'sx',kind,1));
     assert.throws(()=>E.project(v,'sx',kind,35));
   }
-});
-
-test('capacity guide reconciles requests and allocations independently of invoices',()=>{
-  const installed=32*8*730, reserved=24*8*730;
-  let requested=0, served=0, denied=0, allocated=0, idle=0, available=0;
-  for(let hour=0;hour<730;hour++){
-    const orders=(hour<365?32:8)*8;
-    const running=hour<548?24*8:0;
-    const sold=Math.min(orders,(32-24)*8);
-    requested+=orders;
-    served+=sold;
-    denied+=orders-sold;
-    allocated+=running+sold;
-    idle+=24*8-running;
-    available+=32*8-24*8-sold;
-  }
-  assert.equal(requested,served+denied);
-  assert.equal(allocated+idle+available,installed);
-  assert.equal(reserved+served,installed);
-  const guide=require('node:fs').readFileSync(require.resolve('../web/ui'),'utf8');
-  for(const [label,value] of [['Monthly entitlement',reserved],['Hourly sales',served],
-    ['Total billed',reserved+served],['Allocated to jobs',allocated],
-    ['Exclusive idle time',idle],['Left after dispatch',available]]){
-    assert.ok(guide.includes(`row('${label}','${value.toLocaleString('en-US')}')`),label);
-  }
-  assert.ok(guide.includes("row('Measured activity','Unknown')"));
-  assert.ok(guide.includes(requested.toLocaleString('en-US')+' GPU-hours'));
-  assert.ok(guide.includes(denied.toLocaleString('en-US')+' were denied'));
 });
