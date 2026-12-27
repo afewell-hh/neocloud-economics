@@ -867,7 +867,7 @@ if (typeof document !== 'undefined') {
       ['Platform / month',r => money(r.monthly)],
       ['Cost / billed GPU-hour',r => r.cost === null ? '—' : money(r.cost,2)],
       ['Cash and power check',r => r.feasible ? 'Pass' : 'Fail'],
-      ['Change vs wholesale',r => signed(r.npv-paths[0].npv)],
+      ['NPV change vs wholesale',r => signed(r.npv-paths[0].npv)],
       ['Full project NPV',r => campaign && Math.abs(r.npv)<1e6 ? money(r.npv) : millions(r.npv)],
       [(ramp?'Launch share':'Billed share')+' for target',(r,i) => !i ? '—' : curve.targets[i] === null ? 'Unreachable' : curve.targets[i].toFixed(2)+'%']
     ];
