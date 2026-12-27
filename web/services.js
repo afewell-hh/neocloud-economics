@@ -863,7 +863,7 @@ if (typeof document !== 'undefined') {
   function resetPhase(){
     for(const [key,[initial]] of Object.entries(phaseControls))byId('phase'+key).value=initial;
     byId('phaseKind').value='buy';
-    phaseMonth.value=defaults.sxDelay+defaults.buyTime+2;
+    phaseMonth.value=defaults[fabric.value+'Delay']+defaults.buyTime+2;
   }
   for(const [key,[,range]] of Object.entries(phaseControls)){
     const select=byId('phase'+key);
@@ -874,7 +874,7 @@ if (typeof document !== 'undefined') {
     }
     select.onchange=()=>update();
   }
-  resetPhase();
+  let inspectedLaunch;
   byId('phaseReset').onclick=()=>{resetPhase();update();byId('phaseLaunch').click();};
   byId('phaseKind').onchange=()=>{update();byId('phaseLaunch').click();};
 
@@ -883,6 +883,8 @@ if (typeof document !== 'undefined') {
     const {paths,crossing,leaders}=phasedServices(E,p,fabric.value,gap.checked,ramp,settings);
     const i=byId('phaseKind').value==='buy'?1:2;
     const [base,partial,full]=[paths[0],paths[i],paths[i+2]];
+    if(partial.launch!==inspectedLaunch && partial.launch)phaseMonth.value=partial.launch;
+    inspectedLaunch=partial.launch;
     const name=x=>x.kind==='wholesale'?'Wholesale':(x.full?'Full ':'Phased ')+(x.kind==='buy'?'license':'build');
     const pathsShown=[base,partial,full];
     const status=x=>!x.eligible?'Locked':!x.feasible?'Funding gap':x!==base&&!x.invest?'Deferred':'Eligible';
@@ -900,13 +902,16 @@ if (typeof document !== 'undefined') {
       ['Electricity',x=>money(total(x,'electricity'))],
       ['Cost / billed GPU-h',x=>x.cost===null?'—':money(x.cost,3)],
       ['Minimum cash',x=>money(x.lowest)],
+      ['NPV change vs wholesale',x=>money(x.npv-base.npv)],
       ['Project NPV',x=>money(x.npv)]
     ];
     const leader=leaders[0];
     const metric=(heading,value)=>`<div><span>${heading}</span><strong style="overflow-wrap:anywhere">${value}</strong></div>`;
     byId('phaseSummary').innerHTML=metric('Best eligible NPV',leader?millions(leader.npv):'None')+
-      metric('Phased license',millions(paths[1].npv))+metric('Phased build',millions(paths[2].npv));
+      metric('Phased license',paths[1].invest?millions(paths[1].npv):'Deferred')+
+      metric('Phased build',paths[2].invest?millions(paths[2].npv):'Deferred');
     label('phaseContext',(leader?leaders.map(name).join(' and ')+(leaders.length>1?' tie.':' leads.')+
+      (leader!==base?' Its NPV change versus wholesale is '+signed(leader.npv-base.npv)+'.':'')+
       (leader.npv<0?' Even the best eligible path misses the return target.':''):'No eligible path is funded.')+
       ' Ranking includes wholesale, phased and full launches for both platforms. '+
       (ramp?.campaign?'The campaign and discounts above are excluded. Only the ordinary sales ramp applies.':''));
