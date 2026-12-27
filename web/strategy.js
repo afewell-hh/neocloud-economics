@@ -103,6 +103,23 @@ const serviceStudies = {
    visible:['With proof · shortlisted (%)',50,0,100,0.01],conversion:['With proof · accepted if shortlisted (%)',40,0,100,0.01],
    bids:['Newly eligible bids',0,0,100,1]
   }
+ },
+ portal:{
+  title:'Customer portal',paper:'customer-portal',question:'How much customer portal should you build?',
+  note:'Twelve teams each rent two GPU nodes. Compare staff handling tickets, a basic provisioning form, infrastructure self-service and an integrated developer portal with templates and an API. Each path delivers the same tasks.',
+  terms:'Teams rent in months 7–18 and independently renew in month 19 through month 36. Each active team adds $4,000 monthly above displaced wholesale after other delivery costs. Assisted, basic, self-service and developer paths require 0.75, 0.50, 0.18 and 0.12 staff hours per completed request. Fixed payroll buys enough hours for all twelve teams on assisted service at the chosen volume every month from month 7, even after departures. Only avoidable hours generate savings. Charge one complete build budget in month 3. Use assisted service until launch in month 7, 9 or 11 plus the selected delay. From launch, maintenance and hosting cost $700, $1,500 or $3,500 monthly. Basic and self-service also pay the greater of the minimum or the per-team license charge, including the minimum at zero teams. Average the bill over all possible renewal counts. The developer break-even rate moves in 0.01 percentage point steps and the separate fee in cents per active team-month. Cash and payback use expected flows. Assume existing identity, scheduling, metering and billing. Exclude options that cannot meet the required service.',
+  fields:{
+   volume:['Requests / team / month',8,0,32,1],wage:['Support $ / hour',80,0,500,0.01],
+   committed:['Staffing',0,0,1,1,['Avoidable hours','Fixed payroll']],
+   delay:['Launch delay (months)',0,0,7,1],
+   basic:['Basic build ($)',12000,0,5000000,1],self:['Self-service build ($)',40000,0,5000000,1],
+   developer:['Developer build ($)',90000,0,5000000,1],
+   minimum:['License minimum / month ($)',500,0,100000,0.01],
+   license:['License / team / month ($)',50,0,10000,0.01],
+   renewal:['Ordinary renewal (%)',75,0,100,0.01],
+   response:['Developer renewal effect',0,0,1,1,['Off · same renewal','Test my assumption']],
+   scenario:['Developer renewal (%)',75,0,100,0.01]
+  }
  }
 };
 
@@ -118,6 +135,8 @@ function validateStrategyInputs(id,values) {
   if (!Number.isFinite(v)||v<min||v>max||Math.abs(v/step-Math.round(v/step))>1e-7)
    throw Error(`${label} needs a value from ${min} to ${max} in steps of ${step}.`);
  }
+ if (id==='portal' && !values.response && values.scenario!==values.renewal)
+  throw Error('Use ordinary renewal when the developer renewal effect is off.');
  if (id==='recognition' && !values.response &&
      (values.visible!==values.shortlist || values.conversion!==values.accept || values.bids!==0))
   throw Error('Keep rates unchanged and newly eligible bids at zero when response is off.');
@@ -138,6 +157,46 @@ function servedDeals(count,slots,p,extra=0,otherRate=0) {
    served[k]+=probability*(1+served[k-1]-served[k]);
  }
  return served.at(-1);
+}
+
+function portalPlans(v,n,discount) {
+ const rate=v.renewal/100;
+ const bill=count=>Math.max(v.minimum,count*v.license);
+ // Average the invoice after applying its floor to each possible cohort.
+ const mass=[1];
+ for (let i=1;i<=12;i++) {
+  mass.push(0);
+  for (let k=i;k>0;k--) mass[k]=mass[k]*(1-rate)+mass[k-1]*rate;
+  mass[0]*=1-rate;
+ }
+ const expectedBill=mass.reduce((sum,p,k)=>sum+p*bill(k),0);
+ const labor=(count,hours)=>n*v.wage*(v.committed?12*0.75:count*hours);
+ const assisted=count=>4000*count-labor(count,0.75);
+ const plans=[['Assisted',0,7,0.75,0,false],['Basic',v.basic,7,0.50,700,true],
+  ['Self-service',v.self,9,0.18,1500,true],['Developer',v.developer,11,0.12,3500,false]];
+ const options=plans.map(([name,setup,start,hours,fixed,licensed],i)=>{
+  const first=start+(i?v.delay:0);
+  const count=12*(i===3?v.scenario/100:rate);
+  const margin=(teams,invoice)=>4000*teams-labor(teams,hours)-fixed-(licensed?invoice:0);
+  return {name,setup,first,hours,fixed,invoice:licensed?expectedBill:0,
+   before:margin(12,bill(12))-assisted(12),
+   after:margin(count,expectedBill)-assisted(12*rate)};
+ });
+ const beforePV=first=>discount.slice(first-1,18).reduce((a,b)=>a+b,0);
+ const afterPV=discount.slice(18).reduce((a,b)=>a+b,0);
+ // Compare identical realized cohorts, including the floor at zero renewals.
+ const self=options[2];
+ const early=self.before*beforePV(self.first)-self.setup*discount[2];
+ const chance=mass.reduce((sum,p,k)=>{
+  const saved=labor(k,options[0].hours)-labor(k,self.hours);
+  const gain=early+(saved-self.fixed-bill(k))*afterPV;
+  return gain>1e-6?sum+p:sum;
+ },0);
+ const dev=options[3];
+ // Extra renewals incur support work. There is no displaced ticket for a lost team.
+ const slope=12*afterPV*(4000-(v.committed?0:n*v.wage*dev.hours));
+ const feeWeight=12*(beforePV(dev.first)+rate*afterPV);
+ return {options,slope,feeWeight,chance,baseline:m=>m<7?0:assisted(m<19?12:12*rate)};
 }
 
 function recognitionCase(v,discount) {
@@ -214,7 +273,7 @@ function strategyComparison(engine,book,id,values,includeBands=true) {
  const p=engine.params(book,id==='inference'?{fill:values.fill}:{});
  const base=engine.project(p,'sx');
  const power=p.power*(1-p.idle/100)*p.pue*p.energy;
- const decision=['inference','orchestration','recovery','buyer','recognition'].includes(id)?3:2;
+ const decision=['inference','orchestration','recovery','buyer','recognition','portal'].includes(id)?3:2;
  const discount=base.rows.map(r=>(1+p.hurdle/100)**(-r.m/12));
 
  function run(n) {
@@ -248,6 +307,20 @@ function strategyComparison(engine,book,id,values,includeBands=true) {
    add('Templates',0,Infinity);
    add('License',12000,4,r=>extra(r)+n*2.5*v.wage-v.license);
    add('Build',40000,6,r=>extra(r)+n*2.75*v.wage-600);
+  } else if (id==='portal') {
+   const {options,slope,feeWeight,chance,baseline}=portalPlans(v,n,discount);
+   baselineCost=r=>-baseline(r.m);
+   for (const option of options) {
+    add(option.name,option.setup,option.first,r=>r.m<19?option.before:option.after);
+    Object.assign(rows.at(-1),option);
+   }
+   const best=Math.max(...rows.slice(0,3).map(r=>r.npv));
+   const rival=rows.slice(0,3).filter(r=>best-r.npv<1e-6).map(r=>r.name).join(' / ');
+   const gap=best-rows[3].npv;
+   const target=Math.max(0,Math.ceil(v.scenario*100+gap*10000/slope-1e-8));
+   const equalGap=gap+(v.scenario-v.renewal)*slope/100;
+   const fee=Math.max(0,Math.ceil(equalGap*100/feeWeight-1e-8))/100;
+   for (const r of rows) r.portal={rival,chance,target:target>10000?null:target/100,fee};
   } else if (id==='recognition') {
    const result=recognitionCase(v,discount);
    const active=r=>r.m>=6 && r.m<=17;
@@ -390,6 +463,10 @@ function strategySnapshot(engine,book,id,values) {
 
 if (typeof module!=='undefined') module.exports={strategyDefaults,strategyComparison,strategyLibrary,strategySnapshot};
 
+function portalTarget({target}) {
+ return target===null?'Unreachable':fmt(target,2)+'%';
+}
+
 function proofTargets({shortlist,accept,bids}) {
  const percent=x=>x===null?'Unreachable':fmt(x/100,2)+'%';
  return [percent(shortlist),percent(accept),bids??'None within 100'];
@@ -417,7 +494,7 @@ function showStrategy() {
   <h1>Service Strategy Explorer</h1>
   <p>Choose a service and change the assumptions to see when it pays. Each study has its own baseline. Keep the results separate to avoid counting the same revenue twice.</p></div>
   <div class="strategy-choices" role="group" aria-label="Service decision">${studies.map(([id,s],i)=>
-   `<button type="button" data-study="${id}"><span>0${i+1}</span>${s.title}</button>`).join('')}</div>
+   `<button type="button" data-study="${id}"><span>${String(i+1).padStart(2,'0')}</span>${s.title}</button>`).join('')}</div>
   <div id="strategyBody"></div></section>`;
  const choices=root.querySelectorAll('[data-study]');
  const body=root.querySelector('#strategyBody');
@@ -437,7 +514,12 @@ function showStrategy() {
     const threshold=id==='buyer' && key==='response'?'<div id="buyerThreshold" role="status"></div>':'';
     const guide=id==='recognition' && key==='response'
      ? '<div id="proofTargets" role="status"></div>':'';
-    return threshold+guide+`<label>${label}${control}</label>`;
+    const group=id==='portal'?({
+     basic:'One-time engineering budgets · choose one path',
+     minimum:'License terms · basic and self-service only',
+     renewal:'Renewal in month 19 · buyer response is unknown'
+    })[key]:null;
+    return (group?`<div class="label">${group}</div>`:'')+threshold+guide+`<label>${label}${control}</label>`;
    }).join('')}</form>
    <small>Illustrative inputs · Edits leave your simulator and saved copies unchanged.</small>
    <div role="alert" class="down" id="strategyError"></div>
@@ -457,7 +539,7 @@ function showStrategy() {
    <p>Spectrum-X · 32 servers · 256 GPUs · 730 hours/month · $25M equity · no debt or resale. Wholesale starts in month 3 at $6.30 net per billed GPU-hour and falls 10% every 12 operating months. ${id==='inference'?'Use your selected wholesale occupancy.':'Wholesale occupancy is 85%.'}</p>
    <p>Net present value (NPV) discounts month-end cash flows at 12% effective annual. Added NPV and cash are relative to the first option. Payback is the first calendar month after spending when cumulative undiscounted added cash reaches zero or above. Rankings compare NPV before funding checks. Minimum cash includes the order and month-ends. Values are rounded for display.</p></div>
    ${id==='buyer'?'<p>For each offer, take the binomial distribution of acceptances and cap each possible outcome at available nodes before averaging. Multiply the difference in expected deals by net monthly contribution and discount months 6–17. Break-even is the smallest win-rate increase in steps of 0.01 percentage points that covers discounted costs. Cash, funding and payback reflect an expected path. Individual outcomes can differ.</p>':
-   `<a href="https://github.com/afewell-hh/neocloud-economics/blob/7befef36f26a4344e259a7688b7ccea03e21cb9a/docs/research/${study.paper}.md">Read the original study and its limits ↗</a>`}`)}`;
+   `<a href="https://github.com/afewell-hh/neocloud-economics/blob/bc400278ba75addc2e9c23ba9173cdae2db19a06/docs/research/${study.paper}.md">Read the original study and its limits ↗</a>`}`)}`;
   if (id==='network') body.querySelector('#buyerLink').onclick=()=>{
    open('buyer');
    body.querySelector('[name=volume]').focus();
@@ -471,6 +553,11 @@ function showStrategy() {
    update();
   });
   function update() {
+   if (id==='portal') {
+    const {response,renewal,scenario}=form.elements;
+    scenario.disabled=response.value==='0';
+    if (scenario.disabled) scenario.value=renewal.value;
+   }
    if (id==='recognition') {
     const {response,visible,conversion,bids,shortlist,accept}=form.elements;
     const off=response.value==='0';
@@ -515,6 +602,17 @@ function showStrategy() {
    const nearTie=lead && rows.some(r=>lead.npv-r.npv>1e-6&&lead.npv-r.npv<1);
    const signed=x=>(x>0?'+':'')+usd(x,nearTie||Math.abs(x)<1&&x!==0?2:0);
    const insight={
+    portal:()=>{
+     const portal=rows[3].portal;
+     return `<h3>How much do renewals matter?</h3>
+      <p>At ${fmt(v.renewal,2)}% renewal per team, self-service has a <strong>${fmt(portal.chance*100,2)}% chance</strong> of beating assisted delivery on NPV across the possible numbers of returning teams.</p>
+      <h3>What would justify the developer portal?</h3>
+      <p>Match the best alternative · <strong>${portal.rival}</strong></p>
+      ${row('Minimum developer renewal',portalTarget(portal))}
+      ${row('Or net fee / active team / month',usd(portal.fee,2))}
+      <p>Test renewal alone at unchanged prices, or charge the fee from launch with all paths at ${fmt(v.renewal,2)}% renewal. The ranking includes no fee.</p>
+      <p>${v.committed?'Fixed payroll keeps support spending unchanged across paths. Time saved frees staff for other work.':'Count only hours that reduce a bill or avoid a hire.'} ${v.response?'Developer renewal is your assumption.':'All paths use the same renewal rate.'}</p>`;
+    },
     recognition:()=>{
      const b=rows[0].recognition;
      const [shortlist,accept,bids]=proofTargets(b);
@@ -598,6 +696,10 @@ function showStrategy() {
       ${row('Outage hours / month · A / B',r.hours.join(' / '))}
       ${row('Credits / month',usd(r.credits,2))}`:
       row('Initial spend',usd(r.startup))+(index?row('First service month',r.first):'')}
+     ${id==='portal'?row('Staff hours / request',fmt(r.hours,2))+
+      row('Expected license / month after renewal',usd(r.invoice,2))+
+      row('Added monthly cash · launch to month 18',usd(r.before,2))+
+      row('Added monthly cash · months 19–36',usd(r.after,2)):''}
      ${id==='recovery'?row('Customer outage hours avoided',fmt(r.hoursSaved,2))+
       row('Credits saved by month 36',usd(r.creditsSaved,2)):''}
      ${r.margin===undefined?'':row('Monthly contribution',usd(r.margin,2))+
@@ -708,6 +810,11 @@ function setupStrategyLibrary(body,id,load) {
    ${metric('Baseline',x.baseline.name,y.baseline.name)}
    ${metric('Baseline NPV',usd(x.baseline.projectNPV,2),usd(y.baseline.projectNPV,2))}
    ${amount('Added NPV','npv')}${amount('Added cash','delta')}
+   ${id==='portal'?metric('Chance self-service beats assisted',fmt(x.option.portal.chance*100,2)+'%',fmt(y.option.portal.chance*100,2)+'%')+
+     metric('Developer alternative',x.option.portal.rival,y.option.portal.rival)+
+     metric('Minimum developer renewal',portalTarget(x.option.portal),portalTarget(y.option.portal))+
+     metric('Or fee per team-month at equal renewal',usd(x.option.portal.fee,2),usd(y.option.portal.fee,2))+
+     amount('Expected license per month after renewal','invoice'):''}
    ${id==='recognition'?metric('Expected deals served',fmt(x.option.served,4),fmt(y.option.served,4))+
      ['Break-even shortlist','Break-even conditional acceptance','Break-even new bids'].map((label,i)=>
        metric(label,proofTargets(x.option.recognition)[i],proofTargets(y.option.recognition)[i])).join(''):''}

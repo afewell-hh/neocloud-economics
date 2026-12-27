@@ -152,7 +152,7 @@ test('higher added NPV can coexist with lower project NPV when the baseline chan
 });
 
 test('saved calculations equal the full explorer for every option including ties and shortfalls',()=>{
- for(const id of ['setup','network','cpu','inference','orchestration','recovery','buyer','spares','recognition']){
+ for(const id of ['setup','network','cpu','inference','orchestration','recovery','buyer','spares','recognition','portal']){
   const inputs=strategyDefaults(id);
   if(id==='inference') Object.assign(inputs,{volume:5500000,fill:0});
   const result=run(id,inputs);
@@ -189,7 +189,7 @@ test('a stale tab or failed write cannot overwrite a saved strategy',()=>{
 });
 
 test('one or all strategy saves round trip across browsers, with results recomputed',()=>{
- for (const id of ['setup','network','cpu','inference','orchestration','recovery','buyer','spares','recognition']) {
+ for (const id of ['setup','network','cpu','inference','orchestration','recovery','buyer','spares','recognition','portal']) {
   const source=library(scenarioStorage(),id);
   const inputs=strategyDefaults(id);
   const rows=run(id).rows;
@@ -489,4 +489,73 @@ test('recognition saves reject hidden response and invalid assumptions',()=>{
                        {response:1,visible:101},{net:-1},{slots:33},{accept:0.001}])
   assert.throws(()=>store.add('Invalid',{...inputs,...change}));
  assert.equal(store.items.length,0);
+});
+
+test('customer portal reproduces the dedicated rental ledger and request crossover',()=>{
+ const result=run('portal');
+ assert.deepEqual(ranges(result),[[0,8,'Assisted'],[9,32,'Self-service']]);
+ const [base,basic,self,dev]=result.rows;
+ close(base.cash,20649294.819);
+ close(base.profit,-4350705.181);
+ close(base.projectNPV,-7181664.34504);
+ close(basic.npv,-1845.88961);
+ close(self.npv,-1121.688453);
+ close(dev.npv,-76356.502169);
+ close(self.before,2277.6);
+ close(self.after,1273.697094);
+ close(self.delta,5702.547699);
+ assert.equal(self.payback,32);
+ assert.equal(dev.payback,null);
+ for (const r of result.rows) {
+  close(r.low,2294098.73);
+  close(r.cash-base.cash,r.delta);
+  close(r.profit-base.profit,r.delta);
+  close(r.projectNPV-base.projectNPV,r.npv);
+ }
+ close(run('portal',{volume:9}).rows[2].npv,9401.47162);
+ close(run('portal',{delay:3}).rows[2].npv,-7338.913694);
+ close(run('portal',{self:0}).rows[2].npv,self.npv+40000*1.12**(-3/12));
+});
+
+test('portal license floors and renewal risk apply to realized cohorts',()=>{
+ const self=changes=>run('portal',changes).rows[2];
+ const chance=66*0.75**10*0.25**2+12*0.75**11*0.25+0.75**12;
+ close(self({}).portal.chance,chance);
+ close(self({}).invoice,500+50*12*0.75**11*0.25+100*0.75**12);
+ close(self({renewal:0,scenario:0}).invoice,500);
+ close(self({renewal:100,scenario:100}).portal.chance,1);
+ close(self({minimum:0}).invoice,450);
+ close(self({committed:1}).npv,-85306.969042);
+ close(self({committed:1}).portal.chance,0);
+ close(self({committed:1}).npv,self({wage:0}).npv);
+});
+
+test('developer thresholds compare the best rival and never credit tickets on new renewals',()=>{
+ const dev=changes=>run('portal',{response:1,...changes}).rows[3];
+ const {portal,npv}=dev({});
+ assert.equal(portal.target,86.67);
+ assert.equal(portal.fee,365.64);
+ assert.ok(dev({scenario:86.66}).npv<0);
+ assert.ok(dev({scenario:86.67}).npv>0);
+ const annuity=(start,end)=>Array.from({length:end-start+1},(_,i)=>1.12**(-(start+i)/12)).reduce((a,b)=>a+b);
+ close(dev({scenario:100}).npv-npv,3*(4000-8*0.12*80)*annuity(19,36));
+ const active=12*annuity(11,18)+9*annuity(19,36);
+ assert.ok(npv+active*portal.fee>=0 && npv+active*(portal.fee-0.01)<0);
+ assert.deepEqual(dev({scenario:0}).portal,portal);
+ assert.equal(dev({developer:5000000}).portal.target,null);
+ assert.equal(dev({volume:9}).portal.rival,'Self-service');
+ assert.equal(dev({volume:9,developer:0,delay:7}).first,18);
+});
+
+test('portal rejects hidden renewal changes and invalid saved scenarios',()=>{
+ const store=library(scenarioStorage(),'portal');
+ const inputs={...strategyDefaults('portal'),plan:3,planName:'Developer'};
+ store.add('Default',inputs);
+ for (const change of [{scenario:85},{response:1,scenario:101},{delay:8},{committed:2},
+                       {minimum:-1},{volume:0.5},{renewal:0.001},{basic:-1}]) {
+  const file=JSON.parse(JSON.stringify(store.backup()));
+  Object.assign(file.scenarios[0].values,change);
+  assert.throws(()=>store.restore(JSON.stringify(file),()=>true));
+ }
+ assert.equal(store.items.length,1);
 });
