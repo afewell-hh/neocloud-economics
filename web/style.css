@@ -307,7 +307,7 @@ dialog:has(#replay.paired) { width:min(800px,96vw) }
 /* Service Strategy Explorer */
 .strategy-choices,.strategy-bands,#strategyInputs{display:flex;flex-wrap:wrap;gap:10px}
 .strategy-choices button,.strategy-bands button{flex:1 1 180px}
-@media(min-width:901px){.strategy-choices{display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media(min-width:901px){.strategy-choices{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}}
 #strategyInputs input:disabled{opacity:.55}
 .strategy-choices button{gap:12px;background:white;border:1px solid var(--rule);color:var(--ink);min-height:54px}
 .strategy-choices button span{font:600 13px ui-monospace,monospace;color:var(--blue)}
@@ -421,4 +421,19 @@ dialog:has(#replay.paired) { width:min(800px,96vw) }
  #strategyInputs[data-service="buyer"] label:nth-child(n){grid-column:span 6}
  #strategyInputs[data-service="buyer"] label:nth-child(n):has(select),#strategyInputs[data-service="buyer"] label:last-child{grid-column:1/-1}
  #strategyResults .sub .row{flex-wrap:wrap;gap:4px}
+}
+
+#strategyInputs[data-service="recognition"]{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));align-items:end}
+#strategyInputs[data-service="recognition"] label{grid-column:span 3}
+#strategyInputs[data-service="recognition"] label:nth-child(n+5):nth-child(-n+7){grid-column:span 4}
+#proofTargets{grid-column:1/-1;margin:8px 0;background:#eff3ff;border-left:4px solid var(--blue);padding:16px;border-radius:6px;font-size:14px}
+#proofTargets:empty{display:none}
+#proofTargets>div+div{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:12px 0}
+#proofTargets strong{display:block;font-size:clamp(18px,2vw,24px);color:var(--navy)}
+@media(max-width:800px){
+ #strategyInputs[data-service="recognition"] label:nth-child(n){grid-column:span 6}
+ #strategyInputs[data-service="recognition"] label:is(:has(select),:last-child){grid-column:1/-1}
+ #proofTargets>div+div{grid-template-columns:1fr}
+ #proofTargets span{display:flex;justify-content:space-between;align-items:center;gap:8px}
+ #proofTargets strong{text-align:right}
 }

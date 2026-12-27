@@ -89,6 +89,20 @@ const serviceStudies = {
    deadline:['Deadline per failure (h)',4,1,24,1],fee:['External dispatch ($)',16000,0,100000,0.01],
    rate:['Credit / outage hour ($)',500,0,10000,0.01],cap:['Monthly cap / tenant ($)',6000,0,1000000,0.01]
   }
+ },
+ recognition:{
+  title:'Procurement & recognition',paper:'recognition',question:'Would presenting existing proof win enough business?',
+  note:'Compare two separate uses of the same budget. Highlight proof for buyers already considering you, or document eligibility for bids that would otherwise be closed. Keep pricing and service quality fixed. The commercial effect of ClusterMAX recognition is unknown.',
+  terms:'Pay once in month 3 to present evidence you already have permission to use. Exclude the cost of attaining a rating. Each independent buyer decides in month 6. Multiply shortlist probability by acceptance given a shortlist. For eligibility, keep ordinary buyers unchanged and add distinct bids at their overall acceptance rate. Cap each possible combined outcome at the available nodes before averaging. Each served deal uses one node in months 6–17. Enter monthly contribution after delivery costs and displaced wholesale margin. No renewals or waiting list. Cash and payback follow expected flows. Keep other studies separate.',
+  fields:{
+   volume:['Eligible buyers',20,0,100,1],slots:['Available nodes',6,0,32,1],
+   net:['Net $ / deal / month',3000,0,100000,0.01],setup:['Proof budget ($)',12000,0,5000000,0.01],
+   shortlist:['Shortlisted (%)',50,0,100,0.01],accept:['Accepted if shortlisted (%)',40,0,100,0.01],
+   rate:['New bid acceptance (%)',25,0,100,0.01],
+   response:['Buyer response',0,0,1,1,['Off · costs only','Test my assumptions']],
+   visible:['With proof · shortlisted (%)',50,0,100,0.01],conversion:['With proof · accepted if shortlisted (%)',40,0,100,0.01],
+   bids:['Newly eligible bids',0,0,100,1]
+  }
  }
 };
 
@@ -104,6 +118,9 @@ function validateStrategyInputs(id,values) {
   if (!Number.isFinite(v)||v<min||v>max||Math.abs(v/step-Math.round(v/step))>1e-7)
    throw Error(`${label} needs a value from ${min} to ${max} in steps of ${step}.`);
  }
+ if (id==='recognition' && !values.response &&
+     (values.visible!==values.shortlist || values.conversion!==values.accept || values.bids!==0))
+  throw Error('Keep rates unchanged and newly eligible bids at zero when response is off.');
  if (id==='buyer') {
   const rate=Math.round((values.baseRate+values.shift)*100);
   if (rate<0 || rate>10000 || (!values.response && values.shift!==0))
@@ -113,13 +130,35 @@ function validateStrategyInputs(id,values) {
 
 // Expected min(acceptances, slots). Each prospect wins with probability p.
 // For each remaining capacity k, a win earns one deal and leaves k-1 slots.
-function servedDeals(count,slots,p) {
- const served=Array(Math.min(count,slots)+1).fill(0);
- for (let i=0;i<count;i++) {
+function servedDeals(count,slots,p,extra=0,otherRate=0) {
+ const served=Array(Math.min(count+extra,slots)+1).fill(0);
+ for (let i=0;i<count+extra;i++) {
+  const probability=i<count?p:otherRate;
   for (let k=served.length-1;k>0;k--)
-   served[k]+=p*(1+served[k-1]-served[k]);
+   served[k]+=probability*(1+served[k-1]-served[k]);
  }
  return served.at(-1);
+}
+
+function recognitionCase(v,discount) {
+ const deals=(s,a,n=0)=>servedDeals(v.volume,v.slots,s*a/10000,n,v.rate/100);
+ const ordinary=deals(v.shortlist,v.accept);
+ const cost=v.setup*discount[2];
+ const worth=v.net*discount.slice(5,17).reduce((a,b)=>a+b,0);
+ // Vary only one input from ordinary selling, irrespective of scenario edits.
+ function first(start,end,count) {
+  if ((count(end)-ordinary)*worth<cost) return null;
+  while (start<end) {
+   const mid=Math.floor((start+end)/2);
+   if ((count(mid)-ordinary)*worth>=cost) end=mid;
+   else start=mid+1;
+  }
+  return start;
+ }
+ return {ordinary,visibility:deals(v.visible,v.conversion),eligibility:deals(v.shortlist,v.accept,v.bids),
+  cost,shortlist:first(Math.round(v.shortlist*100),10000,x=>deals(x/100,v.accept)),
+  accept:first(Math.round(v.accept*100),10000,x=>deals(v.shortlist,x/100)),
+  bids:first(0,serviceStudies.recognition.fields.bids[3],x=>deals(v.shortlist,v.accept,x))};
 }
 
 function buyerCase(v,discount) {
@@ -175,7 +214,7 @@ function strategyComparison(engine,book,id,values,includeBands=true) {
  const p=engine.params(book,id==='inference'?{fill:values.fill}:{});
  const base=engine.project(p,'sx');
  const power=p.power*(1-p.idle/100)*p.pue*p.energy;
- const decision=['inference','orchestration','recovery','buyer'].includes(id)?3:2;
+ const decision=['inference','orchestration','recovery','buyer','recognition'].includes(id)?3:2;
  const discount=base.rows.map(r=>(1+p.hurdle/100)**(-r.m/12));
 
  function run(n) {
@@ -209,6 +248,15 @@ function strategyComparison(engine,book,id,values,includeBands=true) {
    add('Templates',0,Infinity);
    add('License',12000,4,r=>extra(r)+n*2.5*v.wage-v.license);
    add('Build',40000,6,r=>extra(r)+n*2.75*v.wage-600);
+  } else if (id==='recognition') {
+   const result=recognitionCase(v,discount);
+   const active=r=>r.m>=6 && r.m<=17;
+   baselineCost=r=>active(r)?-result.ordinary*v.net:0;
+   for (const [name,served,spend] of [['Ordinary sales',result.ordinary,0],
+     ['Visibility',result.visibility,v.setup],['Eligibility',result.eligibility,v.setup]]) {
+    add(name,spend,6,r=>active(r)?(served-result.ordinary)*v.net:0);
+    Object.assign(rows.at(-1),{served,recognition:result});
+   }
   } else if (id==='buyer') {
    const result=buyerCase(v,discount);
    const active=m=>m>=6 && m<=17;
@@ -294,7 +342,7 @@ function strategyComparison(engine,book,id,values,includeBands=true) {
   const leaders=eligible.filter(r=>top-r.npv<1e-6);
   return {rows,leaders,label:leaders.map(r=>r.name).join(' / ') || 'No eligible plan'};
  }
- if (!includeBands || id==='buyer') return run(values.volume);
+ if (!includeBands || id==='buyer' || id==='recognition') return run(values.volume);
  const bands=[];
  const max=study.fields.volume[3];
  function append(start,end) {
@@ -342,6 +390,11 @@ function strategySnapshot(engine,book,id,values) {
 
 if (typeof module!=='undefined') module.exports={strategyDefaults,strategyComparison,strategyLibrary,strategySnapshot};
 
+function proofTargets({shortlist,accept,bids}) {
+ const percent=x=>x===null?'Unreachable':fmt(x/100,2)+'%';
+ return [percent(shortlist),percent(accept),bids??'None within 100'];
+}
+
 function buyerThreshold({threshold}) {
  return threshold===null?'Unreachable':threshold===0?'No increase needed':'+'+fmt(threshold,2)+' percentage points';
 }
@@ -382,7 +435,9 @@ function showStrategy() {
      ? `<select name="${key}">${options.map((s,i)=>`<option value="${i}" ${i===value?'selected':''}>${s}</option>`).join('')}</select>`
      : `<input name="${key}" type="number" required min="${min}" max="${max}" step="${step}" value="${value}">`;
     const threshold=id==='buyer' && key==='response'?'<div id="buyerThreshold" role="status"></div>':'';
-    return threshold+`<label>${label}${control}</label>`;
+    const guide=id==='recognition' && key==='response'
+     ? '<div id="proofTargets" role="status"></div>':'';
+    return threshold+guide+`<label>${label}${control}</label>`;
    }).join('')}</form>
    <small>Illustrative inputs · Edits leave your simulator and saved copies unchanged.</small>
    <div role="alert" class="down" id="strategyError"></div>
@@ -393,11 +448,16 @@ function showStrategy() {
   </details>
   <div id="strategyResults"></div>
   ${id==='buyer'?buyerResearch():''}
+  ${id==='recognition'?`<section class="card"><div class="label">Research note · Reviewed December 26, 2026</div>
+   <h2>What would count as evidence?</h2>
+   <p><strong>Eligibility.</strong> Check the buyer’s written rule, accepted substitutes and exceptions. Only count bids that would otherwise be excluded. <a href="https://www.vcluster.com/blog/clustermax-named-vcluster-security-requirement">vCluster describes shortlist use</a> while promoting its software. The claim alone cannot establish a buyer requirement.</p>
+   <p><strong>Visibility.</strong> Among eligible buyers, randomly vary how prominently you present optional proof. Keep mandatory disclosures, price and delivery identical. Track acceptance and fulfilled contracts per assigned account over the same period. Different shortlist mixes can change conditional acceptance. Measure confidence separately to avoid counting the same sale twice.</p>
+   <p><a href="https://clustermax.semianalysis.com/overview">SemiAnalysis runs ClusterMAX</a> and sets terms for reuse. No rating data or estimated premium enters this study.</p></section>`:''}
   ${fold('Assumptions and calculation',`<p>${study.terms}</p><div id="strategyMethod">
    <p>Spectrum-X · 32 servers · 256 GPUs · 730 hours/month · $25M equity · no debt or resale. Wholesale starts in month 3 at $6.30 net per billed GPU-hour and falls 10% every 12 operating months. ${id==='inference'?'Use your selected wholesale occupancy.':'Wholesale occupancy is 85%.'}</p>
    <p>Net present value (NPV) discounts month-end cash flows at 12% effective annual. Added NPV and cash are relative to the first option. Payback is the first calendar month after spending when cumulative undiscounted added cash reaches zero or above. Rankings compare NPV before funding checks. Minimum cash includes the order and month-ends. Values are rounded for display.</p></div>
    ${id==='buyer'?'<p>For each offer, take the binomial distribution of acceptances and cap each possible outcome at available nodes before averaging. Multiply the difference in expected deals by net monthly contribution and discount months 6–17. Break-even is the smallest win-rate increase in steps of 0.01 percentage points that covers discounted costs. Cash, funding and payback reflect an expected path. Individual outcomes can differ.</p>':
-   `<a href="https://github.com/afewell-hh/neocloud-economics/blob/214360d595339ab4dafe3b13f14ccec9a600da7f/docs/research/${study.paper}.md">Read the original study and its limits ↗</a>`}`)}`;
+   `<a href="https://github.com/afewell-hh/neocloud-economics/blob/7befef36f26a4344e259a7688b7ccea03e21cb9a/docs/research/${study.paper}.md">Read the original study and its limits ↗</a>`}`)}`;
   if (id==='network') body.querySelector('#buyerLink').onclick=()=>{
    open('buyer');
    body.querySelector('[name=volume]').focus();
@@ -411,6 +471,16 @@ function showStrategy() {
    update();
   });
   function update() {
+   if (id==='recognition') {
+    const {response,visible,conversion,bids,shortlist,accept}=form.elements;
+    const off=response.value==='0';
+    for (const field of [visible,conversion,bids]) field.disabled=off;
+    if (off) {
+     visible.value=shortlist.value;
+     conversion.value=accept.value;
+     bids.value=0;
+    }
+   }
    if (id==='buyer') {
     const {response,shift,baseRate}=form.elements;
     shift.disabled=response.value==='0';
@@ -430,6 +500,7 @@ function showStrategy() {
    const invalid=fields.find(el=>!el.validity.valid);
    fields.forEach(el=>el.setAttribute('aria-invalid',String(!el.validity.valid)));
    if (invalid) {
+    if (id==='recognition') body.querySelector('#proofTargets').replaceChildren();
     if (id==='buyer') body.querySelector('#buyerThreshold').replaceChildren();
     error.textContent=study.fields[invalid.name][0]+' · '+invalid.validationMessage;
     refresh(null);
@@ -444,6 +515,19 @@ function showStrategy() {
    const nearTie=lead && rows.some(r=>lead.npv-r.npv>1e-6&&lead.npv-r.npv<1);
    const signed=x=>(x>0?'+':'')+usd(x,nearTie||Math.abs(x)<1&&x!==0?2:0);
    const insight={
+    recognition:()=>{
+     const b=rows[0].recognition;
+     const [shortlist,accept,bids]=proofTargets(b);
+     body.querySelector('#proofTargets').innerHTML=`
+      <div class="label">Break-even targets · change one input at a time</div>
+      <div><span>Shortlisted<strong>${shortlist}</strong></span>
+       <span>Accepted if shortlisted<strong>${accept}</strong></span>
+       <span>New bids at ${fmt(v.rate,2)}%<strong>${bids}</strong></span></div>
+      Starting from ordinary sales, cover ${usd(b.cost,2)} in present costs. Rates move in 0.01 percentage point steps. Each target stands alone.`;
+     return `<h3>Expected deals served</h3>
+      ${rows.map(r=>row(r.name,fmt(r.served,4))).join('')}
+      <p>${v.response?'Your assumptions are active.':'Response is off. Both alternatives incur only the proof budget.'} Each deal requires one of ${v.slots} available nodes. Compare the alternatives separately.</p>`;
+    },
     spares:()=>{
      const fee=r=>r.breakEven===null?'—':usd(r.breakEven,2);
      return `<h3>Break-even dispatch fee</h3>
@@ -624,6 +708,9 @@ function setupStrategyLibrary(body,id,load) {
    ${metric('Baseline',x.baseline.name,y.baseline.name)}
    ${metric('Baseline NPV',usd(x.baseline.projectNPV,2),usd(y.baseline.projectNPV,2))}
    ${amount('Added NPV','npv')}${amount('Added cash','delta')}
+   ${id==='recognition'?metric('Expected deals served',fmt(x.option.served,4),fmt(y.option.served,4))+
+     ['Break-even shortlist','Break-even conditional acceptance','Break-even new bids'].map((label,i)=>
+       metric(label,proofTargets(x.option.recognition)[i],proofTargets(y.option.recognition)[i])).join(''):''}
    ${id==='buyer'?metric('Expected deals',fmt(x.option.served,3),fmt(y.option.served,3))+
     metric('Self-service break-even',buyerThreshold(x.option.buyer),buyerThreshold(y.option.buyer)):''}
    ${id==='recovery'?metric('Customer outage hours avoided',fmt(x.option.hoursSaved,2),fmt(y.option.hoursSaved,2))+
