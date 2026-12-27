@@ -157,6 +157,23 @@ const serviceStudies = {
    wholeOps:['Whole GPU $ / month',1500,0,500000,1],licenseOps:['License + ops $ / month',3000,0,500000,1],
    buildOps:['Build $ / month',1200,0,500000,1]
   }
+ },
+ storage:{
+  title:'Training storage',paper:'storage',question:'Who benefits when GPUs spend less time waiting?',
+  note:'Compare the same 32 GPUs under a fixed reservation. Faster storage gives the customer more training time. Test a separate performance payment to see what the provider could recover.',
+  terms:'From month 9 through 36, four fully powered nodes replace wholesale sales with $120,000 monthly rent. Pay setup in month 3. Each month includes 40 reads of 3.6 decimal TB. Both upgrades fetch cold inputs from object storage and reuse warm copies. Direct storage reads every input from object storage. Each checkpoint and restore moves 1.8 TB. Local NVMe caches inputs only. Parallel storage keeps durable checkpoints without an object copy. Verify durability, capacity and sustained aggregate throughput before comparing. All GPUs wait together during serial transfers except writes hidden by training. Overlap leaves transfer charges unchanged. Only positive GPU-hour gains over direct earn the optional payment. All prices and performance are illustrative.',
+  fields:{
+   volume:['Checkpoints / month',240,0,600,1],restores:['Restores / month',4,0,40,1],
+   cold:['Cold loads per 40 reads',4,4,40,1],hidden:['Write overlap (%)',0,0,100,1],
+   objectRate:['Object read & write (GB/s)',1,1,100,0.1],cacheRate:['NVMe read (GB/s)',8,1,100,0.1],
+   parallelRead:['Parallel read (GB/s)',4,1,100,0.1],parallelWrite:['Parallel write (GB/s)',6,1,100,0.1],
+   readPrice:['Object read $ / TB',10,0,1000,0.01],writePrice:['Object write $ / TB',2,0,1000,0.01],
+   bundled:['Object restores',0,0,1,1,['Charge reads','Bundled']],
+   cache:['NVMe setup ($)',12000,0,5000000,1],cacheOps:['NVMe $ / month',1740,0,500000,1],
+   parallel:['Parallel setup ($)',48000,0,5000000,1],parallelOps:['Parallel $ / month',6080,0,500000,1],
+   response:['Contract',0,0,1,1,['Fixed rent','Test performance payment']],
+   bonus:['$ / extra productive GPU-hour',0,0,1000,0.01]
+  }
  }
 };
 
@@ -172,6 +189,8 @@ function validateStrategyInputs(id,values) {
   if (!Number.isFinite(v)||v<min||v>max||Math.abs(v/step-Math.round(v/step))>1e-7)
    throw Error(`${label} needs a value from ${min} to ${max} in steps of ${step}.`);
  }
+ if (id==='storage' && !values.response && values.bonus!==0)
+  throw Error('Use zero performance payment for fixed rent.');
  if (id==='portal' && !values.response && values.scenario!==values.renewal)
   throw Error('Use ordinary renewal when the developer renewal effect is off.');
  if (id==='recognition' && !values.response &&
@@ -368,7 +387,7 @@ function strategyComparison(engine,book,id,values,includeBands=true) {
  const p=engine.params(book,id==='inference'?{fill:values.fill}:{});
  const base=engine.project(p,'sx');
  const power=p.power*(1-p.idle/100)*p.pue*p.energy;
- const decision=['inference','orchestration','recovery','buyer','recognition','portal','metering','scheduling'].includes(id)?3:2;
+ const decision=['inference','orchestration','recovery','buyer','recognition','portal','metering','scheduling','storage'].includes(id)?3:2;
  const discount=base.rows.map(r=>(1+p.hurdle/100)**(-r.m/12));
  const serviceWeight=discount.slice(8).reduce((a,b)=>a+b,0);
 
@@ -403,6 +422,40 @@ function strategyComparison(engine,book,id,values,includeBands=true) {
    add('Templates',0,Infinity);
    add('License',12000,4,r=>extra(r)+n*2.5*v.wage-v.license);
    add('Build',40000,6,r=>extra(r)+n*2.75*v.wage-600);
+  } else if (id==='storage') {
+   // Even at 1 GB/s the input bounds allow at most 360 hours of serial transfers.
+   const hours=(tb,rate)=>tb*1000/rate/3600;
+   const writes=n*1.8,restores=v.restores*1.8;
+   function path(name,startup,fixed,cold,read,write,parallel=false) {
+    const stage=hours(cold*3.6,v.objectRate)+hours((40-cold)*3.6,read);
+    const writeTime=hours(writes,write);
+    const blockedWrite=writeTime*(1-v.hidden/100);
+    const restore=hours(restores,parallel?read:v.objectRate);
+    const stalled=stage+blockedWrite+restore;
+    const billedReads=cold*3.6+(parallel||v.bundled?0:restores);
+    const transfer=billedReads*v.readPrice+(parallel?0:writes*v.writePrice);
+    const cost=fixed+transfer;
+    const direct=rows[0];
+    const gained=direct?(direct.stalled-stalled)*4*p.perNode:0;
+    const payment=Math.max(0,gained)*v.bonus;
+    if (!direct) {
+     baselineCost=r=>r.m<9?0:r.sales*4/p.nodes-120000+cost+4*power*engine.hours*(1-r.occupancy);
+     add(name,0,Infinity);
+    } else add(name,startup,9,()=>direct.cost-cost+payment);
+    const fixedNPV=direct?(direct.cost-cost)*serviceWeight-startup*discount[2]:0;
+    Object.assign(rows.at(-1),{stage,writeTime,blockedWrite,restore,stalled,transfer,cost,gained,payment,fixedNPV});
+   }
+   path('Direct object',0,740,40,v.objectRate,v.objectRate);
+   path('NVMe cache',v.cache,v.cacheOps,v.cold,v.cacheRate,v.objectRate);
+   path('Parallel storage',v.parallel,v.parallelOps,v.cold,v.parallelRead,v.parallelWrite,true);
+   function threshold(a,b) {
+    const extra=Math.max(0,a.gained)-Math.max(0,b.gained);
+    if (a.fixedNPV>=b.fixedNPV) return 0;
+    if (extra<=1e-9) return null;
+    return Math.ceil((b.fixedNPV-a.fixedNPV)*100/(extra*serviceWeight)-1e-8)/100;
+   }
+   for (const r of rows.slice(1)) r.threshold=threshold(r,rows[0]);
+   rows[2].vsCache=threshold(rows[2],rows[1]);
   } else if (id==='scheduling') {
    baselineCost=r=>r.m<9?0:r.sales*4/p.nodes-120000+
     4*power*(engine.hours-160-engine.hours*r.occupancy);
@@ -537,7 +590,7 @@ function strategyComparison(engine,book,id,values,includeBands=true) {
   const leaders=eligible.filter(r=>top-r.npv<1e-6);
   return {rows,leaders,label:leaders.map(r=>r.name).join(' / ') || 'No eligible plan'};
  }
- if (!includeBands || id==='buyer' || id==='recognition' || id==='metering') return run(values.volume);
+ if (!includeBands || id==='buyer' || id==='recognition' || id==='storage' || id==='metering') return run(values.volume);
  const bands=[];
  const max=study.fields.volume[3];
  function append(start,end) {
@@ -584,6 +637,19 @@ function strategySnapshot(engine,book,id,values) {
 }
 
 if (typeof module!=='undefined') module.exports={strategyDefaults,strategyComparison,strategyLibrary,strategySnapshot};
+
+function storageChart(rows) {
+ const max=Math.max(...rows.map(r=>r.stalled));
+ const parts=[['stage','Input reads'],['blockedWrite','Checkpoint writes'],['restore','Restores']];
+ return `<section class="card storage-chart"><h2>Monthly wait across 32 GPUs</h2>
+  <p class="sub">All GPUs pause together. Each bar shows elapsed hours on the same scale. Overlapping writes reduce the wait while the same bytes still move.</p>
+  ${rows.map(r=>`<div class="storage-path">
+   <strong>${r.name} · ${fmt(r.stalled,2)} h</strong>
+   <div class="storage-bar" aria-hidden="true">${parts.map(([key])=>`<i style="width:${r[key]/max*100}%"></i>`).join('')}</div>
+   <div class="storage-key">${parts.map(([key,label])=>`<span>${label} ${fmt(r[key],2)} h</span>`).join('')}</div>
+   ${r===rows[0]?'':`<b>${fmt(Math.abs(r.gained),2)} ${r.gained<0?'fewer':'extra'} productive GPU-hours vs direct</b>`}
+  </div>`).join('')}</section>`;
+}
 
 function reservationTimeline(rows,v,index,lanesOnly=false) {
  const {width,windows}=rows[1];
@@ -686,6 +752,11 @@ function showStrategy() {
      rent:'Monthly offers · minimum applies to each tenant',
      manual:'Meter costs and share of allocated hours missed',
      minimum:'License fee · greater of minimum or percentage · build timing'
+    })[key]:id==='storage'?({
+     objectRate:'Sustained throughput across all 32 GPUs',
+     readPrice:'Object transfer charges',
+     cache:'Setup and fixed costs before transfers · direct costs $740 monthly',
+     response:'Optional payment above fixed rent'
     })[key]:id==='scheduling'?({
      wholeTime:'Runtime and capacity · include staging and delivery',
      volume:'Batch demand and cost of release rights',
@@ -711,7 +782,7 @@ function showStrategy() {
    <p>Spectrum-X · 32 servers · 256 GPUs · 730 hours/month · $25M equity · no debt or resale. Wholesale starts in month 3 at $6.30 net per billed GPU-hour and falls 10% every 12 operating months. ${id==='inference'?'Use your selected wholesale occupancy.':'Wholesale occupancy is 85%.'}</p>
    <p>Net present value (NPV) discounts month-end cash flows at 12% effective annual. Added NPV and cash are relative to the first option. Payback is the first calendar month after spending when cumulative undiscounted added cash reaches zero or above. Rankings compare NPV before funding checks. Minimum cash includes the order and month-ends. Values are rounded for display.</p></div>
    ${id==='buyer'?'<p>For each offer, take the binomial distribution of acceptances and cap each possible outcome at available nodes before averaging. Multiply the difference in expected deals by net monthly contribution and discount months 6–17. Break-even is the smallest win-rate increase in steps of 0.01 percentage points that covers discounted costs. Cash, funding and payback reflect an expected path. Individual outcomes can differ.</p>':
-   `<a href="https://github.com/afewell-hh/neocloud-economics/blob/28db04817209e2d1247dd075842ff5968e2c9033/docs/research/${study.paper}.md">Read the original study and its limits ↗</a>`}`)}`;
+   `<a href="https://github.com/afewell-hh/neocloud-economics/blob/${id==='storage'?'f6e1ca323c5edb5ec66f69d32901d1103ed81e9b':'28db04817209e2d1247dd075842ff5968e2c9033'}/docs/research/${study.paper}.md">Read the original study and its limits ↗</a>`}`)}`;
   if (id==='network') body.querySelector('#buyerLink').onclick=()=>{
    open('buyer');
    body.querySelector('[name=volume]').focus();
@@ -725,6 +796,11 @@ function showStrategy() {
    update();
   });
   function update() {
+   if (id==='storage') {
+    const {response,bonus}=form.elements;
+    bonus.disabled=response.value==='0';
+    if (bonus.disabled) bonus.value=0;
+   }
    if (id==='portal') {
     const {response,renewal,scenario}=form.elements;
     scenario.disabled=response.value==='0';
@@ -775,6 +851,16 @@ function showStrategy() {
    const nearTie=lead && rows.some(r=>lead.npv-r.npv>1e-6&&lead.npv-r.npv<1);
    const signed=x=>(x>0?'+':'')+usd(x,nearTie||Math.abs(x)<1&&x!==0?2:0);
    const insight={
+    storage:()=>{
+     const [,cache,parallel]=rows;
+     const fee=x=>x===null?'Unreachable':usd(x,2);
+     return `<h3>Minimum payment per extra GPU-hour</h3>
+      ${row('NVMe vs direct',fee(cache.threshold))}
+      ${row('Parallel vs direct',fee(parallel.threshold))}
+      ${row('Parallel vs NVMe',fee(parallel.vsCache))}
+      <p>First whole cent that matches or beats the other option on NPV. A payment of zero means fixed rent already suffices. Unreachable means a higher payment cannot close the gap.</p>
+      <p>${v.response?'Testing '+usd(v.bonus,2)+' per extra GPU-hour.':'Fixed rent pays nothing for saved time.'} These thresholds do not estimate buyer demand.</p>`;
+    },
     scheduling:()=>{
      const [,whole,license]=rows;
      return `<h3>Completed jobs per month</h3>
@@ -857,7 +943,7 @@ function showStrategy() {
    const ranking=id==='spares'?'Highest eligible NPV':'Highest NPV';
    const rankLabel=leaders.length>1?'Tied for '+ranking.replace('Highest','highest'):ranking;
    if (id==='scheduling') windowIndex=Math.min(windowIndex,rows[1].windows-1);
-   results.innerHTML=`${id==='scheduling'?reservationTimeline(rows,v,windowIndex):''}<div class="strategy-layout"><section class="card">
+   results.innerHTML=`${id==='scheduling'?reservationTimeline(rows,v,windowIndex):id==='storage'?storageChart(rows):''}<div class="strategy-layout"><section class="card">
     <h2>Added NPV</h2><p class="sub">Baseline · ${rows[0].name} · Select an option for its cash flows.</p>
     ${id==='spares' && !rows[0].eligible?`<p class="warn">On demand is ineligible. Its cash flows include repair for uncovered failures and serve only as a reference.</p>`:''}
     <div class="strategy-lines">${rows.map((r,i)=>`<button type="button" data-plan="${i}"${r.eligible===false?' class="ineligible"':''}>
@@ -900,6 +986,13 @@ function showStrategy() {
       ${row('Outage hours / month · A / B',r.hours.join(' / '))}
       ${row('Credits / month',usd(r.credits,2))}`:
       row('Initial spend',usd(r.startup))+(index?row('First service month',r.first):'')}
+     ${id==='storage'?`<h3>Monthly storage</h3>
+      ${row('Write time hidden (h)',fmt(r.writeTime-r.blockedWrite,2))}
+      ${row('Productive GPU-hours',fmt((E.hours-r.stalled)*32,2))}
+      ${row('Object transfers',usd(r.transfer,2))}
+      ${row('Storage incl. transfers',usd(r.cost,2))}
+      ${row('Performance payment',usd(r.payment,2))}
+      ${row('Added monthly margin',usd(rows[0].cost-r.cost+r.payment,2))}`:''}
      ${id==='scheduling'?`<h3>Monthly backfill</h3>
       ${r.blocked?`<p class="warn">${r.blocked} · excluded from ranking</p>`:''}
       ${row('Jobs completed',fmt(r.jobs))}
@@ -1038,6 +1131,9 @@ function setupStrategyLibrary(body,id,load) {
    ${metric('Baseline',x.baseline.name,y.baseline.name)}
    ${metric('Baseline NPV',usd(x.baseline.projectNPV,2),usd(y.baseline.projectNPV,2))}
    ${amount('Added NPV','npv')}${amount('Added cash','delta')}
+   ${id==='storage'?metric('Wait hours / month',fmt(x.option.stalled,2),fmt(y.option.stalled,2))+
+    metric('GPU-hours gained / month',fmt(x.option.gained,2),fmt(y.option.gained,2))+
+    amount('Storage / month','cost')+amount('Performance payment / month','payment'):''}
    ${id==='scheduling'?metric('Monthly completions',x.option.jobs,y.option.jobs)+
     metric('Windows used',x.option.used,y.option.used)+
     metric('Break-even net fee / job',scheduleFee(x.option),scheduleFee(y.option))+
