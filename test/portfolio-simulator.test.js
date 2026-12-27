@@ -1,0 +1,85 @@
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const E=require('../economy/model');
+const {project}=require('../web/portfolio-simulator');
+const p=E.params(require('../economy/releases/2026-12-21.1.json'));
+const close=(x,y)=>assert.ok(Math.abs(x-y)<1e-5,x+' differs from '+y);
+
+test('first payment and capacity measures reconcile over 36 months',()=>{
+  const {result:r,capacity}=project(p,'sx');
+  assert.equal(r.rows.length,36);
+  assert.equal(capacity,186880);
+  assert.equal(r.rows[1].ledger,null);
+  const first=r.rows[2];
+  assert.deepEqual([first.opening,first.closing,first.sales],[840960,420480,1261440]);
+  const l=first.ledger;
+  assert.deepEqual([l.entitlement,l.billed,l.allocated,l.free,l.idle],[140160,186880,151936,0,34944]);
+  close(first.kw*730,(32*15*.35+60)*730*1.25+18992*15*.65*1.25);
+  close(first.cash,r.rows[1].cash+first.sales-first.op);
+  close(r.rows[14].opening,840960*.9);
+  close(r.npv,-7274842.87112841);
+  close(r.rows.at(-1).cumulativePV,r.npv);
+});
+
+test('exclusive use and load move electricity independently from pricing',()=>{
+  const month=opts=>project(p,'sx',opts).result.rows[2];
+  const base=month({}),less=month({used:400}),lighter=month({load:50}),higher=month({rent:36000,rate:10});
+  assert.equal(less.opening,base.opening);
+  assert.equal(less.sales,base.sales);
+  close(base.energy-less.energy,24*148*15*.65*1.25*.1007);
+  close(less.net-base.net,24*148*8+base.energy-less.energy);
+  assert.equal(lighter.ledger.allocated,base.ledger.allocated);
+  close(lighter.ledger.loadHours,base.ledger.allocated/2);
+  assert.equal(lighter.sales,base.sales);
+  assert.ok(lighter.energy<base.energy);
+  assert.equal(higher.kw,base.kw);
+  assert.equal(higher.ledger.allocated,base.ledger.allocated);
+  assert.equal(higher.sales-base.sales,960*24+46720);
+});
+
+test('one launch credit reduces profit once and settles next opening',()=>{
+  const plain=project(p,'sx').result;
+  for(const outage of ['miss','replace']){
+    const {result:r,withoutFailure}=project(p,'sx',{outage});
+    const a=r.rows[2],next=r.rows[3],credit=outage==='miss'?3504:0;
+    assert.equal(a.ledger.credit,credit);
+    assert.equal(a.creditPaid,0);
+    assert.equal(a.pending,credit);
+    assert.equal(next.creditPaid,credit);
+    assert.equal(next.opening,840960-credit);
+    assert.equal(next.sales,1261440);
+    assert.equal(next.ledger.offline,0);
+    const expenseSaved=32+4*15*.65*1.25*.1007;
+    const change=expenseSaved-(credit||288);
+    close(r.profit-plain.profit,change);
+    close(r.cash-plain.cash,change);
+    close(a.cash-plain.rows[2].cash,change+credit);
+    close(next.cash-plain.rows[3].cash,change);
+    close(r.npv-withoutFailure,change/1.12**(3/12));
+    close(r.rows.at(-1).cumulativePV,r.npv);
+  }
+});
+
+test('commissioning follows the selected network and active company inputs stay intact',()=>{
+  for(const k of Object.keys(E.fabrics)){
+    const edited={...p,server:610000,[k+'Delay']:0,debt:50,resale:20};
+    const saved=E.project(edited,k);
+    const {result:r}=project(Object.freeze(edited),k,{outage:'miss',used:3});
+    assert.equal(r.q.capex,saved.q.capex);
+    assert.equal(r.rows[0].ledger.missed,24);
+    assert.equal(r.rows[0].ledger.credit,0);
+    close(r.npv,r.rows.at(-1).cumulativePV);
+    assert.deepEqual(E.project(edited,k),saved);
+  }
+});
+
+test('boundary inputs preserve inventory or reject invalid terms',()=>{
+  for(const used of [0,4,365,730])for(const reserved of [0,32]){
+    const {result:r,capacity}=project(p,'sx',{used,reserved,outage:'replace'});
+    const l=r.rows[2].ledger;
+    assert.equal(l.allocated+l.free+l.idle+l.offline,capacity);
+    assert.equal(l.offline,32);
+  }
+  for(const v of [{rate:9.001},{used:731},{first:1.5},{load:-1},{rent:NaN},{outage:'bad'}])
+    assert.throws(()=>project(p,'sx',v));
+});
