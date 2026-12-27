@@ -79,6 +79,16 @@ const serviceStudies = {
    response:['Buyer response',0,0,1,1,['Off · costs only','Test my assumption']],
    shift:['Win-rate change (percentage points)',0,-100,100,0.01]
   }
+ },
+ spares:{
+  title:'Spare capacity',paper:'spare-capacity',question:'How many hot spares meet the recovery deadline?',
+  note:'In months 3–36, two tenants each lose a node twice per month. A pair means both tenants lose one at once. Replacement takes 4 hours. Without a spare or guaranteed partner slot, repair takes 24 hours. Test the worst overlap your contract must cover.',
+  terms:'Each tenant rents eight nodes. From month 3, reserve zero, one shared or two dedicated nodes from the 32 installed. Each spare loses one node’s rent and saves only above-idle power. Use local stock first, then guaranteed slots at a flat fee per dispatch. Repair alone bypasses both. With zero partner slots, on demand is unavailable and its reference cost equals repair alone. Replenish between groups and alternate priority across pairs. Rent continues. Credit all outage hours, capped per tenant per month. No retainer or additional setup cost. Rank only plans meeting the deadline, including equality.',
+  fields:{
+   volume:['Simultaneous pairs / month',1,0,2,1],slots:['Guaranteed partner slots',2,0,2,1],
+   deadline:['Deadline per failure (h)',4,1,24,1],fee:['External dispatch ($)',16000,0,100000,0.01],
+   rate:['Credit / outage hour ($)',500,0,10000,0.01],cap:['Monthly cap / tenant ($)',6000,0,1000000,0.01]
+  }
  }
 };
 
@@ -133,6 +143,30 @@ function buyerCase(v,discount) {
 function incidentPair(average,pattern) {
  if (pattern===0) return [average,average];
  return pattern===1?[2*average,0]:[0,2*average];
+}
+
+function sparePlans(pairs,v) {
+ const plans=['On demand','Shared','Dedicated','Repair only'];
+ return plans.map((name,i)=>{
+  const local=i===3?0:i;
+  const slots=i===3?0:v.slots;
+  // One spare covers all isolated events but leaves one failure per pair.
+  // With a single available replacement, alternate the waiting tenant.
+  const needed=capacity=>capacity===0?4:capacity===1?pairs:0;
+  const repairs=needed(local+slots);
+  const calls=needed(local)-repairs;
+  const hours=[Math.floor(repairs/2),Math.ceil(repairs/2)].map(count=>8+20*count);
+  const credits=hours.reduce((sum,h)=>sum+Math.min(v.cap,h*v.rate),0);
+  const misses=v.deadline<4?4:v.deadline<24?repairs:0;
+  const unavailable=i===0 && !slots;
+  return {name,local,calls,hours,credits,misses,unavailable,eligible:!unavailable && !misses,
+   monthly:credits+calls*v.fee};
+ });
+}
+
+function spareStatus(r) {
+ if (r.unavailable) return 'No partner slots';
+ return r.misses?r.misses+' missed / month':'Meets deadline';
 }
 
 function strategyComparison(engine,book,id,values,includeBands=true) {
@@ -196,6 +230,24 @@ function strategyComparison(engine,book,id,values,includeBands=true) {
     add(hosts?hosts+' hosts':'Partner only',6000+18000*hosts,3,()=>n*hours*v.price-costs);
     rows.at(-1).overflow=n*hours-local;
    }
+  } else if (id==='spares') {
+   const plans=sparePlans(n,v);
+   const reserve=r=>r.sales/p.nodes-power*r.occupancy*engine.hours;
+   baselineCost=()=>plans[0].monthly;
+   for (const plan of plans) {
+    add(plan.name,0,3,r=>plans[0].monthly-plan.monthly-plan.local*reserve(r));
+    Object.assign(rows.at(-1),plan,{payback:null});
+   }
+   const weights=discount.slice(2);
+   const pv=weights.reduce((sum,d,i)=>sum+d*reserve(base.rows[i+2]),0);
+   const equivalent=pv/weights.reduce((a,b)=>a+b,0);
+   for (const i of [1,2]) {
+    const prev=rows[i-1],next=rows[i];
+    const avoided=prev.calls-next.calls;
+    next.breakEven=prev.eligible && next.eligible && avoided>0
+     ? (equivalent+next.credits-prev.credits)/avoided : null;
+    next.reservePV=i*pv;
+   }
   } else if (id==='recovery') {
    const pair=incidentPair(n,v.pattern);
    const incidents=m=>pair[(m-3)%2];
@@ -237,9 +289,10 @@ function strategyComparison(engine,book,id,values,includeBands=true) {
    add('Fixed hosting',40000,6,r=>v.fixed-cost(r));
    add('Metered',40000,6,r=>revenue-cost(r));
   }
-  const top=Math.max(...rows.map(r=>r.npv));
-  const leaders=rows.filter(r=>top-r.npv<1e-6);
-  return {rows,leaders,label:leaders.map(r=>r.name).join(' / ')};
+  const eligible=rows.filter(r=>r.eligible!==false);
+  const top=Math.max(...eligible.map(r=>r.npv));
+  const leaders=eligible.filter(r=>top-r.npv<1e-6);
+  return {rows,leaders,label:leaders.map(r=>r.name).join(' / ') || 'No eligible plan'};
  }
  if (!includeBands || id==='buyer') return run(values.volume);
  const bands=[];
@@ -344,7 +397,7 @@ function showStrategy() {
    <p>Spectrum-X · 32 servers · 256 GPUs · 730 hours/month · $25M equity · no debt or resale. Wholesale starts in month 3 at $6.30 net per billed GPU-hour and falls 10% every 12 operating months. ${id==='inference'?'Use your selected wholesale occupancy.':'Wholesale occupancy is 85%.'}</p>
    <p>Net present value (NPV) discounts month-end cash flows at 12% effective annual. Added NPV and cash are relative to the first option. Payback is the first calendar month after spending when cumulative undiscounted added cash reaches zero or above. Rankings compare NPV before funding checks. Minimum cash includes the order and month-ends. Values are rounded for display.</p></div>
    ${id==='buyer'?'<p>For each offer, take the binomial distribution of acceptances and cap each possible outcome at available nodes before averaging. Multiply the difference in expected deals by net monthly contribution and discount months 6–17. Break-even is the smallest win-rate increase in steps of 0.01 percentage points that covers discounted costs. Cash, funding and payback reflect an expected path. Individual outcomes can differ.</p>':
-   `<a href="https://github.com/afewell-hh/neocloud-economics/blob/597ac3b5d67f054822f7f2730b050cfcb71a3701/docs/research/${study.paper}.md">Read the original study and its limits ↗</a>`}`)}`;
+   `<a href="https://github.com/afewell-hh/neocloud-economics/blob/214360d595339ab4dafe3b13f14ccec9a600da7f/docs/research/${study.paper}.md">Read the original study and its limits ↗</a>`}`)}`;
   if (id==='network') body.querySelector('#buyerLink').onclick=()=>{
    open('buyer');
    body.querySelector('[name=volume]').focus();
@@ -388,9 +441,16 @@ function showStrategy() {
    const {rows,leaders,label,bands}=strategyComparison(E,B,id,values);
    const lead=leaders[0],v=values;
    const span=Math.max(1,...rows.map(r=>Math.abs(r.npv)));
-   const nearTie=rows.some(r=>lead.npv-r.npv>1e-6&&lead.npv-r.npv<1);
+   const nearTie=lead && rows.some(r=>lead.npv-r.npv>1e-6&&lead.npv-r.npv<1);
    const signed=x=>(x>0?'+':'')+usd(x,nearTie||Math.abs(x)<1&&x!==0?2:0);
    const insight={
+    spares:()=>{
+     const fee=r=>r.breakEven===null?'—':usd(r.breakEven,2);
+     return `<h3>Break-even dispatch fee</h3>
+      ${row('On demand → shared',fee(rows[1]))}
+      ${row('Shared → dedicated',fee(rows[2]))}
+      <p>Above each fee, the extra spare pays for itself against the preceding plan. A dash means a plan is ineligible or no dispatch is avoided.</p>`;
+    },
     buyer:()=>{
      const b=rows[1].buyer;
      const channel=study.fields.channel[5][v.channel];
@@ -421,17 +481,20 @@ function showStrategy() {
      <div>${b.threshold===null?'Even 100% acceptance cannot cover the extra cost at this capacity and contribution.':
       `From ${fmt(v.baseRate,2)}% to ${fmt(v.baseRate+b.threshold,2)}% to cover ${usd(b.cost,2)} in present costs.`} Actual buyer response is unknown.</div>`;
    }
+   const ranking=id==='spares'?'Highest eligible NPV':'Highest NPV';
+   const rankLabel=leaders.length>1?'Tied for '+ranking.replace('Highest','highest'):ranking;
    results.innerHTML=`<div class="strategy-layout"><section class="card">
     <h2>Added NPV</h2><p class="sub">Baseline · ${rows[0].name} · Select an option for its cash flows.</p>
-    <div class="strategy-lines">${rows.map((r,i)=>`<button type="button" data-plan="${i}">
-      <span>${r.name}</span><span class="strategy-axis" aria-hidden="true"><i class="${tone(r.npv)}" style="width:${Math.abs(r.npv)/span*50}%"></i></span>
+    ${id==='spares' && !rows[0].eligible?`<p class="warn">On demand is ineligible. Its cash flows include repair for uncovered failures and serve only as a reference.</p>`:''}
+    <div class="strategy-lines">${rows.map((r,i)=>`<button type="button" data-plan="${i}"${r.eligible===false?' class="ineligible"':''}>
+      <span>${r.name}${id==='spares'?`<small class="${r.eligible?'up':'down'}">${spareStatus(r)}</small>`:''}</span><span class="strategy-axis" aria-hidden="true"><i class="${tone(r.npv)}" style="width:${Math.abs(r.npv)/span*50}%"></i></span>
       <b class="${tone(r.npv)}">${signed(r.npv)}</b></button>`).join('')}</div>
-    <p role="status" class="strategy-lead">${leaders.length>1?'Tied for highest NPV':'Highest NPV'} · <strong>${label}</strong></p>
+    <p role="status" class="strategy-lead">${rankLabel} · <strong>${label}</strong></p>
     ${leaders.some(r=>r.low<0)?'<p class="warn">A leading option needs additional funding. Check minimum cash before committing.</p>':''}
     <div class="sub">${insight[id]()}</div>
    </section><section class="card" id="strategyDetail" aria-live="polite"></section></div>
    ${bands?`<section class="card"><h2>Where the choice changes</h2>
-   <p class="sub">${study.fields.volume[0]} · Highest NPV at each whole value. Choose a range to test its first value.</p>
+   <p class="sub">${study.fields.volume[0]} · ${ranking} at each whole value. Choose a range to test its first value.</p>
    <div class="strategy-bands">${bands.map(b=>`<button type="button" class="alt" data-volume="${b.start}">
     <b>${fmt(b.start)}${b.start===b.end?'':' – '+fmt(b.end)}</b>${b.label}</button>`).join('')}</div></section>`:''}`;
    const buttons=results.querySelectorAll('[data-plan]');
@@ -442,14 +505,21 @@ function showStrategy() {
     buttons.forEach((btn,i)=>btn.setAttribute('aria-pressed',String(i===index)));
     results.querySelector('#strategyDetail').innerHTML=`
      <div class="label">Selected option</div><h2>${r.name}</h2>
-     ${row('Initial spend',usd(r.startup))}
-     ${index?row('First service month',r.first):''}
+     ${id==='spares'?`
+      ${row('Recovery commitment',spareStatus(r),r.eligible?'up':'down')}
+      ${row('Local spares',fmt(r.local))}
+      ${row('Reserve cost · present value',usd(r.reservePV??0))}
+      ${row('Dispatches / month',fmt(r.calls))}
+      ${row('Partner cost / month',usd(r.calls*v.fee,2))}
+      ${row('Outage hours / month · A / B',r.hours.join(' / '))}
+      ${row('Credits / month',usd(r.credits,2))}`:
+      row('Initial spend',usd(r.startup))+(index?row('First service month',r.first):'')}
      ${id==='recovery'?row('Customer outage hours avoided',fmt(r.hoursSaved,2))+
       row('Credits saved by month 36',usd(r.creditsSaved,2)):''}
      ${r.margin===undefined?'':row('Monthly contribution',usd(r.margin,2))+
       row('Break-even fee / workspace / mo',r.floor===null?'No subscribers':usd(Math.ceil(r.floor*100-1e-8)/100,2))}
      ${row('Added cash by month 36',signed(r.delta))}
-     ${row('Payback',index===0?'Baseline':r.payback?'Month '+r.payback:'None by month 36')}
+     ${id==='spares'?'':row('Payback',index===0?'Baseline':r.payback?'Month '+r.payback:'None by month 36')}
      ${r.overflow===undefined?'':row('Partner core-hours / month',fmt(r.overflow))}
      <h3>Whole project</h3>
      ${row('Minimum cash',usd(r.low),tone(r.low))}
@@ -459,7 +529,7 @@ function showStrategy() {
      ${r.low<0?'<strong class="down">Additional funding needed</strong>':''}`;
    }
    buttons.forEach((btn,i)=>btn.onclick=()=>{selected=i;inspect(i);});
-   inspect(selected??rows.indexOf(lead));
+   inspect(selected??(lead?rows.indexOf(lead):0));
    results.querySelectorAll('[data-volume]').forEach(btn=>btn.onclick=()=>{
     form.elements.volume.value=btn.dataset.volume;
     update();
@@ -546,11 +616,11 @@ function setupStrategyLibrary(body,id,load) {
    <span>B − A · Project NPV ${difference('projectNPV')}</span>
    <span>B − A · Ending cash ${difference('cash')}</span></div>
    ${baselineDiff?'<p class="warn">The baselines differ. Added NPV uses each scenario’s own baseline. Project NPV includes the change in that baseline.</p>':''}
-   <p class="sub">Figures use the selected options. The highest NPV row shows which option leads under each set of assumptions.</p>
+   <p class="sub">Figures use the selected options. ${id==='spares'?'Only eligible plans can lead. The on-demand baseline includes repair for uncovered failures even if ineligible.':'The highest NPV row shows which option leads under each set of assumptions.'}</p>
    <table aria-label="Scenario comparison"><thead><tr><th scope="col">Measure</th><th scope="col">A · ${esc(left.name)}</th><th scope="col">B · ${esc(right.name)}</th></tr></thead>
    <tbody>
    ${metric('Selected option',x.option.name,y.option.name,x.values.plan!==y.values.plan)}
-   ${metric('Highest NPV',x.leader,y.leader)}
+   ${metric(id==='spares'?'Highest eligible NPV':'Highest NPV',x.leader,y.leader)}
    ${metric('Baseline',x.baseline.name,y.baseline.name)}
    ${metric('Baseline NPV',usd(x.baseline.projectNPV,2),usd(y.baseline.projectNPV,2))}
    ${amount('Added NPV','npv')}${amount('Added cash','delta')}
@@ -558,7 +628,10 @@ function setupStrategyLibrary(body,id,load) {
     metric('Self-service break-even',buyerThreshold(x.option.buyer),buyerThreshold(y.option.buyer)):''}
    ${id==='recovery'?metric('Customer outage hours avoided',fmt(x.option.hoursSaved,2),fmt(y.option.hoursSaved,2))+
     amount('Credits saved','creditsSaved'):''}
-   ${amount('Initial spend','startup')}${metric('Payback',payback(x),payback(y))}
+   ${id==='spares'?metric('Recovery commitment',spareStatus(x.option),spareStatus(y.option))+
+     metric('Baseline commitment',spareStatus(x.baseline),spareStatus(y.baseline))+
+     metric('Dispatches / month',x.option.calls,y.option.calls)+amount('Credits / month','credits'):
+     amount('Initial spend','startup')+metric('Payback',payback(x),payback(y))}
    ${amount('Project NPV','projectNPV')}${amount('Pre-tax profit','profit')}
    ${amount('Ending cash','cash')}${amount('Minimum cash','low')}
    ${metric('Funding',x.option.low<0?'Shortfall':'Funded',y.option.low<0?'Shortfall':'Funded')}

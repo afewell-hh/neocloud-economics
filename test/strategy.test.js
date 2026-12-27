@@ -152,7 +152,7 @@ test('higher added NPV can coexist with lower project NPV when the baseline chan
 });
 
 test('saved calculations equal the full explorer for every option including ties and shortfalls',()=>{
- for(const id of ['setup','network','cpu','inference','orchestration','recovery','buyer']){
+ for(const id of ['setup','network','cpu','inference','orchestration','recovery','buyer','spares']){
   const inputs=strategyDefaults(id);
   if(id==='inference') Object.assign(inputs,{volume:5500000,fill:0});
   const result=run(id,inputs);
@@ -189,7 +189,7 @@ test('a stale tab or failed write cannot overwrite a saved strategy',()=>{
 });
 
 test('one or all strategy saves round trip across browsers, with results recomputed',()=>{
- for (const id of ['setup','network','cpu','inference','orchestration','recovery','buyer']) {
+ for (const id of ['setup','network','cpu','inference','orchestration','recovery','buyer','spares']) {
   const source=library(scenarioStorage(),id);
   const inputs=strategyDefaults(id);
   const rows=run(id).rows;
@@ -377,4 +377,63 @@ test('buyer scenarios reject out-of-range probabilities and hidden shifts on imp
   assert.throws(()=>store.restore(JSON.stringify(file),()=>true));
  }
  assert.equal(store.items.length,1);
+});
+
+test('spare capacity matches the paper ledger and ranks eligible paths only',()=>{
+ const {rows,label,bands}=run('spares');
+ assert.equal(label,'Shared');
+ assert.deepEqual(ranges({bands}),[[0,1,'Shared'],[2,2,'Dedicated']]);
+ const [partner,shared,dedicated,repair]=rows;
+ close(partner.projectNPV,-10117688.827354966);
+ close(shared.reservePV,791534.3834644752);
+ close(shared.npv,571803.1155803353);
+ close(dedicated.npv,234714.56513079628);
+ close(shared.cash,17815724.891531244);
+ close(shared.profit,-7184275.108468747);
+ assert.ok(repair.npv>shared.npv && !repair.eligible);
+ assert.deepEqual(repair.hours,[48,48]);
+ assert.equal(repair.credits,12000);
+ for(const r of rows){
+  close(r.low,2294098.73);
+  close(r.projectNPV-partner.projectNPV,r.npv);
+  close(r.profit-partner.profit,r.delta);
+  assert.equal(r.payback,null);
+ }
+});
+
+test('overlap and partner capacity determine misses before the cost comparison',()=>{
+ for(const volume of [0,1,2]) for(const slots of [0,1,2]){
+  const {rows,label}=run('spares',{volume,slots});
+  const peak=volume?2:1;
+  assert.deepEqual(rows.map(r=>r.eligible),[slots>=peak,slots+1>=peak,true,false]);
+  assert.equal(label,volume===2 || (volume===1 && !slots)?'Dedicated':'Shared');
+  assert.deepEqual(rows.map(r=>r.calls),[slots===2?4:slots?4-volume:0,slots?volume:0,0,0]);
+  for(const r of rows) {
+   assert.equal(r.credits,8000+Math.min(2,r.misses)*2000);
+   assert.equal(r.hours[0]+r.hours[1],16+20*r.misses);
+  }
+ }
+ const uncovered=run('spares',{slots:0}).rows[1];
+ assert.deepEqual(uncovered.hours,[8,28]);
+ assert.equal(uncovered.breakEven,null);
+ assert.equal(run('spares',{deadline:3}).label,'No eligible plan');
+ assert.equal(run('spares',{deadline:23}).label,'Shared');
+ assert.equal(run('spares',{deadline:24}).label,'Repair only');
+ assert.equal(run('spares',{cap:0,slots:0}).rows[1].credits,0);
+ assert.equal(run('spares',{rate:150,slots:0}).rows[1].credits,5400);
+});
+
+test('spare fee thresholds change with dispatches avoided',()=>{
+ for(const [volume,a,b] of [[0,6967.02952,null],[1,9289.37269,27868.11808],[2,13934.05904,13934.05904]]){
+  const {rows}=run('spares',{volume});
+  close(rows[1].breakEven,a);
+  if (b===null) assert.equal(rows[2].breakEven,null);
+  else close(rows[2].breakEven,b);
+  const best=fee=>run('spares',{volume,fee}).label;
+  assert.equal(best(Math.floor(a*100)/100),'On demand');
+  assert.equal(best(Math.ceil(a*100)/100),volume===2?'Dedicated':'Shared');
+  if (b!==null) assert.equal(best(Math.ceil(b*100)/100),'Dedicated');
+ }
+ for(const invalid of [{volume:3},{slots:0.5},{fee:-1},{deadline:0},{cap:Infinity}])
+  assert.throws(()=>run('spares',invalid));
 });

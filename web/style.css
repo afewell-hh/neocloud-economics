@@ -307,7 +307,7 @@ dialog:has(#replay.paired) { width:min(800px,96vw) }
 /* Service Strategy Explorer */
 .strategy-choices,.strategy-bands,#strategyInputs{display:flex;flex-wrap:wrap;gap:10px}
 .strategy-choices button,.strategy-bands button{flex:1 1 180px}
-@media(min-width:901px){.strategy-choices{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(min-width:901px){.strategy-choices{display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}}
 #strategyInputs input:disabled{opacity:.55}
 .strategy-choices button{gap:12px;background:white;border:1px solid var(--rule);color:var(--ink);min-height:54px}
 .strategy-choices button span{font:600 13px ui-monospace,monospace;color:var(--blue)}
@@ -403,8 +403,13 @@ dialog:has(#replay.paired) { width:min(800px,96vw) }
  #scenarioReport.strategy-report p{line-height:1.35}
 }
 
+/* Spare capacity */
+#strategyInputs[data-service="spares"]{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:end}
+@media(max-width:680px){#strategyInputs[data-service="spares"]{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.strategy-lines small{display:block;font-size:12px;font-weight:500}
+.strategy-lines .ineligible b,.strategy-lines .ineligible i{color:var(--light)}
+
 /* Network buyer response */
-@media(min-width:901px){.strategy-choices button:last-child:nth-child(7){grid-column:1/-1}}
 #strategyInputs[data-service="buyer"]{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));align-items:end}
 #strategyInputs[data-service="buyer"] label{grid-column:span 4}
 #strategyInputs[data-service="buyer"] label:nth-child(-n+4){grid-column:span 3}
