@@ -152,7 +152,7 @@ test('higher added NPV can coexist with lower project NPV when the baseline chan
 });
 
 test('saved calculations equal the full explorer for every option including ties and shortfalls',()=>{
- for(const id of ['setup','network','cpu','inference','orchestration','recovery','buyer','spares','recognition','portal','metering','scheduling']){
+ for(const id of ['setup','network','cpu','inference','orchestration','recovery','buyer','spares','recognition','portal','metering','scheduling','storage']){
   const inputs=strategyDefaults(id);
   if(id==='inference') Object.assign(inputs,{volume:5500000,fill:0});
   const result=run(id,inputs);
@@ -189,7 +189,7 @@ test('a stale tab or failed write cannot overwrite a saved strategy',()=>{
 });
 
 test('one or all strategy saves round trip across browsers, with results recomputed',()=>{
- for (const id of ['setup','network','cpu','inference','orchestration','recovery','buyer','spares','recognition','portal','metering','scheduling']) {
+ for (const id of ['setup','network','cpu','inference','orchestration','recovery','buyer','spares','recognition','portal','metering','scheduling','storage']) {
   const source=library(scenarioStorage(),id);
   const inputs=strategyDefaults(id);
   const rows=run(id).rows;
@@ -722,4 +722,40 @@ test('saved schedules reject invalid time, permission, concurrency and investmen
   assert.throws(()=>store.restore(JSON.stringify(file),()=>true));
  }
  assert.equal(store.items.length,1);
+});
+
+test('training storage separates waiting time from fixed rent and transfer costs',()=>{
+ const rows=run('storage').rows;
+ const [direct,cache,parallel]=rows;
+ assert.deepEqual(rows.map(r=>[r.stalled,r.cost,r.gained,r.payment]),[
+  [162,3116,0,0],[130.5,2820,1008,0],[33.5,6224,4112,0]]);
+ close(direct.cash,19715064.72175);
+ close(direct.profit,-5284935.27825);
+ close(direct.projectNPV,-7970937.6111);
+ close(cache.npv,-4943.86178769);
+ close(parallel.npv,-117228.834467);
+ assert.deepEqual([cache.threshold,parallel.threshold,parallel.vsCache],[0.22,1.26,1.60]);
+ assert.deepEqual(run('storage',{bundled:1}).rows.map(r=>r.cost),[3044,2748,6224]);
+ assert.throws(()=>run('storage',{bonus:2}),/fixed rent/);
+ assert.throws(()=>run('storage',{volume:601}));
+ assert.equal(run('storage',{cold:40}).rows[1].threshold,null);
+});
+
+test('storage payment rewards only gains and overlap can reverse the ranking',()=>{
+ const paid=changes=>run('storage',{response:1,bonus:2,...changes}).rows;
+ const [,cache,parallel]=paid();
+ assert.deepEqual([cache.delta,parallel.delta,cache.payback,parallel.payback],[52736,95248,14,18]);
+ close(cache.npv,40831.07503);
+ close(parallel.npv,69503.8443);
+ for (const hidden of [19,20,75]) {
+  const [,local,shared]=paid({hidden});
+  assert.equal(shared.npv>local.npv,hidden===19);
+  close(local.npv,cache.npv);
+  assert.equal(shared.cost,parallel.cost);
+ }
+ const shared=paid({hidden:75})[2];
+ assert.deepEqual([shared.gained,shared.threshold,shared.vsCache],[1712,3.02,7.03]);
+ const slow=paid({objectRate:10,cacheRate:1})[1];
+ assert.ok(slow.gained<0);
+ assert.equal(slow.payment,0);
 });
