@@ -152,7 +152,7 @@ test('higher added NPV can coexist with lower project NPV when the baseline chan
 });
 
 test('saved calculations equal the full explorer for every option including ties and shortfalls',()=>{
- for(const id of ['setup','network','cpu','inference','orchestration','recovery','buyer','spares','recognition','portal']){
+ for(const id of ['setup','network','cpu','inference','orchestration','recovery','buyer','spares','recognition','portal','metering']){
   const inputs=strategyDefaults(id);
   if(id==='inference') Object.assign(inputs,{volume:5500000,fill:0});
   const result=run(id,inputs);
@@ -189,7 +189,7 @@ test('a stale tab or failed write cannot overwrite a saved strategy',()=>{
 });
 
 test('one or all strategy saves round trip across browsers, with results recomputed',()=>{
- for (const id of ['setup','network','cpu','inference','orchestration','recovery','buyer','spares','recognition','portal']) {
+ for (const id of ['setup','network','cpu','inference','orchestration','recovery','buyer','spares','recognition','portal','metering']) {
   const source=library(scenarioStorage(),id);
   const inputs=strategyDefaults(id);
   const rows=run(id).rows;
@@ -553,6 +553,87 @@ test('portal rejects hidden renewal changes and invalid saved scenarios',()=>{
  store.add('Default',inputs);
  for (const change of [{scenario:85},{response:1,scenario:101},{delay:8},{committed:2},
                        {minimum:-1},{volume:0.5},{renewal:0.001},{basic:-1}]) {
+  const file=JSON.parse(JSON.stringify(store.backup()));
+  Object.assign(file.scenarios[0].values,change);
+  assert.throws(()=>store.restore(JSON.stringify(file),()=>true));
+ }
+ assert.equal(store.items.length,1);
+});
+
+test('metering matches fixed rent and six common-offer paths on the same physical load',()=>{
+ const [fixed,manual,license,build]=run('metering').rows;
+ close(fixed.cash,20112862.092);
+ close(fixed.profit,-4887137.908);
+ close(fixed.projectNPV,-7662482.51693);
+ close(manual.npv,121320.209751);
+ close(license.npv,183273.706462);
+ close(build.npv,188886.813032);
+ assert.deepEqual([manual.payback,license.payback,build.payback],[10,12,16]);
+ assert.deepEqual(license.bills.map(b=>b.amount),[96000,158400]);
+ close(license.leak,1600);
+ close(license.billing,5044);
+ const usage=run('metering',{offer:1}).rows;
+ assert.deepEqual(usage.map(r=>Math.round(r.npv)),[0,-53061,72678,92841]);
+ close(usage[2].leak,2520);
+ for (const r of [manual,license,build,...usage]) {
+  close(r.cash-fixed.cash,r.delta);
+  close(r.profit-fixed.profit,r.delta);
+  close(r.projectNPV-fixed.projectNPV,r.npv);
+  close(r.low,2294098.73);
+ }
+});
+
+test('metering floors are per tenant and build delay keeps collecting fixed rent',()=>{
+ const compare=changes=>run('metering',changes).rows;
+ const even=compare({volume:14000,other:14000});
+ close(even[3].npv,-541332.417185);
+ close(even[0].cash,compare({})[0].cash);
+ close(compare({offer:1,volume:14000,other:14000})[3].npv,92841.186669);
+ const late=compare({delay:1});
+ close(late[3].npv,177313.517904);
+ assert.ok(late[3].npv<late[2].npv);
+ close(compare({delay:27})[3].delta,12600-100000);
+ close(compare({volume:0,other:0})[1].gross,192000);
+ close(compare({offer:1,licenseLoss:100})[2].billing,4000);
+ close(compare({manualLoss:0})[1].npv,266637.469496);
+});
+
+test('customer choice uses full bills before leakage and retains full costs',()=>{
+ const result=run('metering',{offer:2});
+ assert.equal(result.label,'Fixed rent');
+ const build=result.rows[3];
+ assert.deepEqual(build.bills.map(b=>b.plan),['Usage','Fixed']);
+ close(build.gross,191820);
+ close(build.leak,180);
+ close(build.delta,-1533040);
+ close(build.npv,-1259290.503611);
+ close(build.projectNPV,-8921773.020542);
+ const tie=run('metering',{offer:2,volume:15000,other:15000,buildLoss:100}).rows[3];
+ assert.deepEqual(tie.bills.map(b=>b.plan),['Fixed','Fixed']);
+ close(tie.leak,0);
+ close(tie.delta,-184000);
+});
+
+test('usage NPV thresholds bracket each rate and capture limit independently',()=>{
+ const usage=changes=>run('metering',{offer:1,...changes}).rows;
+ for (const [i,key,cents,bp] of [[1,'manualLoss',909,307],[2,'licenseLoss',889,228],[3,'buildLoss',886,187]]) {
+  const {price,limit}=usage({})[i];
+  assert.equal(price,cents/100);
+  assert.equal(limit,bp/100);
+  assert.ok(usage({usage:price})[i].npv>=0 && usage({usage:price-0.01})[i].npv<0);
+  assert.ok(usage({[key]:limit})[i].npv>=0 && usage({[key]:limit+0.01})[i].npv<0);
+ }
+ assert.equal(usage({volume:0,other:0})[1].price,null);
+ assert.equal(usage({share:100})[2].limit,null);
+ assert.equal(usage({rent:0,manual:0,manualOps:0})[1].limit,100);
+});
+
+test('saved meter cases enforce capacity, whole hours, billing modes and timing',()=>{
+ const store=library(scenarioStorage(),'metering');
+ const inputs={...strategyDefaults('metering'),plan:3,planName:'Build'};
+ store.add('Meter',inputs);
+ for (const change of [{offer:3},{other:23361},{volume:1.25},{floor:23361},{usage:-1},
+                       {delay:28},{share:101},{manualLoss:100.01},{buildLoss:0.001}]) {
   const file=JSON.parse(JSON.stringify(store.backup()));
   Object.assign(file.scenarios[0].values,change);
   assert.throws(()=>store.restore(JSON.stringify(file),()=>true));

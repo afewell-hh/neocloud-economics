@@ -120,6 +120,23 @@ const serviceStudies = {
    response:['Developer renewal effect',0,0,1,1,['Off · same renewal','Test my assumption']],
    scenario:['Developer renewal (%)',75,0,100,0.01]
   }
+ },
+ metering:{
+  title:'Metering & billing',paper:'metering',question:'When does flexible GPU billing pay for itself?',
+  note:'Two tenants each reserve four eight-GPU nodes. Compare fixed rent with three ways to meter the same workloads. Try 14,000 GPU-hours each to redistribute the work without changing total demand.',
+  terms:'Each tenant can allocate up to 23,360 GPU-hours monthly. From month 9 the eight nodes replace wholesale rent. Power follows actual allocation, including missed hours. Idle power and shared overhead remain. Fixed billing has no extra cost. Pay setup once in month 3. From launch, deduct monthly operations and any license fee. Only the build can slip beyond month 9. Until then collect fixed rent. Tenant choice compares full bills before errors. Ties prefer fixed, then usage. Missed hours reduce recorded allocations before each tenant’s minimum. Collect month-end with no later corrections. Even when a tenant stays fixed, the meter incurs full costs and the license percentage applies to combined receipts. No extra demand or resale. Usage thresholds vary one input at a time in cents or 0.01 percentage points against fixed NPV, including setup.',
+  fields:{
+   offer:['Contract for metered paths',0,0,2,1,['Both on minimum','Both on usage','Each picks cheapest']],
+   volume:['Tenant A · GPU-hours / month',8000,0,23360,1],other:['Tenant B · GPU-hours / month',20000,0,23360,1],
+   rent:['Fixed $ / tenant / month',120000,0,1000000,1],
+   usage:['Usage $ / GPU-hour',9,0,100,0.01],rate:['Minimum plan $ / GPU-hour',8,0,100,0.01],
+   floor:['Minimum GPU-hours / tenant',12000,0,23360,1],
+   manual:['Manual setup ($)',6000,0,5000000,1],manualOps:['Manual $ / month',4000,0,500000,1],manualLoss:['Manual missed (%)',4,0,100,0.01],
+   license:['License setup ($)',30000,0,5000000,1],licenseOps:['License operations $ / month',2500,0,500000,1],licenseLoss:['License missed (%)',1,0,100,0.01],
+   build:['Build setup ($)',100000,0,5000000,1],buildOps:['Build $ / month',3000,0,500000,1],buildLoss:['Build missed (%)',0.25,0,100,0.01],
+   minimum:['License minimum $ / month',1500,0,500000,1],share:['License % of receipts',1,0,100,0.01],
+   delay:['Build delay (months)',0,0,27,1]
+  }
  }
 };
 
@@ -157,6 +174,49 @@ function servedDeals(count,slots,p,extra=0,otherRate=0) {
    served[k]+=probability*(1+served[k-1]-served[k]);
  }
  return served.at(-1);
+}
+
+function meterPlans(v,discount) {
+ const tenants=[v.volume,v.other].map(hours=>{
+  const prices=[v.rent*100,hours*Math.round(100*v.usage),Math.max(hours,v.floor)*Math.round(100*v.rate)];
+  // Choose using full invoices in cents, before any missed events.
+  const cheapest=prices.indexOf(Math.min(...prices));
+  const contract=v.offer===2?cheapest:2-v.offer;
+  return {hours,contract,expected:prices[contract]/100};
+ });
+ const service=2*v.rent;
+ return ['manual','license','build'].map(key=>{
+  const loss=v[key+'Loss'];
+  const start=9+(key==='build'?v.delay:0);
+  const weight=discount.slice(start-1).reduce((a,b)=>a+b,0);
+  const cost=gross=>v[key+'Ops']+(key==='license'?Math.max(v.minimum,gross*v.share/100):0);
+  const bills=tenants.map(({hours,contract,expected})=>{
+   const captured=hours*(1-loss/100);
+   const billed=contract===2?Math.max(captured,v.floor):captured;
+   return {plan:['Fixed','Usage','Minimum'][contract],expected,
+    amount:contract===0?v.rent:billed*(contract===1?v.usage:v.rate)};
+  });
+  const gross=bills[0].amount+bills[1].amount;
+  const leak=Math.max(0,bills[0].expected+bills[1].expected-gross);
+  // Usage-only thresholds stay comparable even when the selected offer changes.
+  function covers(rate,missed) {
+   const receipts=(v.volume+v.other)*(1-missed/100)*rate;
+   return (receipts-cost(receipts)-service)*weight-v[key]*discount[2]>=-1e-7;
+  }
+  function first(predicate) {
+   let lo=0,hi=10001;
+   while (lo<hi) {
+    const mid=Math.floor((lo+hi)/2);
+    if (predicate(mid/100)) hi=mid;
+    else lo=mid+1;
+   }
+   return lo;
+  }
+  const cents=first(rate=>covers(rate,loss));
+  const limit=first(missed=>!covers(v.usage,missed))-1;
+  return {name:{manual:'Manual',license:'License',build:'Build'}[key],setup:v[key],start,
+   bills,gross,leak,billing:cost(gross),price:cents>10000?null:cents/100,limit:limit<0?null:limit/100};
+ });
 }
 
 function portalPlans(v,n,discount) {
@@ -273,7 +333,7 @@ function strategyComparison(engine,book,id,values,includeBands=true) {
  const p=engine.params(book,id==='inference'?{fill:values.fill}:{});
  const base=engine.project(p,'sx');
  const power=p.power*(1-p.idle/100)*p.pue*p.energy;
- const decision=['inference','orchestration','recovery','buyer','recognition','portal'].includes(id)?3:2;
+ const decision=['inference','orchestration','recovery','buyer','recognition','portal','metering'].includes(id)?3:2;
  const discount=base.rows.map(r=>(1+p.hurdle/100)**(-r.m/12));
 
  function run(n) {
@@ -307,6 +367,17 @@ function strategyComparison(engine,book,id,values,includeBands=true) {
    add('Templates',0,Infinity);
    add('License',12000,4,r=>extra(r)+n*2.5*v.wage-v.license);
    add('Build',40000,6,r=>extra(r)+n*2.75*v.wage-600);
+  } else if (id==='metering') {
+   const rent=2*v.rent;
+   baselineCost=r=>r.m<9?0:r.sales*8/p.nodes-rent+
+    (v.volume+v.other-8*p.perNode*engine.hours*r.occupancy)*power/p.perNode;
+   add('Fixed rent',0,Infinity);
+   const fixed={plan:'Fixed',amount:v.rent,expected:v.rent};
+   Object.assign(rows[0],{gross:rent,billing:0,leak:0,bills:[fixed,fixed]});
+   for (const plan of meterPlans(v,discount)) {
+    add(plan.name,plan.setup,plan.start,()=>plan.gross-plan.billing-rent);
+    Object.assign(rows.at(-1),plan);
+   }
   } else if (id==='portal') {
    const {options,slope,feeWeight,chance,baseline}=portalPlans(v,n,discount);
    baselineCost=r=>-baseline(r.m);
@@ -415,7 +486,7 @@ function strategyComparison(engine,book,id,values,includeBands=true) {
   const leaders=eligible.filter(r=>top-r.npv<1e-6);
   return {rows,leaders,label:leaders.map(r=>r.name).join(' / ') || 'No eligible plan'};
  }
- if (!includeBands || id==='buyer' || id==='recognition') return run(values.volume);
+ if (!includeBands || id==='buyer' || id==='recognition' || id==='metering') return run(values.volume);
  const bands=[];
  const max=study.fields.volume[3];
  function append(start,end) {
@@ -506,6 +577,7 @@ function showStrategy() {
    <p class="sub">${study.note}</p>
    ${id==='network'?'<button type="button" class="link" id="buyerLink">Explore buyer response to self-service →</button>':''}
    ${id==='buyer'?'<p class="sub">Model one group of prospects and twelve months of service. Each deal uses one node. Enter net contribution after delivery costs and displaced wholesale margin. Only your inputs change the result when switching between portal and API.</p>':''}
+   ${id==='metering'?'<button type="button" class="link" id="splitHours">Split total hours evenly between tenants</button>':''}
    <form id="strategyInputs" data-service="${id}">${Object.entries(study.fields).map(([key,[label,,min,max,step,options]])=>{
     const value=scenarios[id][key];
     const control=options
@@ -518,6 +590,10 @@ function showStrategy() {
      basic:'One-time engineering budgets · choose one path',
      minimum:'License terms · basic and self-service only',
      renewal:'Renewal in month 19 · buyer response is unknown'
+    })[key]:id==='metering'?({
+     rent:'Monthly offers · minimum applies to each tenant',
+     manual:'Meter costs and share of allocated hours missed',
+     minimum:'License fee · greater of minimum or percentage · build timing'
     })[key]:null;
     return (group?`<div class="label">${group}</div>`:'')+threshold+guide+`<label>${label}${control}</label>`;
    }).join('')}</form>
@@ -539,7 +615,7 @@ function showStrategy() {
    <p>Spectrum-X · 32 servers · 256 GPUs · 730 hours/month · $25M equity · no debt or resale. Wholesale starts in month 3 at $6.30 net per billed GPU-hour and falls 10% every 12 operating months. ${id==='inference'?'Use your selected wholesale occupancy.':'Wholesale occupancy is 85%.'}</p>
    <p>Net present value (NPV) discounts month-end cash flows at 12% effective annual. Added NPV and cash are relative to the first option. Payback is the first calendar month after spending when cumulative undiscounted added cash reaches zero or above. Rankings compare NPV before funding checks. Minimum cash includes the order and month-ends. Values are rounded for display.</p></div>
    ${id==='buyer'?'<p>For each offer, take the binomial distribution of acceptances and cap each possible outcome at available nodes before averaging. Multiply the difference in expected deals by net monthly contribution and discount months 6–17. Break-even is the smallest win-rate increase in steps of 0.01 percentage points that covers discounted costs. Cash, funding and payback reflect an expected path. Individual outcomes can differ.</p>':
-   `<a href="https://github.com/afewell-hh/neocloud-economics/blob/bc400278ba75addc2e9c23ba9173cdae2db19a06/docs/research/${study.paper}.md">Read the original study and its limits ↗</a>`}`)}`;
+   `<a href="https://github.com/afewell-hh/neocloud-economics/blob/ff7ba619843735dd8e064068a957f2dbe92ea309/docs/research/${study.paper}.md">Read the original study and its limits ↗</a>`}`)}`;
   if (id==='network') body.querySelector('#buyerLink').onclick=()=>{
    open('buyer');
    body.querySelector('[name=volume]').focus();
@@ -586,6 +662,7 @@ function showStrategy() {
    const error=body.querySelector('#strategyError');
    const invalid=fields.find(el=>!el.validity.valid);
    fields.forEach(el=>el.setAttribute('aria-invalid',String(!el.validity.valid)));
+   if (id==='metering') body.querySelector('#splitHours').disabled=Boolean(invalid);
    if (invalid) {
     if (id==='recognition') body.querySelector('#proofTargets').replaceChildren();
     if (id==='buyer') body.querySelector('#buyerThreshold').replaceChildren();
@@ -602,6 +679,15 @@ function showStrategy() {
    const nearTie=lead && rows.some(r=>lead.npv-r.npv>1e-6&&lead.npv-r.npv<1);
    const signed=x=>(x>0?'+':'')+usd(x,nearTie||Math.abs(x)<1&&x!==0?2:0);
    const insight={
+    metering:()=>{
+     const bills=rows[1].bills;
+     const free=v.offer===2;
+     return `<h3>Before missed hours</h3>
+      ${bills.map((b,i)=>row('Tenant '+(i?'B':'A')+' · '+b.plan,usd(b.expected,2))).join('')}
+      <p>${free?'Each tenant chooses its cheapest full bill. Actual customer choices are unknown.':
+       bills.some(b=>b.expected>v.rent)?'At least one tenant would pay more than fixed rent. Try “Each picks cheapest” to test whether this gain survives.':'Both tenants must accept this offer. Test their other options with “Each picks cheapest”.'}</p>
+      <p>Fixed rent totals ${usd(2*v.rent)} per month. Power follows ${fmt(v.volume+v.other)} allocated GPU-hours across all paths.</p>`;
+    },
     portal:()=>{
      const portal=rows[3].portal;
      return `<h3>How much do renewals matter?</h3>
@@ -675,6 +761,11 @@ function showStrategy() {
     ${leaders.some(r=>r.low<0)?'<p class="warn">A leading option needs additional funding. Check minimum cash before committing.</p>':''}
     <div class="sub">${insight[id]()}</div>
    </section><section class="card" id="strategyDetail" aria-live="polite"></section></div>
+   ${id==='metering'?`<section class="card"><h2>Can usage billing match fixed rent?</h2>
+    <p class="sub">Assume both tenants pay per GPU-hour without a minimum. Each threshold includes setup and ongoing costs. Change one assumption at a time.</p>
+    <div class="meter-limits">${rows.slice(1).map(r=>`<div><h3>${r.name}</h3>
+     ${row('Lowest $ / GPU-hour',r.price===null?'None up to $100':usd(r.price,2))}
+     ${row('Max missed at '+usd(v.usage,2),r.limit===null?'Even 0% loses':fmt(r.limit,2)+'%')}</div>`).join('')}</div></section>`:''}
    ${bands?`<section class="card"><h2>Where the choice changes</h2>
    <p class="sub">${study.fields.volume[0]} · ${ranking} at each whole value. Choose a range to test its first value.</p>
    <div class="strategy-bands">${bands.map(b=>`<button type="button" class="alt" data-volume="${b.start}">
@@ -696,6 +787,13 @@ function showStrategy() {
       ${row('Outage hours / month · A / B',r.hours.join(' / '))}
       ${row('Credits / month',usd(r.credits,2))}`:
       row('Initial spend',usd(r.startup))+(index?row('First service month',r.first):'')}
+     ${id==='metering'?`<h3>Monthly billing after launch</h3>
+      ${r.bills.map((bill,i)=>row('Tenant '+(i?'B':'A')+' · '+bill.plan,usd(bill.amount,2))).join('')}
+      ${row('Receipts',usd(r.gross,2))}
+      ${row('Lost to missed hours',usd(r.leak,2))}
+      ${row('Billing cost',usd(r.billing,2))}
+      ${row('Gain vs fixed rent',usd(r.gross-r.billing-2*v.rent,2))}
+      <h3>Investment</h3>`:''}
      ${id==='portal'?row('Staff hours / request',fmt(r.hours,2))+
       row('Expected license / month after renewal',usd(r.invoice,2))+
       row('Added monthly cash · launch to month 18',usd(r.before,2))+
@@ -722,6 +820,14 @@ function showStrategy() {
     form.elements.volume.focus();
    });
   }
+  if (id==='metering') body.querySelector('#splitHours').onclick=()=>{
+   const {volume,other}=form.elements;
+   const total=volume.valueAsNumber+other.valueAsNumber;
+   volume.value=Math.floor(total/2);
+   other.value=Math.ceil(total/2);
+   update();
+   volume.focus();
+  };
   form.oninput=update;
   form.onsubmit=e=>e.preventDefault();
   body.querySelector('#strategyReset').onclick=()=>{
@@ -810,6 +916,11 @@ function setupStrategyLibrary(body,id,load) {
    ${metric('Baseline',x.baseline.name,y.baseline.name)}
    ${metric('Baseline NPV',usd(x.baseline.projectNPV,2),usd(y.baseline.projectNPV,2))}
    ${amount('Added NPV','npv')}${amount('Added cash','delta')}
+   ${id==='metering'?['A','B'].map((tenant,i)=>{
+    const bill=s=>s.option.bills[i].plan+' · '+usd(s.option.bills[i].amount,2);
+    return metric('Tenant '+tenant+' / month',bill(x),bill(y));
+   }).join('')+amount('Monthly receipts','gross')+amount('Monthly leakage','leak')+
+    amount('Monthly billing cost','billing'):''}
    ${id==='portal'?metric('Chance self-service beats assisted',fmt(x.option.portal.chance*100,2)+'%',fmt(y.option.portal.chance*100,2)+'%')+
      metric('Developer alternative',x.option.portal.rival,y.option.portal.rival)+
      metric('Minimum developer renewal',portalTarget(x.option.portal),portalTarget(y.option.portal))+
