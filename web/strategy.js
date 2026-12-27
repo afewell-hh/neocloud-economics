@@ -189,6 +189,21 @@ const serviceStudies = {
    dedicatedOps:['Dedicated $ / month',10000,0,500000,1],licenseOps:['License $ / month',14000,0,500000,1],
    hybridOps:['Combined $ / month',10000,0,500000,1],buildOps:['Build $ / month',8000,0,500000,1]
   }
+ },
+ rag:{
+  title:'Managed RAG',paper:'managed-rag',question:'How much retrieval can a flat fee cover?',
+  note:'Two customers already pay for dedicated model hosting. Add retrieval-augmented generation (RAG) to ground answers in their documents. Try raising traffic, then charge $1.51 per 1,000 requests above the pooled allowance.',
+  terms:'Keep two dedicated nodes from month 6 through 36 at $42,000 each per month. Pay $48,000 in month 3 and $10,000 monthly from launch, displacing wholesale and budgeting full power. Each retrieval replaces an existing request within 2,000 input and 500 output tokens. Split volume evenly across tenants, up to 3 requests/s each for 300 hours. Validate isolation, deletion, answer quality, latency, storage and refresh capacity before quoting. No new GPU or failover reserve. The subscription runs from launch even at zero use. Overage applies only above the shared allowance and is prorated per request. Pay setup in month 6 and initial ingestion one month before launch. Process 500 tokens per chunk at $100 per million chunks plus $0.10 per million embedding tokens. Each query embeds 50 tokens and costs $0.50 per thousand for API processing. Assume a fixed $300 monthly storage and transfer budget within tested capacity. License costs $4,000 monthly plus the greater of $5,000 or $4 per 1,000. Combine licensed vector search with internal pipelines for $6,000 plus the greater of $2,000 or $1 per 1,000. Build costs $7,000 monthly. All prices and demand are hypothetical.',
+  fields:{
+   volume:['Retrievals / month · total',2000000,0,6480000,1],
+   chunks:['Chunks per customer',10000000,1,100000000,1],
+   refresh:['Replaced monthly (%)',10,0,100,1],
+   fee:['$ / customer / month',9000,0,100000,1],
+   allowance:['Included requests · total',2000000,0,6480000,1],
+   overage:['$ / 1,000 above allowance',0,0,100,0.001],
+   support:['Extra support $ / month',0,0,100000,1],
+   qualified:['Service requirements',1,0,1,1,['Cannot meet','Assume validated']]
+  }
  }
 };
 
@@ -402,7 +417,7 @@ function strategyComparison(engine,book,id,values,includeBands=true) {
  const p=engine.params(book,id==='inference'?{fill:values.fill}:{});
  const base=engine.project(p,'sx');
  const power=p.power*(1-p.idle/100)*p.pue*p.energy;
- const decision=['inference','orchestration','recovery','buyer','recognition','portal','metering','scheduling','storage','hosting'].includes(id)?3:2;
+ const decision=id==='rag'?6:['inference','orchestration','recovery','buyer','recognition','portal','metering','scheduling','storage','hosting'].includes(id)?3:2;
  const discount=base.rows.map(r=>(1+p.hurdle/100)**(-r.m/12));
  const serviceWeight=discount.slice(8).reduce((a,b)=>a+b,0);
 
@@ -411,10 +426,10 @@ function strategyComparison(engine,book,id,values,includeBands=true) {
   // Charge the baseline once per project. Each option adds only its difference.
   const templates=id==='network'?n*values.wage*3:0;
   let baselineCost=()=>templates;
-  function add(name,startup,first,margin) {
+  function add(name,startup,first,margin,prelaunch=0) {
    let delta=0,npv=0,projectNPV=base.npv,low=base.q.cash,cash=base.q.cash,payback=null;
    for (const [i,r] of base.rows.entries()) {
-    const flow=r.m===decision?-startup:r.m>=first?margin(r):0;
+    const flow=(r.m===decision?-startup:r.m>=first?margin(r):0)-(r.m===first-1?prelaunch:0);
     const net=flow-(r.m>base.q.delay?baselineCost(r):0);
     delta+=flow;
     npv+=flow*discount[i];
@@ -437,6 +452,33 @@ function strategyComparison(engine,book,id,values,includeBands=true) {
    add('Templates',0,Infinity);
    add('License',12000,4,r=>extra(r)+n*2.5*v.wage-v.license);
    add('Build',40000,6,r=>extra(r)+n*2.75*v.wage-600);
+  } else if (id==='rag') {
+   // Dedicated hosting continues unchanged, including the two displaced rentals.
+   baselineCost=r=>r.m===3?48000:r.m<6?0:
+    10000-84000+2*(r.sales/p.nodes+power*engine.hours*(1-r.occupancy));
+   add('Hosting only',0,Infinity);
+   const initial=2*v.chunks*(100+500*0.10)/1e6;
+   const refreshCost=initial*v.refresh/100;
+   const queries=n*(50*0.10/1e6+0.50/1000);
+   const overage=Math.max(0,n-v.allowance)*v.overage/1000;
+   function retrieval(name,setup,launch,fixed,minimum,perK) {
+    if (!v.qualified) {
+     add(name,0,Infinity);
+     Object.assign(rows.at(-1),{eligible:false,blocked:'Requirements unmet'});
+     return;
+    }
+    const supplier=Math.max(minimum,n*perK/1000);
+    const cost=fixed+supplier+refreshCost+queries+300+v.support;
+    const monthly=2*v.fee+overage-cost;
+    add(name,setup,launch,()=>monthly,initial);
+    const plan=rows.at(-1);
+    const weight=discount.slice(launch-1).reduce((a,b)=>a+b,0);
+    const floor=Math.max(0,Math.ceil(v.fee-plan.npv/(2*weight)-1e-8));
+    Object.assign(plan,{initial,refreshCost,queries,supplier,cost,overage,monthly,feeFloor:floor});
+   }
+   retrieval('License',40000,8,4000,5000,4);
+   retrieval('Combine',90000,10,6000,2000,1);
+   retrieval('Build',160000,12,7000,0,0);
   } else if (id==='hosting') {
    add('Wholesale',0,Infinity);
    const peak=n>0?6:3;
@@ -641,7 +683,23 @@ function strategyComparison(engine,book,id,values,includeBands=true) {
   if (bands.at(-1)?.label===label) bands.at(-1).end=end;
   else bands.push({start,end,label});
  }
- if (id==='hosting') {
+ if (id==='rag') {
+  // Between supplier minimums and the allowance every NPV is affine in
+  // volume. A leader at both ends must lead throughout that interval.
+  const knots=[...new Set([0,1250000,2000000,values.allowance,max])].sort((a,b)=>a-b);
+  function split(lo,hi,left,right) {
+   if (left===right || lo===hi) return append(lo,hi);
+   const mid=Math.floor((lo+hi)/2);
+   split(lo,mid,left,run(mid).label);
+   split(mid+1,hi,run(mid+1).label,right);
+  }
+  const curve=knots.map(n=>({n,npvs:run(n).rows.map(r=>r.npv)}));
+  for (let i=1;i<knots.length;i++) {
+   const lo=knots[i-1]+(i===1?0:1),hi=knots[i];
+   split(lo,hi,run(lo).label,run(hi).label);
+  }
+  return {...run(values.volume),bands,curve};
+ } else if (id==='hosting') {
   // With whole-month reservations only the presence of overlap changes capacity.
   append(0,0);
   append(1,max);
@@ -684,6 +742,27 @@ function strategySnapshot(engine,book,id,values) {
 }
 
 if (typeof module!=='undefined') module.exports={strategyDefaults,strategyComparison,strategyLibrary,strategySnapshot};
+
+function retrievalChart(curve,rows,v,label) {
+ if (!v.qualified) return '<p class="warn">Keep dedicated hosting until the retrieval service meets customer requirements.</p>';
+ const colors=['#405069','#265bc1','#08735f','#b34816'];
+ const amounts=curve.flatMap(point=>point.npvs);
+ const high=Math.max(...amounts),low=Math.min(...amounts);
+ const x=n=>n/curve.at(-1).n*1000;
+ const y=value=>10+(high-value)/Math.max(1,high-low)*180;
+ return `<p class="sub">Added NPV over hosting alone · 36 months. The dashed line marks zero. The vertical marker follows monthly retrievals.</p>
+  <div class="rag-bound">${usd(high)}</div>
+  <svg viewBox="0 0 1000 200" preserveAspectRatio="none" aria-hidden="true">
+   ${rows.map((r,i)=>`<polyline points="${curve.map(p=>x(p.n)+','+y(p.npvs[i])).join(' ')}"
+    fill="none" stroke="${colors[i]}" stroke-width="${i?3:1.5}" stroke-dasharray="${i?'none':'5 4'}" vector-effect="non-scaling-stroke"/>`).join('')}
+   <line x1="${x(v.volume)}" x2="${x(v.volume)}" y1="0" y2="200" stroke="#26364c" vector-effect="non-scaling-stroke"/>
+   ${rows.map((r,i)=>`<circle cx="${x(v.volume)}" cy="${y(r.npv)}" r="3" stroke="${colors[i]}" stroke-width="5" fill="${colors[i]}" vector-effect="non-scaling-stroke"/>`).join('')}
+  </svg>
+  <div class="rag-bound">${usd(low)}</div>
+  <div class="hosting-scale"><span>0</span><span>3.24M requests</span><span>6.48M</span></div>
+  <div class="rag-key">${rows.map((r,i)=>`<span style="--path:${colors[i]}">${r.name} <b>${usd(r.npv)}</b></span>`).join('')}</div>
+  <p role="status">Highest NPV at ${fmt(v.volume)} retrievals · <strong>${label}</strong></p>`;
+}
 
 function hostingTimeline(v,shared) {
  const start=300-v.volume;
@@ -814,6 +893,9 @@ function showStrategy() {
      rent:'Monthly offers · minimum applies to each tenant',
      manual:'Meter costs and share of allocated hours missed',
      minimum:'License fee · greater of minimum or percentage · build timing'
+    })[key]:id==='rag'?({
+     fee:'Subscription and overage · two customers share the allowance',
+     support:'Operating assumptions · both customers'
     })[key]:id==='hosting'?({
      dedicatedFee:'Monthly fee per customer · two customers',
      dedicated:'One-time implementation costs · month 3',
@@ -837,6 +919,13 @@ function showStrategy() {
    <summary>Save and compare scenarios <span id="caseCount"></span></summary>
    <div id="caseTools"></div><p role="status" id="caseStatus"></p>
   </details>
+  ${id==='rag'?`<section class="card" id="ragChart">
+   <h2>How traffic changes the return</h2>
+   <div id="ragPlot"></div>
+   <label for="ragVolume">Monthly retrievals across both customers</label>
+   <input type="range" id="ragVolume" min="0" max="6480000" step="1">
+
+  </section>`:''}
   <div id="strategyResults"></div>
   ${id==='buyer'?buyerResearch():''}
   ${id==='recognition'?`<section class="card"><div class="label">Research note · Reviewed December 26, 2026</div>
@@ -848,7 +937,7 @@ function showStrategy() {
    <p>Spectrum-X · 32 servers · 256 GPUs · 730 hours/month · $25M equity · no debt or resale. Wholesale starts in month 3 at $6.30 net per billed GPU-hour and falls 10% every 12 operating months. ${id==='inference'?'Use your selected wholesale occupancy.':'Wholesale occupancy is 85%.'}</p>
    <p>Net present value (NPV) discounts month-end cash flows at 12% effective annual. Added NPV and cash are relative to the first option. Payback is the first calendar month after spending when cumulative undiscounted added cash reaches zero or above. Rankings compare NPV before funding checks. Minimum cash includes the order and month-ends. Values are rounded for display.</p></div>
    ${id==='buyer'?'<p>For each offer, take the binomial distribution of acceptances and cap each possible outcome at available nodes before averaging. Multiply the difference in expected deals by net monthly contribution and discount months 6–17. Break-even is the smallest win-rate increase in steps of 0.01 percentage points that covers discounted costs. Cash, funding and payback reflect an expected path. Individual outcomes can differ.</p>':
-   `<a href="https://github.com/afewell-hh/neocloud-economics/blob/${id==='hosting'?'b74a355738ac04c892c271df9320f9fcc9cbab1d':id==='storage'?'f6e1ca323c5edb5ec66f69d32901d1103ed81e9b':'28db04817209e2d1247dd075842ff5968e2c9033'}/docs/research/${study.paper}.md">Read the original study and its limits ↗</a>`}`)}`;
+   `<a href="https://github.com/afewell-hh/neocloud-economics/blob/${id==='rag'?'2741c992e8bf79ab0f1b6a1b9903459ec0a0975c':id==='hosting'?'b74a355738ac04c892c271df9320f9fcc9cbab1d':id==='storage'?'f6e1ca323c5edb5ec66f69d32901d1103ed81e9b':'28db04817209e2d1247dd075842ff5968e2c9033'}/docs/research/${study.paper}.md">Read the original study and its limits ↗</a>`}`)}`;
   if (id==='network') body.querySelector('#buyerLink').onclick=()=>{
    open('buyer');
    body.querySelector('[name=volume]').focus();
@@ -901,6 +990,7 @@ function showStrategy() {
    const invalid=fields.find(el=>!el.validity.valid);
    fields.forEach(el=>el.setAttribute('aria-invalid',String(!el.validity.valid)));
    if (id==='metering') body.querySelector('#splitHours').disabled=Boolean(invalid);
+   if (id==='rag') body.querySelector('#ragChart').hidden=Boolean(invalid);
    if (invalid) {
     if (id==='recognition') body.querySelector('#proofTargets').replaceChildren();
     if (id==='buyer') body.querySelector('#buyerThreshold').replaceChildren();
@@ -911,12 +1001,21 @@ function showStrategy() {
    }
    error.textContent='';
    scenarios[id]=values;
-   const {rows,leaders,label,bands}=strategyComparison(E,B,id,values);
+   const {rows,leaders,label,bands,curve}=strategyComparison(E,B,id,values);
+   if (id==='rag') {
+    body.querySelector('#ragVolume').value=values.volume;
+    body.querySelector('#ragPlot').innerHTML=retrievalChart(curve,rows,values,label);
+   }
    const lead=leaders[0],v=values;
    const span=Math.max(1,...rows.map(r=>Math.abs(r.npv)));
    const nearTie=lead && rows.some(r=>lead.npv-r.npv>1e-6&&lead.npv-r.npv<1);
    const signed=x=>(x>0?'+':'')+usd(x,nearTie||Math.abs(x)<1&&x!==0?2:0);
    const insight={
+    rag:()=>v.qualified?`<h3>Minimum subscription per customer</h3>
+     ${rows.slice(1).map(r=>row(r.name,usd(r.feeFloor))).join('')}
+     <p>First whole monthly dollar to match hosting NPV after overages. Both customers pay the same subscription. Buyer acceptance is unknown.</p>
+     <p>Beyond two million requests, each extra 1,000 costs $4.505 to license, $1.505 to combine or $0.505 to build. Check that capacity and support costs hold.</p>`:
+     'Excluded options retain the original hosting cash flows.',
     hosting:()=>{
      if (rows[2].blocked) return 'Excluded options keep the wholesale cash flows. '+(v.rate<3?'Each customer needs at least 3 requests per second on its own node.':'Physical isolation rules out the shared contracts.');
      return `<h3>Shared fee to match dedicated</h3>
@@ -1012,7 +1111,7 @@ function showStrategy() {
      <div>${b.threshold===null?'Even 100% acceptance cannot cover the extra cost at this capacity and contribution.':
       `From ${fmt(v.baseRate,2)}% to ${fmt(v.baseRate+b.threshold,2)}% to cover ${usd(b.cost,2)} in present costs.`} Actual buyer response is unknown.</div>`;
    }
-   const ranking=(id==='spares'||id==='hosting')?'Highest eligible NPV':'Highest NPV';
+   const ranking=(id==='spares'||id==='hosting'||id==='rag')?'Highest eligible NPV':'Highest NPV';
    const rankLabel=leaders.length>1?'Tied for '+ranking.replace('Highest','highest'):ranking;
    if (id==='scheduling') windowIndex=Math.min(windowIndex,rows[1].windows-1);
    results.innerHTML=`${id==='scheduling'?reservationTimeline(rows,v,windowIndex):id==='storage'?storageChart(rows):id==='hosting'?hostingTimeline(v,rows[2]):''}<div class="strategy-layout"><section class="card">
@@ -1057,8 +1156,20 @@ function showStrategy() {
       ${row('Partner cost / month',usd(r.calls*v.fee,2))}
       ${row('Outage hours / month · A / B',r.hours.join(' / '))}
       ${row('Credits / month',usd(r.credits,2))}`:
+      r.blocked && id==='rag'?'<p class="warn">Service requirements unmet · keep hosting</p>':
       r.blocked && id==='hosting'?`<p class="warn">${r.blocked} · stay wholesale</p>`:
       row('Initial spend',usd(r.startup))+(index?row('First service month',r.first):'')}
+     ${id==='rag' && r.initial!==undefined?`
+      ${row('Initial ingestion · month '+(r.first-1),usd(r.initial,2))}
+      <h3>Monthly retrieval service</h3>
+      ${row('Subscriptions',usd(2*v.fee))}
+      ${row('Overage revenue',usd(r.overage,2))}
+      ${row('Supplier charge',usd(r.supplier,2))}
+      ${row('Document updates',usd(r.refreshCost,2))}
+      ${row('Query embeddings and API',usd(r.queries,2))}
+      ${row('Other operations and data',usd(r.cost-r.supplier-r.refreshCost-r.queries,2))}
+      ${row('Total monthly cost',usd(r.cost,2))}
+      ${row('Added monthly margin',usd(r.monthly,2))}`:''}
      ${id==='hosting' && r.nodes?`<h3>Endpoint contract</h3>
       ${row('Reserved nodes',r.nodes)}
       ${row('Serving capacity used',fmt(r.capacity*100,1)+'%')}
@@ -1098,7 +1209,7 @@ function showStrategy() {
      ${r.margin===undefined?'':row('Monthly contribution',usd(r.margin,2))+
       row('Break-even fee / workspace / mo',r.floor===null?'No subscribers':usd(Math.ceil(r.floor*100-1e-8)/100,2))}
      ${row('Added cash by month 36',signed(r.delta))}
-     ${id==='spares'?'':row('Payback',index===0?'Baseline':id==='hosting' && r.blocked?'Excluded':r.payback?'Month '+r.payback:'None by month 36')}
+     ${id==='spares'?'':row('Payback',index===0?'Baseline':(id==='hosting'||id==='rag') && r.blocked?'Excluded':r.payback?'Month '+r.payback:'None by month 36')}
      ${r.overflow===undefined?'':row('Partner core-hours / month',fmt(r.overflow))}
      <h3>Whole project</h3>
      ${row('Minimum cash',usd(r.low),tone(r.low))}
@@ -1112,7 +1223,9 @@ function showStrategy() {
    results.querySelectorAll('[data-volume]').forEach(btn=>btn.onclick=()=>{
     form.elements.volume.value=btn.dataset.volume;
     update();
-    if (id==='hosting') {
+    if (id==='rag') {
+     body.querySelector('#ragVolume').focus();
+    } else if (id==='hosting') {
      results.querySelector(`.hosting-timeline [data-volume="${btn.dataset.volume}"]`).focus();
     } else form.elements.volume.focus();
    });
@@ -1124,6 +1237,10 @@ function showStrategy() {
    other.value=Math.ceil(total/2);
    update();
    volume.focus();
+  };
+  if (id==='rag') body.querySelector('#ragVolume').oninput=event=>{
+   form.elements.volume.value=event.target.value;
+   update();
   };
   form.oninput=update;
   form.onsubmit=e=>e.preventDefault();
@@ -1210,10 +1327,16 @@ function setupStrategyLibrary(body,id,load) {
    <table aria-label="Scenario comparison"><thead><tr><th scope="col">Measure</th><th scope="col">A · ${esc(left.name)}</th><th scope="col">B · ${esc(right.name)}</th></tr></thead>
    <tbody>
    ${metric('Selected option',x.option.name,y.option.name,x.values.plan!==y.values.plan)}
-   ${metric((id==='spares'||id==='hosting')?'Highest eligible NPV':'Highest NPV',x.leader,y.leader)}
+   ${metric((id==='spares'||id==='hosting'||id==='rag')?'Highest eligible NPV':'Highest NPV',x.leader,y.leader)}
    ${metric('Baseline',x.baseline.name,y.baseline.name)}
    ${metric('Baseline NPV',usd(x.baseline.projectNPV,2),usd(y.baseline.projectNPV,2))}
    ${amount('Added NPV','npv')}${amount('Added cash','delta')}
+   ${id==='rag'?metric('Service status',x.option.blocked||'Eligible',y.option.blocked||'Eligible')+
+    metric('Minimum subscription / customer',hostingFee(x.option.feeFloor),hostingFee(y.option.feeFloor))+
+    ['initial','overage','cost','monthly'].map((key,i)=>{
+     const value=r=>r[key]===undefined?'—':usd(r[key],2);
+     return metric(['Initial ingestion','Overage / month','Cost / month','Added margin / month'][i],value(x.option),value(y.option));
+    }).join(''):''}
    ${id==='hosting'?metric('Hosting status',x.option.blocked||'Eligible',y.option.blocked||'Eligible')+
     metric('Nodes reserved for hosting',x.option.nodes??0,y.option.nodes??0)+
     metric('Fee vs wholesale / customer',hostingFee(x.option.vsWholesale),hostingFee(y.option.vsWholesale))+
