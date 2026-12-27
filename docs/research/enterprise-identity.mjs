@@ -78,7 +78,7 @@ for (const name of names) {
 }
 console.table(report);
 for (const changes of [{basic:0,delegated:0},{delegated:0},{delegated:1},{capacity:2},
- {capacity:3},{cutoff:10},{cutoff:8},{fee:38000},{extraOps:3000}]) {
+ {capacity:1},{capacity:3},{cutoff:13},{cutoff:10},{cutoff:8},{fee:38000},{extraOps:3000}]) {
  const npvs={wholesale:0};
  for (const name of names) {
   const r=evaluate(name,changes);
@@ -93,8 +93,11 @@ const weight=fleet.rows.filter(r=>r.m>=15 && r.m<=32).reduce((sum,r)=>sum+discou
 const thirdFees=[];
 for (const name of names.slice(1)) {
  const three=evaluate(name,{delegated:1});
- const score=fee=>three.npv-base.sso.npv+(fee-defaults.fee)*weight;
- const needed=first(100000,score);
+ const priceAgainst=target=>first(100000,fee=>three.npv-target+(fee-defaults.fee)*weight);
+ const two=evaluate(name,{delegated:0});
+ const fourth=first(100000,fee=>base[name].npv-three.npv+(fee-defaults.fee)*weight);
+ console.log(name,'third vs wholesale',priceAgainst(0),'third vs two',priceAgainst(two.npv),'fourth vs three',fourth);
+ const needed=priceAgainst(base.sso.npv);
  thirdFees.push(needed);
  console.log(name,'third contract USD/month vs SSO',needed);
 }

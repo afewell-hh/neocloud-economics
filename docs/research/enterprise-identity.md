@@ -139,30 +139,55 @@ $2,294,099 in all five cases. Every fleet NPV remains negative.
 
 ### Two different break-even questions
 
-| Path | Eligible contracts needed vs wholesale at $40,000 | Monthly fee vs wholesale at the served count above | Extra delegated awards needed vs two SSO contracts at $40,000 | Third contract fee vs SSO |
+| Path | Total contracts vs wholesale at $40,000 | Monthly fee vs wholesale at the served count above | Extra delegated awards needed vs two SSO contracts at $40,000 | Third contract fee vs SSO |
 |---|---:|---:|---:|---:|
 | SSO | 1 | $33,393 | — | — |
 | Suite | 2 | $34,138 | 1 | $39,370 |
 | Combine | 2 | $33,810 | 1 | $38,558 |
 | Build | 3 | $35,012 | 2 | $43,865 |
 
-The first two columns vary either the number of qualifying contracts
+Count both accepted buyer types toward the total. For example, build
+can recover its cost with two basic contracts and one delegated contract.
+The first two numeric columns vary either the number of served contracts
 or their common monthly fee. The last two hold the first two contracts
 at $40,000 each. The final column varies only the third contract's price
 with no fourth award. It includes any change to the supplier invoice.
 For example, three combined contracts at $40,000 add $211,560 in NPV
-versus wholesale. The advantage over SSO is about $20,815 using unrounded values. Each monthly
-dollar on that third contract is worth $14.4347 in present value across
+versus wholesale. The advantage over SSO is about $20,815 using unrounded
+values. Each monthly dollar on that third contract is worth $14.4347 in present value across
 18 payments. Subtract the affordable discount from $40,000 and round
 up to the first whole dollar. These thresholds do not imply a buyer premium.
+
+### What if the platform is already funded?
+
+Keep the first two contracts at $40,000 each and vary only the third.
+For the fourth column below, keep three contracts at $40,000 and price
+only the fourth. All entries are minimum USD per month.
+
+| Path | Three contracts vs all wholesale | Third vs two on this path | Fourth vs three on this path |
+|---|---:|---:|---:|
+| Suite | $26,156 | $29,395 | $30,395 |
+| Combine | $25,344 | $29,895 | $29,895 |
+| Build | $30,651 | $29,395 | $29,395 |
+
+On the combined path, a third contract at $28,000 leaves the overall
+investment ahead of wholesale because the first two contracts earn
+enough to absorb a loss. The operator would earn more by keeping that
+third node wholesale. At $30,000 the order pays its own way on an
+existing platform, yet falls short of the $38,558 needed to justify
+choosing this platform over SSO in the first place. On the suite, the
+fourth order must also cover the $1,000 increase in supplier charges.
 
 ## What could reverse the choice?
 
 Change one assumption at a time from the four-award case.
 
+- **One available node.** SSO adds $37,660. All three broader paths
+  lose to wholesale.
 - **No delegated awards, or only two available nodes.** SSO leads at
   +$190,744 versus +$65,693 for combining. A third node only helps
   if a third qualifying buyer signs.
+- **Proof due in month 13.** Build misses the cutoff. Combine still leads.
 - **Proof due in month 10.** With the same service start, the suite
   leads at +$338,491. Combine and build miss the cutoff. At month 8,
   only SSO qualifies for the first two buyers.
