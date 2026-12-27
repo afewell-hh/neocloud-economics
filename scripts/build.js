@@ -4,7 +4,11 @@ validateAll();
 const read=x=>fs.readFileSync(x,'utf8');
 const catalog=JSON.stringify(book).replaceAll('<','\\u003c');
 const engine=require('node:crypto').createHash('sha256').update(read('economy/model.js')).digest('hex');
-const shared='const ENGINE='+JSON.stringify(engine)+';const CATALOG='+catalog+';\n'+read('economy/model.js')+'\n';
+const core='const ENGINE='+JSON.stringify(engine)+';const CATALOG='+catalog+';\n'+read('economy/model.js')+'\n';
+const portfolio=read('economy/portfolio.js')+'\n'+read('web/portfolio-simulator.js');
+const portfolioHash=require('node:crypto').createHash('sha256').update(portfolio).digest('hex');
+const simulator='const PORTFOLIO_ENGINE='+JSON.stringify(portfolioHash)+';\n'+portfolio+'\n';
+const shared=core+simulator;
 const archive=require('./history/ledger').ordered(require('../history/eia/backfill.json'));
 const {rows,decisions}=require('../web/outlook').outlook(book,engine,archive);
 const inline=value=>JSON.stringify(value).replaceAll('<','\\u003c');
@@ -20,7 +24,7 @@ for(const file of fs.readdirSync('economy/releases').filter(x=>x.endsWith('.json
 }
 // Only committed EIA publications. Exclude the daily collection and pending evidence.
 const editions=archive.map(({publishedOn,capturedAt,calendar,values})=>({publishedOn,capturedAt,calendar,values}));
-const services=shared+'const STUDIES='+inline(decisions)+';const EDITIONS='+inline(editions)+';\n'+read('web/decisions.js')+'\n'+read('web/services.js');
+const services=core+'const STUDIES='+inline(decisions)+';const EDITIONS='+inline(editions)+';\n'+read('web/decisions.js')+'\n'+read('web/services.js');
 new (require('node:vm').Script)(services);
 fs.writeFileSync('dist/services.html',read('web/services.html')
   .replace('/*styles*/',()=>read('web/services.css')).replace('/*code*/',()=>services));
