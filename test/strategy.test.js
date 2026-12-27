@@ -152,7 +152,7 @@ test('higher added NPV can coexist with lower project NPV when the baseline chan
 });
 
 test('saved calculations equal the full explorer for every option including ties and shortfalls',()=>{
- for(const id of ['setup','network','cpu','inference','orchestration','recovery','buyer','spares']){
+ for(const id of ['setup','network','cpu','inference','orchestration','recovery','buyer','spares','recognition']){
   const inputs=strategyDefaults(id);
   if(id==='inference') Object.assign(inputs,{volume:5500000,fill:0});
   const result=run(id,inputs);
@@ -189,7 +189,7 @@ test('a stale tab or failed write cannot overwrite a saved strategy',()=>{
 });
 
 test('one or all strategy saves round trip across browsers, with results recomputed',()=>{
- for (const id of ['setup','network','cpu','inference','orchestration','recovery','buyer','spares']) {
+ for (const id of ['setup','network','cpu','inference','orchestration','recovery','buyer','spares','recognition']) {
   const source=library(scenarioStorage(),id);
   const inputs=strategyDefaults(id);
   const rows=run(id).rows;
@@ -436,4 +436,57 @@ test('spare fee thresholds change with dispatches avoided',()=>{
  }
  for(const invalid of [{volume:3},{slots:0.5},{fee:-1},{deadline:0},{cap:Infinity}])
   assert.throws(()=>run('spares',invalid));
+});
+
+test('recognition starts at expense only and keeps visibility separate from new eligibility',()=>{
+ const [base,proof,gate]=run('recognition').rows;
+ close(base.served,3.8679058644);
+ close(base.cash,19711419.430119);
+ close(base.profit,-5288580.569881);
+ close(base.projectNPV,-7947702.183195);
+ for (const option of [proof,gate]) {
+  close(option.npv,-12000*1.12**(-3/12));
+  close(option.delta,-12000);
+  close(option.low,2294098.73);
+  assert.equal(option.payback,null);
+ }
+ const [ordinary,visible,eligible]=run('recognition',{response:1,visible:60,bids:4}).rows;
+ assert.deepEqual(ordinary.recognition,visible.recognition);
+ close(ordinary.cash,base.cash);
+ close(visible.npv,8332.83316);
+ close(visible.delta,10279.978855);
+ close(eligible.npv,12124.754936);
+ close(eligible.served,4.604146943);
+ assert.deepEqual([visible.payback,eligible.payback],[12,11]);
+ const value=changes=>run('recognition',{response:1,...changes}).rows[1].npv;
+ close(value({conversion:48}),visible.npv);
+ close(value({visible:60,conversion:48}),27365.961098);
+ close(value({visible:45}),-22829.90161);
+});
+
+test('recognition targets bracket break-even independently on the input grid',()=>{
+ const study=changes=>run('recognition',{response:1,...changes}).rows;
+ const {shortlist,accept,bids}=study({visible:85,bids:17})[0].recognition;
+ assert.deepEqual([shortlist,accept,bids],[5563,4450,2]);
+ for (const [field,n,step,index] of [['visible',55.63,0.01,1],['conversion',44.5,0.01,1],['bids',2,1,2]]) {
+  assert.ok(study({[field]:n})[index].npv>=0);
+  assert.ok(study({[field]:n-step})[index].npv<0);
+ }
+ const tight=study({slots:1,bids:4})[2];
+ close(tight.served,1-0.8**20*0.75**4);
+ for (const change of [{slots:0},{slots:1},{net:0}]) {
+  const r=study(change)[0].recognition;
+  assert.deepEqual([r.shortlist,r.accept,r.bids],[null,null,null]);
+ }
+ assert.equal(study({rate:0})[0].recognition.bids,null);
+ assert.equal(study({volume:0,setup:0})[0].recognition.bids,0);
+});
+
+test('recognition saves reject hidden response and invalid assumptions',()=>{
+ const store=library(scenarioStorage(),'recognition');
+ const inputs={...strategyDefaults('recognition'),plan:2,planName:'Eligibility'};
+ for (const change of [{visible:51},{conversion:39},{bids:1},{response:1,bids:0.5},
+                       {response:1,visible:101},{net:-1},{slots:33},{accept:0.001}])
+  assert.throws(()=>store.add('Invalid',{...inputs,...change}));
+ assert.equal(store.items.length,0);
 });
