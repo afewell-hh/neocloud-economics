@@ -432,7 +432,7 @@ dialog:has(#replay.paired) { width:min(800px,96vw) }
 #proofTargets strong{display:block;font-size:clamp(18px,2vw,24px);color:var(--navy)}
 @media(max-width:800px){
  #strategyInputs[data-service="recognition"] label:nth-child(n){grid-column:span 6}
- #strategyInputs[data-service="recognition"] label:last-child{grid-column:1/-1}
+ #strategyInputs[data-service="recognition"] label:is(:has(select),:last-child){grid-column:1/-1}
  #proofTargets>div+div{grid-template-columns:1fr}
  #proofTargets span{display:flex;justify-content:space-between;align-items:center;gap:8px}
  #proofTargets strong{text-align:right}
