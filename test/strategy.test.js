@@ -2,7 +2,7 @@ const test=require('node:test');
 const assert=require('node:assert/strict');
 const engine=require('../economy/model');
 const {book}=require('../scripts/catalog');
-const {strategyComparison,strategyDefaults}=require('../web/strategy');
+const {strategyComparison,strategyDefaults,schedulingPortfolio}=require('../web/strategy');
 
 const run=(id,changes={})=>strategyComparison(engine,book,id,{...strategyDefaults(id),...changes});
 const close=(a,b)=>assert.ok(Math.abs(a-b)<1e-5,`${a} differs from ${b}`);
@@ -962,4 +962,47 @@ test('proof deadlines, award type, available nodes and ongoing costs constrain e
  assert.equal(short.payback,null);
  assert.throws(()=>run('identity',{cutoff:15}));
  assert.throws(()=>run('identity',{capacity:5}));
+});
+
+const fleetSchedule=(changes={},inputs={})=>schedulingPortfolio(engine,book,
+ {...strategyDefaults('scheduling'),...changes},{demand:31,spares:0,rate:3,...inputs});
+
+test('hourly overflow changes the scheduling baseline without changing the legacy comparison',()=>{
+ const x=fleetSchedule();
+ assert.deepEqual([x.eligible,x.sold,x.restore],[4800,3600,240]);
+ close(x.power,3840*15*.65*1.25*.1007/8);
+ close(x.margin,10210.905);
+ const weight=Array.from({length:28},(_,i)=>1.12**(-(i+9)/12)).reduce((a,b)=>a+b);
+ const license=x.options.find(r=>r.name==='License');
+ close(license.npv,265262.697566608);
+ close(license.added,license.npv-weight*10210.905);
+ close(schedule({}).rows[2].npv,license.npv);
+ assert.deepEqual(x.leaders,['License']);
+ const spare=fleetSchedule({},{spares:1});
+ assert.equal(spare.sold,4800);
+ assert.deepEqual(spare.leaders,['Hourly']);
+ const short=fleetSchedule({windows:2});
+ assert.deepEqual([short.eligible,short.sold,short.restore],[3840,2880,960]);
+ assert.deepEqual(short.options.map(r=>r.name),['Idle','Hourly']);
+ close(short.margin,8050.905);
+});
+
+test('no reuse without consent, no sale of held nodes or unfinished hours',()=>{
+ for (const v of [{permission:0},{restore:960}]) {
+  const x=fleetSchedule(v);
+  assert.deepEqual([x.eligible,x.sold,x.restore,x.displaced],[0,0,0,0]);
+  assert.deepEqual(x.leaders,['Idle']);
+ }
+ assert.equal(fleetSchedule({restore:61}).sold,14*10*24);
+ assert.equal(fleetSchedule({},{demand:28}).sold,0);
+ assert.equal(fleetSchedule({},{spares:28,demand:64}).sold,4800);
+ const poor=fleetSchedule({concession:11000});
+ assert.equal(poor.displaced,0);
+ assert.equal(poor.baseline,'Idle');
+ const cut=fleetSchedule({concession:500});
+ close(cut.margin,9710.905);
+ close(cut.options[3].added,fleetSchedule().options[3].added);
+ assert.ok(!fleetSchedule({qualified:0}).options.some(r=>r.name==='License'));
+ for (const bad of [{rate:0.001},{rate:NaN},{demand:31.5},{spares:29}])
+  assert.throws(()=>fleetSchedule({},bad));
 });

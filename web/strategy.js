@@ -297,6 +297,100 @@ function backfill(v,n,shared) {
  return {windows,width,duration,slots,blocked,perWindow,jobs,used,active};
 }
 
+// Compare exclusive alternatives for the same four nodes. The rest of the
+// fleet serves hourly demand first. Identical windows can be pooled only
+// after rounding each rental down and reserving its own return interval.
+function schedulingPortfolio(engine,book,v,{demand,spares,rate}) {
+ if (!Number.isInteger(demand)||demand<0||demand>64||
+     !Number.isInteger(spares)||spares<0||spares>28||
+     !Number.isFinite(rate)||rate<0||rate>100||Math.abs(rate*100-Math.round(rate*100))>1e-7)
+  throw Error('Check hourly demand, spare nodes and the hourly price.');
+ const {rows}=strategyComparison(engine,book,'scheduling',v,false);
+ const p=engine.params(book);
+ const ledger=typeof module==='undefined'?PortfolioEconomics:require('../economy/portfolio');
+ const {windows,width}=rows[1];
+ const usable=v.permission?Math.max(0,width-v.restore):0;
+ const hours=Math.floor(usable/60)*windows;
+ const ids=[0,1,2,3];
+ function dispatch(released) {
+  const intervals=[{hours:570,jobs:ids,demand:0,load:1}];
+  if (hours) intervals.push({hours,jobs:[],released,demand,load:1});
+  intervals.push({hours:160-hours,jobs:[],demand:0,load:0});
+  return ledger.month(p,{reserved:4,spares,replace:false,intervals,
+   rent:30000,rate,support:0,usageCost:0,thresholdBps:0,creditPct:0});
+ }
+ const idle=dispatch([]),rent=dispatch(v.permission?ids:[]);
+ const sold=rent.metered-idle.metered;
+ const restore=hours?sold/hours*windows*v.restore/60:0;
+ const power=(sold+restore)*p.power*(1-p.idle/100)*p.pue*p.energy/p.perNode;
+ const margin=rent.hourly-idle.hourly-power-(sold?v.concession:0);
+ let weight=0;
+ for(let m=9;m<=engine.months;m++) weight+=(1+p.hurdle/100)**(-m/12);
+ const displaced=Math.max(0,margin);
+ const options=[{name:'Idle',npv:0}];
+ if (sold) options.push({name:'Hourly',npv:margin*weight});
+ for (const r of rows.slice(1)) {
+  if (r.eligible && r.jobs) options.push({name:r.name,npv:r.npv});
+ }
+ const best=Math.max(...options.map(r=>r.npv));
+ return {eligible:usable*windows*32/60,hours,sold,restore,power,margin,displaced,
+  baseline:margin>0?'Hourly':'Idle',
+  leaders:options.filter(r=>best-r.npv<1e-6).map(r=>r.name),
+  options:options.map(r=>({...r,added:r.npv-displaced*weight}))};
+}
+
+function schedulingPanel() {
+ return `<section class="card" id="scheduleFleet">
+  <div class="label">Separate portfolio test · illustrative · unsaved</div>
+  <h2>Would hourly customers take these windows?</h2>
+  <p>Keep four nodes reserved. Serve hourly buyers from the other 28 nodes first, holding any spares aside. Compare three uses of the released windows — leave them idle, rent whole nodes or run scheduled jobs.</p>
+  <div class="formgrid">
+   <label>Hourly nodes requested per window<input name="demand" type="number" required min="0" max="64" value="31"></label>
+   <label>Nodes held as spares<input name="spares" type="number" required min="0" max="28" value="0"></label>
+   <label>Hourly price ($/GPU-hour)<input name="rate" type="number" required min="0" max="100" step="0.01" value="3"></label>
+  </div>
+  <div id="fleetResult" aria-live="polite"></div>
+  <details><summary>What counts as displaced work?</summary>
+   <p>Assume the selected release permits both uses without recall. Each overflow buyer takes a full node for every whole hour that fits before return. Power includes return on rented nodes. Scheduled jobs reserve the entire pool, including unused time. Each reuse option pays the selected rent reduction once per month.</p>
+   <p>Repeat flat demand and prices in months 9–36. Compare options within one split. Changing the spare count does not value the spare itself. Discount monthly margins at 12% effective annual. Monthly rent, idle power and shared support are unchanged. Assume no failures. Spares stay unavailable. Saved cases and the dedicated comparison exclude this test.</p>
+  </details>
+  <details><summary>Which records would change the decision?</summary>
+   <p>Check <button type="button" class="link" data-related="metering">metering</button> against each tenant’s invoice minimum and usage. Match <button type="button" class="link" data-related="hosting">model hosting</button> request timestamps to see which peaks overlap. Use failure and repair intervals in <button type="button" class="link" data-related="spares">hot spares</button> to find simultaneous outages.</p>
+   <p>Each study can claim the same capacity or invoice. Reconcile assignments and bills on one timeline before combining gains.</p>
+  </details>
+ </section>`;
+}
+
+function bindSchedulingPanel(body,v,open,edits) {
+ const panel=body.querySelector('#scheduleFleet');
+ const result=panel.querySelector('#fleetResult');
+ panel.querySelectorAll('[data-related]').forEach(btn=>btn.onclick=()=>{
+  open(btn.dataset.related);
+  root.querySelector('[data-study][aria-pressed="true"]').focus();
+ });
+ const fields=[...panel.querySelectorAll('input')];
+ for (const f of fields) if (f.name in edits) f.value=edits[f.name];
+ panel.oninput=()=>{
+  for (const f of fields) {
+   edits[f.name]=f.value;
+   f.setAttribute('aria-invalid',String(!f.validity.valid));
+  }
+  if (fields.some(f=>!f.validity.valid)) {
+   result.textContent='Check hourly demand, spare nodes and price.';
+   return;
+  }
+  const inputs=Object.fromEntries(fields.map(f=>[f.name,f.valueAsNumber]));
+  const x=schedulingPortfolio(E,B,v,inputs);
+  result.innerHTML=`<h3>Highest NPV · ${x.leaders.join(' / ')}</h3>
+   <p>${v.permission?`${fmt(x.eligible,2)} GPU-hours remain after return. Hourly buyers would take ${fmt(x.sold)} additional GPU-hours. Return uses another ${fmt(x.restore,2)} GPU-hours.`:'No customer release. All 5,120 idle GPU-hours remain exclusive.'}</p>
+   <p>${x.sold?`Hourly margin after power and rent reduction is ${usd(x.margin,2)} per month.`:''} Scheduling displaces <strong>${usd(x.displaced,2)} per month</strong>. Compare against ${x.baseline==='Idle'?'leaving the windows idle':'hourly overflow'}.</p>
+   <table><caption>Added NPV vs. ${x.baseline} · 36 months</caption><tbody>${x.options.map(r=>
+    `<tr><th scope="row">${r.name}</th><td>${usd(r.added,2)}</td></tr>`).join('')}</tbody></table>
+   <small>Only feasible uses with work appear alongside idle. The study below compares scheduling with idle alone.</small>`;
+ };
+ panel.oninput();
+}
+
 function meterPlans(v,discount) {
  const tenants=[v.volume,v.other].map(hours=>{
   const prices=[v.rent*100,hours*Math.round(100*v.usage),Math.max(hours,v.floor)*Math.round(100*v.rate)];
@@ -879,7 +973,7 @@ function strategySnapshot(engine,book,id,values) {
  return {values,leader:label,baseline:rows[0],option:rows[values.plan]};
 }
 
-if (typeof module!=='undefined') module.exports={strategyDefaults,strategyComparison,strategyLibrary,strategySnapshot};
+if (typeof module!=='undefined') module.exports={schedulingPortfolio,strategyDefaults,strategyComparison,strategyLibrary,strategySnapshot};
 
 function identityTimeline(v,rows) {
  const end=Math.max(14,...rows.slice(1).map(r=>r.first));
@@ -1134,6 +1228,7 @@ function showStrategy() {
    body.querySelector('[name=volume]').focus();
   };
   const form=body.querySelector('form'),results=body.querySelector('#strategyResults');
+  const fleetEdits={};
   let selected=selections[id],windowIndex=0;
   const refresh=setupStrategyLibrary(body,id,values=>{
    const {plan,planName,...inputs}=values;
@@ -1320,7 +1415,7 @@ function showStrategy() {
    const ranking=(id==='spares'||id==='hosting'||id==='rag'||id==='identity')?'Highest eligible NPV':'Highest NPV';
    const rankLabel=leaders.length>1?'Tied for '+ranking.replace('Highest','highest'):ranking;
    if (id==='scheduling') windowIndex=Math.min(windowIndex,rows[1].windows-1);
-   results.innerHTML=`${id==='identity'?identityTimeline(v,rows):''}${id==='tuning'?'<section class="card" id="tuningTimeline"></section>':''}${id==='scheduling'?reservationTimeline(rows,v,windowIndex):id==='storage'?storageChart(rows):id==='hosting'?hostingTimeline(v,rows[2]):''}<div class="strategy-layout"><section class="card">
+   results.innerHTML=`${id==='identity'?identityTimeline(v,rows):''}${id==='tuning'?'<section class="card" id="tuningTimeline"></section>':''}${id==='scheduling'?reservationTimeline(rows,v,windowIndex)+schedulingPanel():id==='storage'?storageChart(rows):id==='hosting'?hostingTimeline(v,rows[2]):''}<div class="strategy-layout"><section class="card">
     <h2>Added NPV</h2><p class="sub">Baseline · ${rows[0].name} · Select an option for its cash flows.</p>
     ${id==='spares' && !rows[0].eligible?`<p class="warn">On demand is ineligible. Its cash flows include repair for uncovered failures and serve only as a reference.</p>`:''}
     <div class="strategy-lines">${rows.map((r,i)=>`<button type="button" data-plan="${i}"${r.eligible===false?' class="ineligible"':''}>
@@ -1340,6 +1435,7 @@ function showStrategy() {
    <div class="strategy-bands">${bands.map(b=>`<button type="button" class="alt" data-volume="${b.start}">
     <b>${fmt(b.start)}${b.start===b.end?'':' – '+fmt(b.end)}</b>${b.label}</button>`).join('')}</div></section>`:''}`;
    if (id==='scheduling') {
+    bindSchedulingPanel(body,v,open,fleetEdits);
     const select=results.querySelector('#windowIndex');
     select.onchange=()=>{
      windowIndex=Number(select.value);
