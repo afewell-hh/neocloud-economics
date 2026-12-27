@@ -122,3 +122,21 @@ assert.equal(compare({partnerAllowed:false}).winner,'internal');
 assert.equal(compare({accounts:0}).winner,'standard');
 assert.equal(support('hybrid',{productive:145}).staff,6);
 assert.equal(support('hybrid',{productive:146}).staff,5);
+
+// Same twenty covered accounts and separate incidents regardless of packaging.
+for (const name of names) {
+ const bundled=support(name,{fee:0});
+ assert.equal(bundled.cost,base[name].cost);
+ assert.equal(bundled.delta,-bundled.setup-28*bundled.cost);
+ assert.equal(bundled.credits,0);
+ console.log(name,'unchanged rent',bundled.delta,Math.round(bundled.npv));
+}
+const desk=support('outsource',{fee:0});
+const required=desk.cost+desk.setup*discount(3)/weight;
+const committedRecovery=10*4000;
+for (const hours of [100000,75000]) {
+ const cents=Math.ceil(100*(required-committedRecovery)/hours);
+ const value=c=>desk.npv+(committedRecovery+hours*c/100)*weight;
+ assert.ok(value(cents)>=0 && value(cents-1)<0);
+ console.log(hours,'billed GPU-hours, cents needed',cents);
+}

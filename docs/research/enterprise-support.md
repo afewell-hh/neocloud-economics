@@ -1,4 +1,4 @@
-# How many customers pay for 24/7 GPU support?
+# What does 24/7 GPU support cost to include or sell?
 
 **Count simultaneous incidents before choosing a support partner.**
 At an illustrative $6,000 per account per month, outsourcing breaks
@@ -14,7 +14,14 @@ reason to measure arrival patterns before signing a minimum commitment.
 
 ## What the customer buys
 
-Assume an operator already includes business-hours support in GPU rent.
+Keep any existing 24/7 infrastructure monitoring, fault escalation and
+repair obligations in the rental baseline. Include their payroll and
+supplier costs once when pricing the whole rental. This incremental
+study does not estimate those costs. If the team already delivers the
+promised response and resolution, price only uncovered work or added
+capacity. A second full desk would overstate the cost.
+
+Assume routine platform support is included in GPU rent.
 The existing team handles routine work from 09:00 to 17:00 on weekdays
 in one agreed time zone. Keep that service and its payroll in every
 case. The operator can defer the upgrade or sell continuous human
@@ -200,7 +207,59 @@ Change one condition at a time from separate arrivals:
 - **Zero subscribers after committing.** Hybrid loses $1,530,938 in
   present value. Require evidence of paid commitments before funding.
 
+## What if support comes with the rental?
+
+Keep all twenty accounts covered with twenty separate cases every month.
+If rent stays flat and the operator adds the entire outsourced desk,
+monthly contribution falls by $67,000. Including $40,000 setup, cash
+and profit each fall $1,916,000 over the term and NPV falls $1,560,173.
+With identical collection dates and no missed deadlines, recovering
+$3,436 per account per month through higher rent meets the same hurdle
+as a separate fee. The six-subscriber result assumes only six accounts
+generate premium work. It cannot price universal coverage.
+
+Consider a synthetic split. Ten monthly customers each pay $4,000 more
+in rent for coverage. The other ten pay for metered usage. Collect both
+in each service month. For outsourcing, subtract the $40,000 monthly
+recovery from monthly cost plus the setup allowance above. Divide the
+remainder by **billed GPU-hours across the hourly customers only**.
+
+| Billed GPU-hours each month | Minimum additional rent per billed GPU-hour |
+|---:|---:|
+| 100,000 | $0.29 |
+| 75,000 | $0.39 |
+
+Round up to cents. This allocates the same support budget across two
+billing units. It isolates support recovery, holding base rental economics
+fixed. The volume cases do not predict downtime, demand or total margin.
+If no hourly units bill, the monthly contracts alone leave a shortfall.
+For a real outage, determine which hours stop billing, which commitments
+remain payable and which charges qualify for credits. A bundled contract
+may base credits on rent. Recalculate that exposure before using the
+paired-case results.
+
 ## Evidence and reproduction
+
+Public terms checked December 27, 2026 illustrate different promises.
+
+- [Crusoe support tiers](https://docs.crusoecloud.com/resources/support_tiers/index.html)
+  list best-effort Basic P1 response and one-hour Enterprise P1 response
+  around the clock. Qualifying commitments or reservations include
+  Enterprise at no extra charge. Response starts the support process.
+  [Crusoe reservations](https://docs.crusoecloud.com/usage-billing/reservations/overview/index.html)
+  also allow on-demand overages without carrying unused capacity forward.
+- [DigitalOcean GPU Droplets](https://www.digitalocean.com/sla/gpu-droplets)
+  specify 99% monthly uptime per node using five-minute external
+  connectivity intervals, with exclusions and a 24-hour notice
+  requirement for credits. That metric cannot establish job completion.
+- [Amazon EC2](https://aws.amazon.com/compute/sla/) separately waives
+  a single instance's hourly charge automatically after more than six
+  minutes of qualifying unavailability in that clock hour. Check each
+  contract before applying that rule elsewhere.
+
+These providers sell the services described. Their terms illustrate
+contract design. They establish neither market prevalence nor achieved
+availability.
 
 Technical references checked December 27, 2026 (Pacific time).
 [Microsoft Azure's support terms](https://azure.microsoft.com/en-us/support/plans/response/)
