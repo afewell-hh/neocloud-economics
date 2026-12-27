@@ -223,6 +223,24 @@ const serviceStudies = {
    combine:['Combined setup ($)',90000,0,5000000,1],
    build:['Build setup ($)',160000,0,5000000,1]
   }
+ },
+ identity:{
+  title:'Enterprise identity',paper:'enterprise-identity',question:'Which contracts would pay for delegated access?',
+  note:'Basic buyers accept single sign-on (SSO) with provider-managed access. Delegated buyers also require customer-managed roles, project quotas and audit exports. Enter hypothetical awards if qualified. If you only know the bid count, try zero awards.',
+  terms:'Each organization reserves one node for months 15–32. Assign basic awards first, then delegated awards up to the node limit. All paths require organization accounts and access removal. SSO alone cannot serve delegated buyers. The suite licenses enterprise controls. Combine licenses federation and adds internal controls. Build maintains integrations internally. Require evidence by the cutoff month. A missed deadline leaves the funded platform with costs and no contracts. Spend $40,000 / $80,000 / $140,000 / $240,000 respectively in month 3. Monthly operations cost $2,000 / $3,000 / $4,000 / $5,000 plus any extra cost. Pay software minimums of $1,000 / $5,000 / $1,000 / $0 or $500 / $1,500 / $500 / $0 per active organization, whichever is higher. Both costs run from readiness through month 36. Each active contract displaces one node of wholesale sales and adds $2,000 monthly delivery expense plus power up to full draw. Return nodes to wholesale after month 32. No renewal, premium or labor saving is assumed.',
+  fields:{
+   basic:['Basic awards if qualified',2,0,4,1],
+   volume:['Delegated awards if qualified',2,0,4,1],
+   capacity:['Available nodes',4,0,4,1],
+   fee:['Basic $ / node / month',40000,0,200000,1],
+   delegatedFee:['Delegated $ / node / month',40000,0,200000,1],
+   extraOps:['Extra operations $ / month',0,0,100000,1],
+   cutoff:['Proof due by month',14,1,14,1],
+   sso:['SSO ready month',6,4,36,1],
+   suite:['Suite ready month',9,4,36,1],
+   combine:['Combine ready month',11,4,36,1],
+   build:['Build ready month',14,4,36,1]
+  }
  }
 };
 
@@ -468,7 +486,7 @@ function strategyComparison(engine,book,id,values,includeBands=true) {
  const p=engine.params(book,id==='inference'?{fill:values.fill}:{});
  const base=engine.project(p,'sx');
  const power=p.power*(1-p.idle/100)*p.pue*p.energy;
- const decision=id==='rag'?6:['inference','orchestration','recovery','buyer','recognition','portal','metering','scheduling','storage','hosting','tuning'].includes(id)?3:2;
+ const decision=id==='rag'?6:['inference','orchestration','recovery','buyer','recognition','portal','metering','scheduling','storage','hosting','tuning','identity'].includes(id)?3:2;
  const discount=base.rows.map(r=>(1+p.hurdle/100)**(-r.m/12));
  const serviceWeight=discount.slice(8).reduce((a,b)=>a+b,0);
 
@@ -488,6 +506,8 @@ function strategyComparison(engine,book,id,values,includeBands=true) {
     cash+=r.net+net;
     low=Math.min(low,cash);
     if (r.m>=first && delta>=0 && payback===null) payback=r.m;
+    // Identity operating costs continue after the last contract ends.
+    if (id==='identity' && delta<0) payback=null;
    }
    rows.push({name,startup,first,npv,delta,payback,low,cash,projectNPV,profit:base.profit+cash-base.cash});
   }
@@ -503,6 +523,57 @@ function strategyComparison(engine,book,id,values,includeBands=true) {
    add('Templates',0,Infinity);
    add('License',12000,4,r=>extra(r)+n*2.5*v.wage-v.license);
    add('Build',40000,6,r=>extra(r)+n*2.75*v.wage-600);
+  } else if (id==='identity') {
+   add('Wholesale',0,Infinity);
+   const active=r=>r.m>=15 && r.m<=32;
+   const delivery=r=>2000+r.sales/p.nodes+power*engine.hours*(1-r.occupancy);
+   const weight=discount.slice(14,32).reduce((a,b)=>a+b,0);
+   const unitPV=base.rows.reduce((sum,r,i)=>sum+(active(r)?delivery(r)*discount[i]:0),0);
+   const ceil=x=>Math.max(0,Math.ceil(x-1e-8));
+   function offer(name,ready,setup,ops,minimum,perOrg,delegates) {
+    const onTime=ready<=v.cutoff;
+    const basic=onTime?Math.min(v.capacity,v.basic):0;
+    const delegated=onTime && delegates?Math.min(v.capacity-basic,n):0;
+    const served=basic+delegated;
+    const supplier=count=>Math.max(minimum,count*perOrg);
+    const revenue=basic*v.fee+delegated*v.delegatedFee;
+    const monthly=r=>active(r)?revenue-served*delivery(r)-supplier(served): -minimum;
+    const flow=r=>monthly(r)-ops-v.extraOps;
+    let balance=-setup,peakNeed=setup;
+    add(name,setup,ready,r=>{
+     const amount=flow(r);
+     balance+=amount;
+     peakNeed=Math.max(peakNeed,-balance);
+     return amount;
+    });
+    const r=rows.at(-1);
+    const feeFloor=served?ceil((revenue-r.npv/weight)/served):null;
+    const marginal=count=>ceil(unitPV/weight+supplier(count)-supplier(count-1));
+    const room=onTime && delegates && basic<v.capacity;
+    // Isolate a single additional delegated buyer, holding basic awards fixed.
+    const basicPV=r.npv-delegated*(v.delegatedFee*weight-unitPV)+
+     (supplier(served)-supplier(basic))*weight;
+    const firstPV=basicPV-unitPV-(supplier(basic+1)-supplier(basic))*weight;
+    const firstVsSSO=room && rows[1].eligible?ceil((rows[1].npv-firstPV)/weight):null;
+    const noAwards=r.npv-revenue*weight+served*unitPV+(supplier(served)-minimum)*weight;
+    let contracts=null;
+    for (let count=1;count<=served;count++) {
+     const sales=Math.min(count,basic)*v.fee+Math.max(0,count-basic)*v.delegatedFee;
+     if (noAwards+weight*(sales-supplier(count)+minimum)-count*unitPV>=-1e-6) {
+      contracts=count;
+      break;
+     }
+    }
+    Object.assign(r,{eligible:onTime,blocked:onTime?'':'Missed cutoff',basic,delegated,served,contracts,peakNeed,
+     supplier:supplier(served),launchMargin:ready<=15?flow(base.rows[14]):0,feeFloor,
+     firstMarginal:room?marginal(basic+1):null,firstVsSSO,
+     firstVsWholesale:room?ceil(-firstPV/weight):null,
+     lastMarginal:served?marginal(served):null});
+   }
+   offer('SSO',v.sso,40000,2000,1000,500,false);
+   offer('Suite',v.suite,80000,3000,5000,1500,true);
+   offer('Combine',v.combine,140000,4000,1000,500,true);
+   offer('Build',v.build,240000,5000,0,0,true);
   } else if (id==='tuning') {
    add('Wholesale',0,Infinity);
    const displaced=r=>r.sales/p.nodes+power*engine.hours*(1-r.occupancy);
@@ -810,6 +881,20 @@ function strategySnapshot(engine,book,id,values) {
 
 if (typeof module!=='undefined') module.exports={strategyDefaults,strategyComparison,strategyLibrary,strategySnapshot};
 
+function identityTimeline(v,rows) {
+ const end=Math.max(14,...rows.slice(1).map(r=>r.first));
+ return `<section class="card identity-chart"><h2>Who can meet the proof deadline?</h2>
+  <p class="sub">The vertical line marks the end of month ${v.cutoff}. Each organization needs one node. Basic awards take priority.</p>
+  ${rows.slice(1).map(r=>`<div class="identity-path">
+   <strong>${r.name} · M${r.first}</strong>
+   <div class="identity-track" aria-hidden="true"><span class="${r.eligible?'ready':'late'}" style="width:${100*r.first/end}%"></span><i style="left:${100*v.cutoff/end}%"></i></div>
+   <span>${r.eligible?`${r.basic} basic + ${r.delegated} delegated`:'Missed cutoff · 0 served'}</span>
+  </div>`).join('')}
+  <p class="sub">Up to ${v.capacity} nodes available. Only the suite, combined and internal paths offer delegated controls. A missed deadline still incurs the costs of a funded platform.</p>
+  <div class="strategy-bands">${[8,10,14].map(m=>`<button type="button" class="alt" data-cutoff="${m}" aria-pressed="${m===v.cutoff}">Proof by month ${m}</button>`).join('')}</div>
+ </section>`;
+}
+
 function tuningTimeline(v,r,wholesale) {
  const time=m=>Math.floor(m/60)+':'+String(m%60).padStart(2,'0');
  const width=m=>100*m/v.window;
@@ -992,6 +1077,9 @@ function showStrategy() {
      rent:'Monthly offers · minimum applies to each tenant',
      manual:'Meter costs and share of allocated hours missed',
      minimum:'License fee · greater of minimum or percentage · build timing'
+    })[key]:id==='identity'?({
+     fee:'18-month contracts · months 15–32',
+     cutoff:'Procurement deadline and delivery dates · month of the project'
     })[key]:id==='tuning'?({
      minutes:'Timing · include staging, evaluation and delivery',
      adapterFee:'Customer prices and operating costs',
@@ -1038,9 +1126,9 @@ function showStrategy() {
    <p><a href="https://clustermax.semianalysis.com/overview">SemiAnalysis runs ClusterMAX</a> and sets terms for reuse. No rating data or estimated premium enters this study.</p></section>`:''}
   ${fold('Assumptions and calculation',`<p>${study.terms}</p><div id="strategyMethod">
    <p>Spectrum-X · 32 servers · 256 GPUs · 730 hours/month · $25M equity · no debt or resale. Wholesale starts in month 3 at $6.30 net per billed GPU-hour and falls 10% every 12 operating months. ${id==='inference'?'Use your selected wholesale occupancy.':'Wholesale occupancy is 85%.'}</p>
-   <p>Net present value (NPV) discounts month-end cash flows at 12% effective annual. Added NPV and cash are relative to the first option. Payback is the first calendar month after spending when cumulative undiscounted added cash reaches zero or above. Rankings compare NPV before funding checks. Minimum cash includes the order and month-ends. Values are rounded for display.</p></div>
+   <p>Net present value (NPV) discounts month-end cash flows at 12% effective annual. Added NPV and cash are relative to the first option. Payback is the first calendar month after spending when cumulative undiscounted added cash reaches zero or above${id==='identity'?' and stays there through month 36':''}. Rankings compare NPV before funding checks. Minimum cash includes the order and month-ends. Values are rounded for display.</p></div>
    ${id==='buyer'?'<p>For each offer, take the binomial distribution of acceptances and cap each possible outcome at available nodes before averaging. Multiply the difference in expected deals by net monthly contribution and discount months 6–17. Break-even is the smallest win-rate increase in steps of 0.01 percentage points that covers discounted costs. Cash, funding and payback reflect an expected path. Individual outcomes can differ.</p>':
-   `<a href="https://github.com/afewell-hh/neocloud-economics/blob/${id==='tuning'?'7078da3de6b386e1d05c5cdd2e195d64f1f89580':id==='rag'?'2741c992e8bf79ab0f1b6a1b9903459ec0a0975c':id==='hosting'?'b74a355738ac04c892c271df9320f9fcc9cbab1d':id==='storage'?'f6e1ca323c5edb5ec66f69d32901d1103ed81e9b':'28db04817209e2d1247dd075842ff5968e2c9033'}/docs/research/${study.paper}.md">Read the original study and its limits ↗</a>`}`)}`;
+   `<a href="https://github.com/afewell-hh/neocloud-economics/blob/${id==='identity'?'8ae2e4cee2912bb68b9926e8f819a27331d09cc7':id==='tuning'?'7078da3de6b386e1d05c5cdd2e195d64f1f89580':id==='rag'?'2741c992e8bf79ab0f1b6a1b9903459ec0a0975c':id==='hosting'?'b74a355738ac04c892c271df9320f9fcc9cbab1d':id==='storage'?'f6e1ca323c5edb5ec66f69d32901d1103ed81e9b':'28db04817209e2d1247dd075842ff5968e2c9033'}/docs/research/${study.paper}.md">Read the original study and its limits ↗</a>`}`)}`;
   if (id==='network') body.querySelector('#buyerLink').onclick=()=>{
    open('buyer');
    body.querySelector('[name=volume]').focus();
@@ -1114,6 +1202,17 @@ function showStrategy() {
    const nearTie=lead && rows.some(r=>lead.npv-r.npv>1e-6&&lead.npv-r.npv<1);
    const signed=x=>(x>0?'+':'')+usd(x,nearTie||Math.abs(x)<1&&x!==0?2:0);
    const insight={
+    identity:()=>{
+     const price=x=>x===null?'—':usd(x);
+     return `<h3>Price the first delegated contract</h3>
+      <p>What monthly price covers adding the node? What price justifies the platform over SSO?</p>
+      <table class="identity-prices" aria-label="First delegated contract minimum monthly fees">
+       <thead><tr><th>Path</th><th>Add a node</th><th>Invest vs SSO</th></tr></thead>
+       <tbody>${rows.slice(2).map(r=>`<tr><td>${r.name}</td><td>${price(r.firstMarginal)}</td><td>${price(r.firstVsSSO)}</td></tr>`).join('')}</tbody>
+      </table>
+      <p>Keep basic contracts at their entered price. Test one delegated buyer, regardless of the current delegated count. A dash means no spare node or a missed deadline.</p>
+      <p>These thresholds measure costs. They do not predict awards or buyer willingness to pay.</p>`;
+    },
     tuning:()=>`<h3>Fee to match wholesale NPV</h3>
      <p>LoRA / full fine-tune · per completed job</p>
      ${rows.slice(1).map(r=>row(r.name,[r.adapterFloor,r.fullFloor].map(f=>f===null?'—':usd(f)).join(' / '))).join('')}
@@ -1218,10 +1317,10 @@ function showStrategy() {
      <div>${b.threshold===null?'Even 100% acceptance cannot cover the extra cost at this capacity and contribution.':
       `From ${fmt(v.baseRate,2)}% to ${fmt(v.baseRate+b.threshold,2)}% to cover ${usd(b.cost,2)} in present costs.`} Actual buyer response is unknown.</div>`;
    }
-   const ranking=(id==='spares'||id==='hosting'||id==='rag')?'Highest eligible NPV':'Highest NPV';
+   const ranking=(id==='spares'||id==='hosting'||id==='rag'||id==='identity')?'Highest eligible NPV':'Highest NPV';
    const rankLabel=leaders.length>1?'Tied for '+ranking.replace('Highest','highest'):ranking;
    if (id==='scheduling') windowIndex=Math.min(windowIndex,rows[1].windows-1);
-   results.innerHTML=`${id==='tuning'?'<section class="card" id="tuningTimeline"></section>':''}${id==='scheduling'?reservationTimeline(rows,v,windowIndex):id==='storage'?storageChart(rows):id==='hosting'?hostingTimeline(v,rows[2]):''}<div class="strategy-layout"><section class="card">
+   results.innerHTML=`${id==='identity'?identityTimeline(v,rows):''}${id==='tuning'?'<section class="card" id="tuningTimeline"></section>':''}${id==='scheduling'?reservationTimeline(rows,v,windowIndex):id==='storage'?storageChart(rows):id==='hosting'?hostingTimeline(v,rows[2]):''}<div class="strategy-layout"><section class="card">
     <h2>Added NPV</h2><p class="sub">Baseline · ${rows[0].name} · Select an option for its cash flows.</p>
     ${id==='spares' && !rows[0].eligible?`<p class="warn">On demand is ineligible. Its cash flows include repair for uncovered failures and serve only as a reference.</p>`:''}
     <div class="strategy-lines">${rows.map((r,i)=>`<button type="button" data-plan="${i}"${r.eligible===false?' class="ineligible"':''}>
@@ -1247,6 +1346,11 @@ function showStrategy() {
      results.querySelector('.window-lanes').innerHTML=reservationTimeline(rows,v,windowIndex,true);
     };
    }
+   results.querySelectorAll('[data-cutoff]').forEach(btn=>btn.onclick=()=>{
+    form.elements.cutoff.value=btn.dataset.cutoff;
+    update();
+    results.querySelector(`[data-cutoff="${btn.dataset.cutoff}"]`).focus();
+   });
    const buttons=results.querySelectorAll('[data-plan]');
    function inspect(index) {
     const r=rows[index];
@@ -1277,7 +1381,18 @@ function showStrategy() {
       ${row('Credits / month',usd(r.credits,2))}`:
       r.blocked && id==='rag'?'<p class="warn">Service requirements unmet · keep hosting</p>':
       r.blocked && id==='hosting'?`<p class="warn">${r.blocked} · stay wholesale</p>`:
-      row('Initial spend',usd(r.startup))+(index?row('First service month',r.first):'')}
+      row('Initial spend',usd(r.startup))+(index?row(id==='identity'?'Platform ready month':'First service month',r.first):'')}
+     ${id==='identity' && index?`<h3>Enterprise contracts</h3>
+      ${r.blocked?`<p class="warn">Missed cutoff · costs only</p>`:''}
+      ${row('Contracts served',r.served)}
+      ${row('Peak extra cash needed',usd(r.peakNeed))}
+      ${row('Monthly software when active',usd(r.supplier))}
+      ${row('Added margin in month 15',usd(r.launchMargin,2))}
+      ${row('Contracts to match wholesale',r.contracts??'Not reached')}
+      ${row('Uniform fee vs wholesale',r.feeFloor===null?'—':usd(r.feeFloor))}
+      ${row('Last contract on this platform',r.lastMarginal===null?'—':usd(r.lastMarginal))}
+      ${r.firstVsWholesale===null?'':row('First delegated fee vs wholesale',usd(r.firstVsWholesale))}
+      <p class="sub">Contract count uses available awards in priority order. The uniform fee prices all served nodes equally. The last contract fee covers adding the final node to the same platform.</p>`:''}
      ${id==='tuning' && index?`<h3>Monthly training orders</h3>
       ${row('LoRA deliveries',fmt(r.a*30))}
       ${row('Full deliveries',fmt(r.f*30))}
@@ -1455,10 +1570,15 @@ function setupStrategyLibrary(body,id,load) {
    <table aria-label="Scenario comparison"><thead><tr><th scope="col">Measure</th><th scope="col">A · ${esc(left.name)}</th><th scope="col">B · ${esc(right.name)}</th></tr></thead>
    <tbody>
    ${metric('Selected option',x.option.name,y.option.name,x.values.plan!==y.values.plan)}
-   ${metric((id==='spares'||id==='hosting'||id==='rag')?'Highest eligible NPV':'Highest NPV',x.leader,y.leader)}
+   ${metric((id==='spares'||id==='hosting'||id==='rag'||id==='identity')?'Highest eligible NPV':'Highest NPV',x.leader,y.leader)}
    ${metric('Baseline',x.baseline.name,y.baseline.name)}
    ${metric('Baseline NPV',usd(x.baseline.projectNPV,2),usd(y.baseline.projectNPV,2))}
    ${amount('Added NPV','npv')}${amount('Added cash','delta')}
+   ${id==='identity'?metric('Proof deadline',x.option.blocked||(x.option.first===Infinity?'—':'Met'),y.option.blocked||(y.option.first===Infinity?'—':'Met'))+
+    metric('Contracts served',x.option.served??0,y.option.served??0)+
+    metric('Uniform fee vs wholesale',hostingFee(x.option.feeFloor),hostingFee(y.option.feeFloor))+
+    metric('First delegated fee on existing platform',hostingFee(x.option.firstMarginal),hostingFee(y.option.firstMarginal))+
+    metric('First delegated fee vs SSO',hostingFee(x.option.firstVsSSO),hostingFee(y.option.firstVsSSO)):''}
    ${id==='tuning'?metric('LoRA deliveries / month',30*(x.option.a??0),30*(y.option.a??0))+
     metric('Full deliveries / month',30*(x.option.f??0),30*(y.option.f??0))+
     metric('GPU-hours occupied / month',fmt(x.option.gpuHours??0,1),fmt(y.option.gpuHours??0,1))+
