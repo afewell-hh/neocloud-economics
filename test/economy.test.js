@@ -71,3 +71,33 @@ test('The operator keeps wholesale during construction, never sells the same hou
     assert.throws(()=>E.project(v,'sx',kind,35));
   }
 });
+
+test('portfolio opt-in preserves the original release, saved inputs and first payment',()=>{
+  const release=require('../economy/releases/2026-12-21.1.json');
+  // Baseline from 9e98600, in cents. Order is wholesale, license, build.
+  const reference={
+    sx:[[1957217482,-542782518,-807268258],[2154241132,-345758868,-645659563],[2283430254,-216569746,-559376116]],
+    ib:[[1967942482,-532057518,-796543258],[2164966132,-335033868,-634934563],[2294155254,-205844746,-548651116]],
+    oc:[[2026337482,-473662518,-738148258],[2223361132,-276638868,-576539563],[2352550254,-147449746,-490256116]]
+  };
+  const params=E.params(release);
+  const saved=JSON.stringify({f:'sx',kind:'wholesale',m:3,d:0,v:{server:610000}});
+  const replay=()=>{
+    const {f,kind,v,d}=JSON.parse(saved);
+    return E.project(E.params(release,v),f,kind,d);
+  };
+  const before=replay();
+  const portfolio=require('../economy/portfolio');
+  portfolio.project(params,'sx',{reserved:0,replace:false,rent:0,rate:0,support:0,
+    usageCost:0,thresholdBps:0,creditPct:0,intervals:[{hours:730,jobs:[],demand:0,load:0}]});
+  assert.deepEqual(replay(),before);
+  assert.deepEqual(params,E.params(release));
+  for(const fabric of Object.keys(reference)){
+    for(const [i,kind] of ['wholesale','buy','build'].entries()){
+      const r=E.project(params,fabric,kind,3);
+      assert.equal(r.rows.find(row=>row.sales>0).m,3);
+      close(r.rows[2].sales,1000742.40);
+      assert.deepEqual([r.cash,r.profit,r.npv].map(x=>Math.round(x*100)),reference[fabric][i]);
+    }
+  }
+});
