@@ -126,3 +126,11 @@ assert.throws(()=>invoice('license',false,{hours:[capacity+1,0]}));
 const choice=split.reduce((sum,h)=>sum+Math.min(fixed/2,9*h,8*Math.max(h,12000)),0);
 close(choice,192000);
 console.log('Monthly receipts if each tenant takes its cheapest offer before loss',choice);
+
+// Only the lighter tenant uses the meter. The complete build is still required.
+const mixedReceipts=fixed/2+split[0]*9*(1-meters.build.loss);
+const mixed=ledger(split,meters.build.setup,mixedReceipts-meters.build.monthly-fixed);
+close(mixedReceipts,191820);
+close(mixed.delta,-1533040);
+assert.equal(mixed.payback,null);
+console.log('Tenant choice with in-house meter',mixed);

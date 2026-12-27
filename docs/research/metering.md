@@ -6,8 +6,10 @@ An $8 rate with a monthly minimum beats $9 usage billing when one customer
 is quiet and the other busy. Split those same hours evenly and usage
 billing wins. The minimum applies separately to each bill.
 
-Building the meter leads licensing by only **$5,613 in present value** on
-the first mix. One month of delay reverses that decision. Before budgeting
+If both tenants accept the minimum, building the meter leads licensing by
+**$5,613 in present value** on the first mix. A one-month delay to the
+build alone reverses that decision. If each tenant picks its cheapest
+contract, the build loses **$1.26 million** versus fixed rent. Before budgeting
 a build, measure the hours that actually escape billing and confirm that
 the buyers would sign the proposed terms.
 
@@ -32,8 +34,7 @@ $96,000 on minimum. The heavier user would pay $180,000 or $160,000.
 operator cannot assume that both customers switch. If customers can choose
 freely, the busy team could keep fixed rent and the light team could select
 usage. That yields $192,000 before errors and billing costs, $48,000 below
-two fixed rentals. The comparison below requires a common offer accepted
-by both. Keeping fixed contracts is a valid decision.
+two fixed rentals. The six common-offer paths require both tenants to accept the same terms. Keeping fixed contracts is a valid decision.
 
 ## What it takes to issue an invoice
 
@@ -86,7 +87,17 @@ weight of 22.705822. Subtract setup discounted by 1.12 raised to −3/12.
 For example, the build earns $3,244 more each month than licensing under
 minimum billing, against $70,000 more upfront. Use unrounded flows.
 
+With free choice, keep the heavy user at $120,000 and bill the light user
+for 7,980 captured hours at $9 on the built meter. Receipts are $191,820.
+Keeping the full $3,000 monthly operating cost and $100,000 setup reduces
+cash by $1,533,040 and NPV by $1,259,291 versus fixed rent. This stress
+case assumes customers choose by price at the stated workloads. Actual
+selection remains unknown.
+
 ## Where the decision changes
+
+All price and loss thresholds below use incremental NPV versus fixed rent,
+including setup.
 
 - **Mix.** Transfer 531 hours per month from the busy team to the quiet
   one and built usage overtakes built minimum. For licensing the first
@@ -124,6 +135,7 @@ unused hours. Leave shared overhead unchanged.
 | Two fixed rentals | $20,112,862 | −$4,887,138 | −$7,662,483 |
 | Licensed minimum | $20,344,830 | −$4,655,170 | −$7,479,209 |
 | Built minimum | $20,365,662 | −$4,634,338 | −$7,473,596 |
+| Tenant choice · fixed plus built usage | $18,579,822 | −$6,420,178 | −$8,921,773 |
 
 Minimum cash stays $2,294,099 in month 2. Even the best incremental result
 leaves the project underwater. Keep this study separate from portal and
