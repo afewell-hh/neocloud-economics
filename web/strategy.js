@@ -137,6 +137,26 @@ const serviceStudies = {
    minimum:['License minimum $ / month',1500,0,500000,1],share:['License % of receipts',1,0,100,0.01],
    delay:['Build delay (months)',0,0,27,1]
   }
+ },
+ scheduling:{
+  title:'GPU scheduling',paper:'scheduling',question:'Which jobs fit before the cluster must return?',
+  note:'A customer reserves 32 GPUs and leaves them idle for 160 hours a month. Test whether extra jobs can finish before each guaranteed start. The example assumes explicit permission and tested runtimes. Neither follows from idle capacity alone.',
+  terms:'From month 9, replace four nodes of wholesale rent with $120,000 monthly. The primary customer uses all 32 GPUs for 570 hours. Hold the remaining 160 hours idle unless the customer releases them without early recall. Each month starts with independent jobs ready to run. Pack the earliest windows first, filling each physical GPU before opening another. Use the same runtime for a partial batch. Reserve the final return interval on every used window for all 32 GPUs. Count physical GPU power once, including return. No carryover, interrupted jobs or resale of unfinished work. Charge setup in month 3 and monthly costs plus the rent reduction in months 9–36. The license and build options both use fractional scheduling. Only use concurrency and time bounds verified for the same output, isolation and return requirements. Ineligible paths show costs if purchased despite the restriction. Break-even fees cover all incremental costs at the displayed job count. The rent limit is the largest total monthly concession that matches or beats dedicated NPV at the current fee, capped at full rent. A dash means no applicable threshold.',
+  fields:{
+   permission:['Customer release',1,0,1,1,['No reuse allowed','Explicit release']],
+   windows:['Windows per month',0,0,2,1,['10 × 16 hours','20 × 8 hours','40 × 4 hours']],
+   restore:['Return time (min)',60,1,960,1],
+   qualified:['Fractional workload',1,0,1,1,['Not qualified','Assume validated']],
+   wholeTime:['Whole GPU (min / job)',240,15,1440,1],
+   fractionTime:['Shared GPU (min / batch)',300,15,1440,1],
+   slots:['Jobs per shared GPU',2,1,8,1],
+   volume:['Ready jobs / month',1400,0,5000,1],price:['Net $ / completion',12,0,10000,0.01],
+   concession:['Rent reduction $ / month',0,0,120000,1],
+   whole:['Whole GPU setup ($)',12000,0,5000000,1],license:['License setup ($)',36000,0,5000000,1],
+   build:['Build setup ($)',100000,0,5000000,1],
+   wholeOps:['Whole GPU $ / month',1500,0,500000,1],licenseOps:['License + ops $ / month',3000,0,500000,1],
+   buildOps:['Build $ / month',1200,0,500000,1]
+  }
  }
 };
 
@@ -174,6 +194,21 @@ function servedDeals(count,slots,p,extra=0,otherRate=0) {
    served[k]+=probability*(1+served[k-1]-served[k]);
  }
  return served.at(-1);
+}
+
+function backfill(v,n,shared) {
+ const windows=[10,20,40][v.windows];
+ const width=160*60/windows;
+ const duration=shared?v.fractionTime:v.wholeTime;
+ const slots=shared?v.slots:1;
+ const blocked=!v.permission?'No release':shared && !v.qualified?'Not qualified':'';
+ const waves=blocked?0:Math.max(0,Math.floor((width-v.restore)/duration));
+ const perWindow=waves*32*slots;
+ const jobs=Math.min(n,perWindow*windows);
+ const used=jobs?Math.ceil(jobs/perWindow):0;
+ // Full windows end on a GPU boundary. Only the last GPU can be partly full.
+ const active=(Math.ceil(jobs/slots)*duration+used*32*v.restore)/60;
+ return {windows,width,duration,slots,blocked,perWindow,jobs,used,active};
 }
 
 function meterPlans(v,discount) {
@@ -333,8 +368,9 @@ function strategyComparison(engine,book,id,values,includeBands=true) {
  const p=engine.params(book,id==='inference'?{fill:values.fill}:{});
  const base=engine.project(p,'sx');
  const power=p.power*(1-p.idle/100)*p.pue*p.energy;
- const decision=['inference','orchestration','recovery','buyer','recognition','portal','metering'].includes(id)?3:2;
+ const decision=['inference','orchestration','recovery','buyer','recognition','portal','metering','scheduling'].includes(id)?3:2;
  const discount=base.rows.map(r=>(1+p.hurdle/100)**(-r.m/12));
+ const serviceWeight=discount.slice(8).reduce((a,b)=>a+b,0);
 
  function run(n) {
   const rows=[];
@@ -367,6 +403,21 @@ function strategyComparison(engine,book,id,values,includeBands=true) {
    add('Templates',0,Infinity);
    add('License',12000,4,r=>extra(r)+n*2.5*v.wage-v.license);
    add('Build',40000,6,r=>extra(r)+n*2.75*v.wage-600);
+  } else if (id==='scheduling') {
+   baselineCost=r=>r.m<9?0:r.sales*4/p.nodes-120000+
+    4*power*(engine.hours-160-engine.hours*r.occupancy);
+   add('Dedicated',0,Infinity);
+   Object.assign(rows[0],{jobs:0,used:0,active:0,energy:0,blocked:'',fee:null});
+   for (const [key,name] of [['whole','Whole GPU'],['license','License'],['build','Build']]) {
+    const plan=backfill(v,n,key!=='whole');
+    const energy=plan.active*power/p.perNode;
+    const costs=v[key+'Ops']+energy+(v.permission?v.concession:0);
+    const fee=plan.jobs?Math.ceil(100*(costs+v[key]*discount[2]/serviceWeight)/plan.jobs-1e-8)/100:null;
+    add(name,v[key],9,()=>plan.jobs*v.price-costs);
+    const ceiling=Math.floor(v.concession+rows.at(-1).npv/serviceWeight+1e-8);
+    const reduction=plan.jobs && ceiling>=0?Math.min(120000,ceiling):null;
+    Object.assign(rows.at(-1),plan,{eligible:!plan.blocked,energy,fee,reduction});
+   }
   } else if (id==='metering') {
    const rent=2*v.rent;
    baselineCost=r=>r.m<9?0:r.sales*8/p.nodes-rent+
@@ -534,6 +585,47 @@ function strategySnapshot(engine,book,id,values) {
 
 if (typeof module!=='undefined') module.exports={strategyDefaults,strategyComparison,strategyLibrary,strategySnapshot};
 
+function reservationTimeline(rows,v,index,lanesOnly=false) {
+ const {width,windows}=rows[1];
+ const time=m=>Math.floor(m/60)+'h '+(m%60)+'m';
+ const lane=(r,label)=>{
+  const jobs=Math.max(0,Math.min(r.perWindow,r.jobs-index*r.perWindow));
+  const batches=Math.ceil(jobs/(32*r.slots));
+  const work=batches*r.duration;
+  const restore=jobs?v.restore:0;
+  const free=width-work-restore;
+  const pct=m=>100*m/width+'%';
+  const status=r.blocked || (!r.perWindow?'No batch fits':!jobs?'Queue empty':
+   fmt(jobs)+' jobs · '+batches+' × '+time(r.duration)+' · '+time(free)+' spare');
+  return `<div class="window-lane">
+   <div class="line"><strong>${label}</strong><span>${status}</span></div>
+   <div class="window-track" aria-hidden="true">
+    ${Array.from({length:batches},(_,i)=>`<span style="width:${pct(r.duration)}">${r.duration/width>=0.16?Math.min(32*r.slots,jobs-i*32*r.slots):''}</span>`).join('')}
+    <i style="width:${pct(free)}"></i><b style="width:${pct(restore)}"></b>
+   </div></div>`;
+ };
+ const lanes=lane(rows[1],'Whole GPU')+lane(rows[2],'Fractional · license or build');
+ if (lanesOnly) return lanes;
+ return `<section class="card window-chart">
+  <div class="line"><h2>Reservation timeline</h2>
+   <label>Inspect window <select id="windowIndex">${Array.from({length:windows},(_,i)=>
+    `<option value="${i}" ${i===index?'selected':''}>${i+1} of ${windows}</option>`).join('')}</select></label></div>
+  <div class="window-key"><span>Job batches</span><span>Idle</span><span>Return · ${v.restore} min when used</span></div>
+  <div class="window-lanes" aria-live="polite">${lanes}</div>
+  <div class="line"><small>Window opens</small><small>Customer resumes at +${time(width)}</small></div>
+  <p class="sub">Each row uses the same 32 GPUs in a separate scenario. Numbers inside batches count jobs. ${!v.permission?'No capacity can be reused without permission.':
+   'Work must finish before the return interval. Check the slowest supported job and recovery time.'}</p>
+ </section>`;
+}
+
+function rentLimit(r) {
+ return r.reduction==null?'—':usd(r.reduction);
+}
+
+function scheduleFee(r) {
+ return r.fee===null?'—':usd(r.fee,2);
+}
+
 function portalTarget({target}) {
  return target===null?'Unreachable':fmt(target,2)+'%';
 }
@@ -594,6 +686,10 @@ function showStrategy() {
      rent:'Monthly offers · minimum applies to each tenant',
      manual:'Meter costs and share of allocated hours missed',
      minimum:'License fee · greater of minimum or percentage · build timing'
+    })[key]:id==='scheduling'?({
+     wholeTime:'Runtime and capacity · include staging and delivery',
+     volume:'Batch demand and cost of release rights',
+     whole:'Setup in month 3 · recurring costs from month 9'
     })[key]:null;
     return (group?`<div class="label">${group}</div>`:'')+threshold+guide+`<label>${label}${control}</label>`;
    }).join('')}</form>
@@ -615,13 +711,13 @@ function showStrategy() {
    <p>Spectrum-X · 32 servers · 256 GPUs · 730 hours/month · $25M equity · no debt or resale. Wholesale starts in month 3 at $6.30 net per billed GPU-hour and falls 10% every 12 operating months. ${id==='inference'?'Use your selected wholesale occupancy.':'Wholesale occupancy is 85%.'}</p>
    <p>Net present value (NPV) discounts month-end cash flows at 12% effective annual. Added NPV and cash are relative to the first option. Payback is the first calendar month after spending when cumulative undiscounted added cash reaches zero or above. Rankings compare NPV before funding checks. Minimum cash includes the order and month-ends. Values are rounded for display.</p></div>
    ${id==='buyer'?'<p>For each offer, take the binomial distribution of acceptances and cap each possible outcome at available nodes before averaging. Multiply the difference in expected deals by net monthly contribution and discount months 6–17. Break-even is the smallest win-rate increase in steps of 0.01 percentage points that covers discounted costs. Cash, funding and payback reflect an expected path. Individual outcomes can differ.</p>':
-   `<a href="https://github.com/afewell-hh/neocloud-economics/blob/ff7ba619843735dd8e064068a957f2dbe92ea309/docs/research/${study.paper}.md">Read the original study and its limits ↗</a>`}`)}`;
+   `<a href="https://github.com/afewell-hh/neocloud-economics/blob/28db04817209e2d1247dd075842ff5968e2c9033/docs/research/${study.paper}.md">Read the original study and its limits ↗</a>`}`)}`;
   if (id==='network') body.querySelector('#buyerLink').onclick=()=>{
    open('buyer');
    body.querySelector('[name=volume]').focus();
   };
   const form=body.querySelector('form'),results=body.querySelector('#strategyResults');
-  let selected=selections[id];
+  let selected=selections[id],windowIndex=0;
   const refresh=setupStrategyLibrary(body,id,values=>{
    const {plan,planName,...inputs}=values;
    selected=plan;
@@ -679,6 +775,15 @@ function showStrategy() {
    const nearTie=lead && rows.some(r=>lead.npv-r.npv>1e-6&&lead.npv-r.npv<1);
    const signed=x=>(x>0?'+':'')+usd(x,nearTie||Math.abs(x)<1&&x!==0?2:0);
    const insight={
+    scheduling:()=>{
+     const [,whole,license]=rows;
+     return `<h3>Completed jobs per month</h3>
+      ${row('Whole GPU',whole.blocked||fmt(whole.jobs))}
+      ${row('Fractional',license.blocked||fmt(license.jobs))}
+      <p>${!v.permission?'The customer retains exclusive use. Blocked options show the cost of investing anyway.':
+       !v.qualified?'Fractional options require a qualified workload. Blocked options earn no revenue.':
+       'Only completed jobs earn revenue. The same jobs and runtimes apply to both fractional paths.'}</p>`;
+    },
     metering:()=>{
      const bills=rows[1].bills;
      const free=v.offer===2;
@@ -751,11 +856,12 @@ function showStrategy() {
    }
    const ranking=id==='spares'?'Highest eligible NPV':'Highest NPV';
    const rankLabel=leaders.length>1?'Tied for '+ranking.replace('Highest','highest'):ranking;
-   results.innerHTML=`<div class="strategy-layout"><section class="card">
+   if (id==='scheduling') windowIndex=Math.min(windowIndex,rows[1].windows-1);
+   results.innerHTML=`${id==='scheduling'?reservationTimeline(rows,v,windowIndex):''}<div class="strategy-layout"><section class="card">
     <h2>Added NPV</h2><p class="sub">Baseline · ${rows[0].name} · Select an option for its cash flows.</p>
     ${id==='spares' && !rows[0].eligible?`<p class="warn">On demand is ineligible. Its cash flows include repair for uncovered failures and serve only as a reference.</p>`:''}
     <div class="strategy-lines">${rows.map((r,i)=>`<button type="button" data-plan="${i}"${r.eligible===false?' class="ineligible"':''}>
-      <span>${r.name}${id==='spares'?`<small class="${r.eligible?'up':'down'}">${spareStatus(r)}</small>`:''}</span><span class="strategy-axis" aria-hidden="true"><i class="${tone(r.npv)}" style="width:${Math.abs(r.npv)/span*50}%"></i></span>
+      <span>${r.name}${r.blocked?`<small class="down">${r.blocked}</small>`:''}${id==='spares'?`<small class="${r.eligible?'up':'down'}">${spareStatus(r)}</small>`:''}</span><span class="strategy-axis" aria-hidden="true"><i class="${tone(r.npv)}" style="width:${Math.abs(r.npv)/span*50}%"></i></span>
       <b class="${tone(r.npv)}">${signed(r.npv)}</b></button>`).join('')}</div>
     <p role="status" class="strategy-lead">${rankLabel} · <strong>${label}</strong></p>
     ${leaders.some(r=>r.low<0)?'<p class="warn">A leading option needs additional funding. Check minimum cash before committing.</p>':''}
@@ -770,6 +876,13 @@ function showStrategy() {
    <p class="sub">${study.fields.volume[0]} · ${ranking} at each whole value. Choose a range to test its first value.</p>
    <div class="strategy-bands">${bands.map(b=>`<button type="button" class="alt" data-volume="${b.start}">
     <b>${fmt(b.start)}${b.start===b.end?'':' – '+fmt(b.end)}</b>${b.label}</button>`).join('')}</div></section>`:''}`;
+   if (id==='scheduling') {
+    const select=results.querySelector('#windowIndex');
+    select.onchange=()=>{
+     windowIndex=Number(select.value);
+     results.querySelector('.window-lanes').innerHTML=reservationTimeline(rows,v,windowIndex,true);
+    };
+   }
    const buttons=results.querySelectorAll('[data-plan]');
    function inspect(index) {
     const r=rows[index];
@@ -787,6 +900,15 @@ function showStrategy() {
       ${row('Outage hours / month · A / B',r.hours.join(' / '))}
       ${row('Credits / month',usd(r.credits,2))}`:
       row('Initial spend',usd(r.startup))+(index?row('First service month',r.first):'')}
+     ${id==='scheduling'?`<h3>Monthly backfill</h3>
+      ${r.blocked?`<p class="warn">${r.blocked} · excluded from ranking</p>`:''}
+      ${row('Jobs completed',fmt(r.jobs))}
+      ${row('Windows used',fmt(r.used))}
+      ${row('Active GPU-hours incl. return',fmt(r.active,2))}
+      ${row('Incremental energy cost',usd(r.energy,2))}
+      ${row('Break-even net fee / job',scheduleFee(r))}
+      ${row('Max rent reduction / month',rentLimit(r))}
+      <h3>Investment</h3>`:''}
      ${id==='metering'?`<h3>Monthly billing after launch</h3>
       ${r.bills.map((bill,i)=>row('Tenant '+(i?'B':'A')+' · '+bill.plan,usd(bill.amount,2))).join('')}
       ${row('Receipts',usd(r.gross,2))}
@@ -916,6 +1038,11 @@ function setupStrategyLibrary(body,id,load) {
    ${metric('Baseline',x.baseline.name,y.baseline.name)}
    ${metric('Baseline NPV',usd(x.baseline.projectNPV,2),usd(y.baseline.projectNPV,2))}
    ${amount('Added NPV','npv')}${amount('Added cash','delta')}
+   ${id==='scheduling'?metric('Monthly completions',x.option.jobs,y.option.jobs)+
+    metric('Windows used',x.option.used,y.option.used)+
+    metric('Break-even net fee / job',scheduleFee(x.option),scheduleFee(y.option))+
+    metric('Max rent reduction / month',rentLimit(x.option),rentLimit(y.option))+
+    amount('Extra monthly power cost','energy'):''}
    ${id==='metering'?['A','B'].map((tenant,i)=>{
     const bill=s=>s.option.bills[i].plan+' · '+usd(s.option.bills[i].amount,2);
     return metric('Tenant '+tenant+' / month',bill(x),bill(y));

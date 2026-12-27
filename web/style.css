@@ -310,7 +310,6 @@ dialog:has(#replay.paired) { width:min(800px,96vw) }
 @media(min-width:901px){
  .strategy-choices{display:grid;grid-template-columns:repeat(12,minmax(0,1fr))}
  .strategy-choices button{grid-column:span 3}
- .strategy-choices button:nth-last-child(-n+3){grid-column:span 4}
 }
 #strategyInputs input:disabled{opacity:.55}
 .strategy-choices button{gap:12px;background:white;border:1px solid var(--rule);color:var(--ink);min-height:54px}
@@ -465,4 +464,24 @@ dialog:has(#replay.paired) { width:min(800px,96vw) }
 @media(max-width:760px){
  #strategyInputs[data-service="metering"]{grid-template-columns:repeat(2,minmax(0,1fr))}
  #strategyInputs[data-service="metering"] label:has(select,[name$="Loss"],[name="delay"]){grid-column:1/-1}
+}
+
+#strategyInputs[data-service="scheduling"]{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));align-items:end}
+#strategyInputs[data-service="scheduling"] .label{grid-column:1/-1;border-top:1px solid var(--rule);padding-top:14px;margin-top:6px}
+#strategyInputs[data-service="scheduling"] label{grid-column:span 4}
+#strategyInputs[data-service="scheduling"] label:nth-child(-n+4){grid-column:span 3}
+.window-chart label,.window-lane,.window-key{font-size:14px}
+.window-chart select{margin-left:6px;padding:6px 28px 6px 9px}
+.window-key{display:flex;flex-wrap:wrap;gap:8px 18px;margin:14px 0 20px}
+.window-key span:before{content:"";display:inline-block;width:12px;height:12px;border-radius:2px;margin-right:6px}
+.window-lane{margin:14px 0 8px}
+.window-track{display:flex;margin-top:6px;height:34px;overflow:hidden;border-radius:5px}
+.window-track span,.window-key span:first-child:before{background:var(--blue)}
+.window-track span{display:grid;place-items:center;box-shadow:inset -1px 0 white;color:white;font-weight:700}
+.window-track i,.window-key span:nth-child(2):before{background:#e1e8f4}
+.window-track b,.window-key span:last-child:before{background:repeating-linear-gradient(135deg,#ffbd55 0 5px,#ffdc99 5px 9px)}
+@media(max-width:760px){
+ #strategyInputs[data-service="scheduling"] label:nth-child(n){grid-column:span 6}
+ #strategyInputs[data-service="scheduling"] label:nth-child(n):has(select,[name="restore"],[name="slots"],[name="concession"]){grid-column:1/-1}
+ .window-lane .line{align-items:flex-start;flex-direction:column;gap:4px}
 }

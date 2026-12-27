@@ -152,7 +152,7 @@ test('higher added NPV can coexist with lower project NPV when the baseline chan
 });
 
 test('saved calculations equal the full explorer for every option including ties and shortfalls',()=>{
- for(const id of ['setup','network','cpu','inference','orchestration','recovery','buyer','spares','recognition','portal','metering']){
+ for(const id of ['setup','network','cpu','inference','orchestration','recovery','buyer','spares','recognition','portal','metering','scheduling']){
   const inputs=strategyDefaults(id);
   if(id==='inference') Object.assign(inputs,{volume:5500000,fill:0});
   const result=run(id,inputs);
@@ -189,7 +189,7 @@ test('a stale tab or failed write cannot overwrite a saved strategy',()=>{
 });
 
 test('one or all strategy saves round trip across browsers, with results recomputed',()=>{
- for (const id of ['setup','network','cpu','inference','orchestration','recovery','buyer','spares','recognition','portal','metering']) {
+ for (const id of ['setup','network','cpu','inference','orchestration','recovery','buyer','spares','recognition','portal','metering','scheduling']) {
   const source=library(scenarioStorage(),id);
   const inputs=strategyDefaults(id);
   const rows=run(id).rows;
@@ -634,6 +634,89 @@ test('saved meter cases enforce capacity, whole hours, billing modes and timing'
  store.add('Meter',inputs);
  for (const change of [{offer:3},{other:23361},{volume:1.25},{floor:23361},{usage:-1},
                        {delay:28},{share:101},{manualLoss:100.01},{buildLoss:0.001}]) {
+  const file=JSON.parse(JSON.stringify(store.backup()));
+  Object.assign(file.scenarios[0].values,change);
+  assert.throws(()=>store.restore(JSON.stringify(file),()=>true));
+ }
+ assert.equal(store.items.length,1);
+});
+
+const schedule=changes=>strategyComparison(engine,book,'scheduling',{...strategyDefaults('scheduling'),...changes},false);
+
+test('scheduling matches the reservation ledger, energy, payback and demand bands',()=>{
+ const result=run('scheduling');
+ assert.deepEqual(ranges(result),[[0,177,'Dedicated'],[178,1157,'Whole GPU'],[1158,5000,'License']]);
+ const [base,whole,license,build]=result.rows;
+ close(base.cash,19824305.60175);
+ close(base.projectNPV,-7882351.755443);
+ close(whole.npv,201357.006447);
+ close(license.npv,265262.697567);
+ close(build.npv,243920.989932);
+ assert.deepEqual(result.rows.map(r=>r.jobs),[0,960,1400,1400]);
+ assert.deepEqual(result.rows.map(r=>r.payback),[null,10,11,15]);
+ assert.equal(whole.active,4160);
+ assert.equal(license.active,3756);
+ close(license.energy,576.208547);
+ for (const r of result.rows) {
+  close(r.low,2294098.73);
+  close(r.cash-base.cash,r.delta);
+  close(r.profit-base.profit,r.delta);
+  close(r.projectNPV-base.projectNPV,r.npv);
+ }
+});
+
+test('jobs fit whole windows, including the final return minute and partial batches',()=>{
+ assert.deepEqual(schedule({windows:1}).rows.map(r=>r.jobs),[0,640,1280,1280]);
+ const short=schedule({windows:2});
+ assert.equal(short.label,'Dedicated');
+ assert.ok(short.rows.every(r=>!r.jobs && !r.active));
+ for (const change of [{restore:61},{fractionTime:301}])
+  assert.equal(schedule(change).rows[2].jobs,1280);
+ assert.equal(schedule({fractionTime:451}).label,'Whole GPU');
+ close(schedule({fractionTime:306}).rows[2].npv,233165.442356);
+ assert.equal(schedule({volume:3}).rows[2].active,42);
+ assert.equal(schedule({volume:0}).rows[2].active,0);
+ assert.equal(schedule({slots:4,volume:5}).rows[2].active,42);
+ assert.equal(schedule({volume:5000}).rows[2].jobs,1920);
+ for (const r of schedule({wholeTime:15,fractionTime:15,volume:5000}).rows)
+  assert.ok(r.active<=160*32);
+});
+
+test('customer rights and fractional qualification gate backfill before ranking',()=>{
+ const denied=schedule({permission:0,license:0,licenseOps:0});
+ assert.equal(denied.label,'Dedicated');
+ for (const r of denied.rows.slice(1)) {
+  assert.equal(r.eligible,false);
+  assert.equal(r.jobs,0);
+  assert.equal(r.fee,null);
+  assert.equal(r.reduction,null);
+ }
+ const restricted=schedule({qualified:0});
+ assert.equal(restricted.label,'Whole GPU');
+ assert.deepEqual(restricted.rows.map(r=>r.jobs),[0,960,0,0]);
+});
+
+test('scheduler fees and total concession limits bracket dedicated NPV',()=>{
+ const rows=schedule({}).rows;
+ assert.deepEqual(rows.slice(1).map(r=>r.fee),[2.77,3.66,4.33]);
+ assert.deepEqual(rows.slice(1).map(r=>r.reduction),[8868,11682,10742]);
+ for (const [i,r] of rows.entries()) {
+  if (!i) continue;
+  assert.ok(schedule({price:r.fee}).rows[i].npv>=0);
+  assert.ok(schedule({price:r.fee-0.01}).rows[i].npv<0);
+  assert.ok(schedule({concession:r.reduction}).rows[i].npv>=0);
+  assert.ok(schedule({concession:r.reduction+1}).rows[i].npv<0);
+  assert.equal(schedule({concession:5000}).rows[i].reduction,r.reduction);
+ }
+ assert.equal(schedule({price:10000}).rows[2].reduction,120000);
+ assert.equal(schedule({price:0}).rows[2].reduction,null);
+});
+
+test('saved schedules reject invalid time, permission, concurrency and investment inputs',()=>{
+ const store=library(scenarioStorage(),'scheduling');
+ store.add('Schedule',{...strategyDefaults('scheduling'),plan:2,planName:'License'});
+ for (const change of [{windows:3},{permission:2},{qualified:-1},{restore:0},{volume:0.5},
+                        {slots:9},{wholeTime:0},{fractionTime:12.5},{license:-1},{concession:120001}]) {
   const file=JSON.parse(JSON.stringify(store.backup()));
   Object.assign(file.scenarios[0].values,change);
   assert.throws(()=>store.restore(JSON.stringify(file),()=>true));
