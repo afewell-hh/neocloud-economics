@@ -49,7 +49,8 @@ function showStress(){
  <button type="button" class="alt">Reset reference</button></form>
  <div id="stressTotals" class="stats"></div>
  <div class="stress-layout"><section class="card"><h2 id="stressTitle"></h2>
- <p class="sub">Rows show utilization. Columns show net launch rent per billed GPU-hour. Choose a cell for details, or use arrow keys and Enter.</p>
+ <p class="sub">Each row uses the same percentage for billed hours and power above idle. Each column sets net launch rent per billed GPU-hour. A monthly average can hide peak demand and idle reservations.</p>
+ <p class="sub">Choose a cell for details, or use arrow keys and Enter.</p>
  <table id="stressMap" role="grid" aria-labelledby="stressTitle"></table>
  <small>Green indicates zero or above. Orange indicates a loss or deficit. Striped cells with ! mark a cash shortfall at order or month-end. Values are rounded.</small></section>
  <section id="stressDetail" class="card"></section><span id="stressStatus" role="status"></span></div>

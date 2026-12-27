@@ -888,7 +888,7 @@ if (typeof document !== 'undefined') {
     ]);
     label('cost','Cost per billed GPU-hour divides fleet purchases, operating costs and setup less resale by all billed hours across both service phases, before financing. '+(campaign ? 'Pre-sell includes the one-time campaign cost paid at the close of month '+decision+'.' : 'The target row shows the approximate '+(ramp?'opening':'managed')+' share needed for zero project NPV at '+money(rate,2)+' per GPU-hour. Unreachable means even '+(ramp?share:100)+'% falls short.'));
     label('return','Net present value (NPV) includes the initial '+money(E.quote(p,fabric.value).capex)+' investment. Future monthly cash flows before financing are discounted at '+p.hurdle+'% annually. Zero earns that return. The change from wholesale isolates the value of switching.');
-    label('billing','Wholesale starts at '+money(p.reserved*(1-p.haircut/100),2)+' per billed GPU-hour with '+p.fill+'% billed. Both prices fall '+p.decay+'% every 12 operating months from the first wholesale month. The billed share also drives power use. Idle equipment still draws power.');
+    label('billing','Wholesale starts at '+money(p.reserved*(1-p.haircut/100),2)+' per billed GPU-hour with '+p.fill+'% billed. Both prices fall '+p.decay+'% every 12 operating months from the first wholesale month. At managed launch the whole fleet switches from wholesale to managed sales. The billed share sets power above idle. This comparison assumes no continuing wholesale contracts or separate monthly minimums.');
     draw = campaign ? () => {} : () => chart(curve,ramp ? ramp.opening : share);
     draw();
   }
