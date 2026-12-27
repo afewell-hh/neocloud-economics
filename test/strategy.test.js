@@ -152,7 +152,7 @@ test('higher added NPV can coexist with lower project NPV when the baseline chan
 });
 
 test('saved calculations equal the full explorer for every option including ties and shortfalls',()=>{
- for(const id of ['setup','network','cpu','inference','orchestration','recovery','buyer','spares','recognition','portal','metering','scheduling','storage']){
+ for(const id of ['setup','network','cpu','inference','orchestration','recovery','buyer','spares','recognition','portal','metering','scheduling','storage','hosting']){
   const inputs=strategyDefaults(id);
   if(id==='inference') Object.assign(inputs,{volume:5500000,fill:0});
   const result=run(id,inputs);
@@ -189,7 +189,7 @@ test('a stale tab or failed write cannot overwrite a saved strategy',()=>{
 });
 
 test('one or all strategy saves round trip across browsers, with results recomputed',()=>{
- for (const id of ['setup','network','cpu','inference','orchestration','recovery','buyer','spares','recognition','portal','metering','scheduling','storage']) {
+ for (const id of ['setup','network','cpu','inference','orchestration','recovery','buyer','spares','recognition','portal','metering','scheduling','storage','hosting']) {
   const source=library(scenarioStorage(),id);
   const inputs=strategyDefaults(id);
   const rows=run(id).rows;
@@ -758,4 +758,47 @@ test('storage payment rewards only gains and overlap can reverse the ranking',()
  const slow=paid({objectRate:10,cacheRate:1})[1];
  assert.ok(slow.gained<0);
  assert.equal(slow.payment,0);
+});
+
+test('model hosting reproduces both peak schedules and fee floors from the study',()=>{
+ const result=run('hosting');
+ const rows=result.rows;
+ assert.deepEqual(ranges(result),[[0,0,'Combine'],[1,300,'Dedicated']]);
+ assert.deepEqual(rows.map(r=>Math.round(r.npv)),[0,388879,491127,532953,458504]);
+ assert.deepEqual(rows.slice(1).map(r=>r.payback),[10,9,11,16]);
+ const hybrid=rows[3];
+ assert.deepEqual([hybrid.cash,hybrid.profit,hybrid.projectNPV,hybrid.low].map(Math.round),
+  [20246894,-4753106,-7539730,2294099]);
+ close(hybrid.firstMargin,22592.412703125);
+ const peak=run('hosting',{volume:1}).rows;
+ assert.deepEqual(peak,run('hosting',{volume:300}).rows);
+ assert.deepEqual(peak.map(r=>Math.round(r.npv)),[0,388879,-235121,-163618,-179547]);
+ assert.deepEqual(rows.slice(2).map(r=>[r.vsWholesale,r.vsDedicated]),[[22376,29997],[21154,29068],[21904,30467]]);
+ assert.deepEqual(peak.slice(2).map(r=>[r.vsWholesale,r.vsDedicated]),[[36608,44229],[35330,43244],[35954,44518]]);
+ for(const volume of [0,1]) for(const i of [2,3,4]) {
+  const offer=run('hosting',{volume}).rows[i];
+  for(const [fee,target] of [[offer.vsWholesale,0],[offer.vsDedicated,rows[1].npv]]) {
+   assert.ok(run('hosting',{fee,volume}).rows[i].npv>=target);
+   assert.ok(run('hosting',{fee:fee-1,volume}).rows[i].npv<target);
+  }
+ }
+});
+
+test('hosting gates throughput and physical isolation before accepting revenue',()=>{
+ const slow=run('hosting',{rate:2.9,fee:500000});
+ assert.equal(slow.label,'Wholesale');
+ for (const r of slow.rows.slice(1)) {
+  assert.equal(r.eligible,false);
+  assert.equal(r.cash,slow.rows[0].cash);
+ }
+ assert.equal(run('hosting',{rate:3}).rows[3].nodes,1);
+ assert.equal(run('hosting',{volume:1,rate:5.9}).rows[3].nodes,2);
+ assert.deepEqual(ranges(run('hosting',{rate:6})),[[0,300,'Combine']]);
+ const isolated=run('hosting',{allowed:0,fee:500000});
+ assert.equal(isolated.label,'Dedicated');
+ assert.ok(isolated.rows.slice(2).every(r=>r.blocked && r.npv===0));
+ assert.equal(Math.round(run('hosting',{hybridOps:15000}).rows[3].npv),410107);
+ assert.equal(run('hosting',{hybrid:5000000}).label,'License');
+ assert.equal(run('hosting',{dedicatedFee:0,fee:0}).label,'Wholesale');
+ assert.throws(()=>run('hosting',{volume:301}));
 });

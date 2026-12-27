@@ -174,6 +174,21 @@ const serviceStudies = {
    response:['Contract',0,0,1,1,['Fixed rent','Test performance payment']],
    bonus:['$ / extra productive GPU-hour',0,0,1000,0.01]
   }
+ },
+ hosting:{
+  title:'Model hosting',paper:'model-hosting',question:'Can two customers share one GPU node?',
+  note:'Each customer sends 3 requests per second for 300 hours a month. Try one hour of overlap. If one node cannot handle both peaks, reserve a second for the whole month. No failover capacity is included.',
+  terms:'Each request uses 2,000 input and 500 output tokens. Verify sustained throughput with both models resident, tenant isolation and agreed quality. Test each customer at the 99th percentile for first token within 1 second and completion within 30 seconds. Assume smooth arrivals and no queuing across windows. Below 3 requests/s per node, defer all endpoint offers. Dedicated always uses two nodes. With permission to share, a single node must sustain 6 requests/s during any overlap. Otherwise use one node per tenant at peak and keep the shared fee. Pay setup in month 3. Both customers commit from launch through month 36. License and dedicated launch in month 6, combined routing and in-house deployment in month 7, internal build in month 9. Monthly costs cover both customers including licensing, support, upgrades and data movement. Each fully powered node displaces its wholesale sales. No resale of idle time. Excluded plans stay wholesale. Prices and throughput are hypothetical.',
+  fields:{
+   volume:['Overlap (hours / month)',0,0,300,1],
+   rate:['Requests / second per node',4,0,100,0.1],
+   allowed:['Customer terms',1,0,1,1,['Physical isolation','Sharing allowed']],
+   dedicatedFee:['Dedicated $ / customer',42000,0,500000,1],fee:['Shared $ / customer',32000,0,500000,1],
+   dedicated:['Dedicated setup ($)',48000,0,5000000,1],license:['License setup ($)',60000,0,5000000,1],
+   hybrid:['Combined setup ($)',100000,0,5000000,1],build:['Build setup ($)',180000,0,5000000,1],
+   dedicatedOps:['Dedicated $ / month',10000,0,500000,1],licenseOps:['License $ / month',14000,0,500000,1],
+   hybridOps:['Combined $ / month',10000,0,500000,1],buildOps:['Build $ / month',8000,0,500000,1]
+  }
  }
 };
 
@@ -387,7 +402,7 @@ function strategyComparison(engine,book,id,values,includeBands=true) {
  const p=engine.params(book,id==='inference'?{fill:values.fill}:{});
  const base=engine.project(p,'sx');
  const power=p.power*(1-p.idle/100)*p.pue*p.energy;
- const decision=['inference','orchestration','recovery','buyer','recognition','portal','metering','scheduling','storage'].includes(id)?3:2;
+ const decision=['inference','orchestration','recovery','buyer','recognition','portal','metering','scheduling','storage','hosting'].includes(id)?3:2;
  const discount=base.rows.map(r=>(1+p.hurdle/100)**(-r.m/12));
  const serviceWeight=discount.slice(8).reduce((a,b)=>a+b,0);
 
@@ -422,6 +437,34 @@ function strategyComparison(engine,book,id,values,includeBands=true) {
    add('Templates',0,Infinity);
    add('License',12000,4,r=>extra(r)+n*2.5*v.wage-v.license);
    add('Build',40000,6,r=>extra(r)+n*2.75*v.wage-600);
+  } else if (id==='hosting') {
+   add('Wholesale',0,Infinity);
+   const peak=n>0?6:3;
+   function host(name,key,launch) {
+    const shared=key!=='dedicated';
+    const blocked=v.rate<3?'Below 3 requests/s':shared && !v.allowed?'Isolation required':'';
+    if (blocked) {
+     add(name,0,Infinity);
+     Object.assign(rows.at(-1),{blocked,eligible:false});
+     return;
+    }
+    const nodes=shared && v.rate>=peak?1:2;
+    const fee=shared?v.fee:v.dedicatedFee;
+    const cost=v[key+'Ops'];
+    const contribution=r=>2*fee-cost-nodes*(r.sales/p.nodes+power*engine.hours*(1-r.occupancy));
+    add(name,v[key],launch,contribution);
+    const plan=rows.at(-1);
+    const weight=discount.slice(launch-1).reduce((a,b)=>a+b,0);
+    // Both tenants pay the same monthly fee. Round up to the first whole dollar.
+    const floor=target=>Math.max(0,Math.ceil(fee+(target-plan.npv)/(2*weight)-1e-8));
+    Object.assign(plan,{nodes,fee,cost,firstMargin:contribution(base.rows[launch-1]),
+     capacity:2*300*3/(engine.hours*nodes*v.rate),vsWholesale:floor(0),
+     vsDedicated:shared?floor(rows[1].npv):null});
+   }
+   host('Dedicated','dedicated',6);
+   host('License','license',6);
+   host('Combine','hybrid',7);
+   host('Build','build',9);
   } else if (id==='storage') {
    // Even at 1 GB/s the input bounds allow at most 360 hours of serial transfers.
    const hours=(tb,rate)=>tb*1000/rate/3600;
@@ -598,7 +641,11 @@ function strategyComparison(engine,book,id,values,includeBands=true) {
   if (bands.at(-1)?.label===label) bands.at(-1).end=end;
   else bands.push({start,end,label});
  }
- if (id==='inference') {
+ if (id==='hosting') {
+  // With whole-month reservations only the presence of overlap changes capacity.
+  append(0,0);
+  append(1,max);
+ } else if (id==='inference') {
   // Only metering varies with requests. Find the first count where it shares
   // the lead or wins, retaining a one-request tie as its own band.
   const leads=n=>run(n).leaders.some(r=>r.name==='Metered');
@@ -637,6 +684,21 @@ function strategySnapshot(engine,book,id,values) {
 }
 
 if (typeof module!=='undefined') module.exports={strategyDefaults,strategyComparison,strategyLibrary,strategySnapshot};
+
+function hostingTimeline(v,shared) {
+ const start=300-v.volume;
+ const lane=(name,offset)=>`<div class="hosting-track">
+  <span style="left:${offset/730*100}%">${name} · ${offset}–${offset+300} h</span>
+  ${v.volume?`<i aria-hidden="true" style="left:${start/730*100}%;width:${v.volume/730*100}%"></i>`:''}</div>`;
+ return `<section class="card hosting-timeline"><h2>Demand over 730 hours</h2>
+  <p class="sub">6.48 million requests per month · 2.47 per second on average. The striped interval shows simultaneous demand.</p>
+  ${lane('A',0)}${lane('B',start)}
+  <div class="hosting-scale"><span>0 h</span><span>365 h</span><span>730 h</span></div>
+  <p role="status"><strong>${v.volume} h overlap · peak ${v.volume?6:3} requests/s</strong> ·
+   ${shared.blocked?shared.blocked+' · shared offers excluded':shared.nodes===1?'One node can serve both customers':'Reserve two nodes for the full month'}</p>
+  <div class="strategy-bands">${[0,1,300].map((h,i)=>`<button class="alt" type="button" data-volume="${h}">${['Separate windows','Overlap by 1 hour','Full overlap'][i]}</button>`).join('')}</div>
+ </section>`;
+}
 
 function storageChart(rows) {
  const max=Math.max(...rows.map(r=>r.stalled));
@@ -752,6 +814,10 @@ function showStrategy() {
      rent:'Monthly offers · minimum applies to each tenant',
      manual:'Meter costs and share of allocated hours missed',
      minimum:'License fee · greater of minimum or percentage · build timing'
+    })[key]:id==='hosting'?({
+     dedicatedFee:'Monthly fee per customer · two customers',
+     dedicated:'One-time implementation costs · month 3',
+     dedicatedOps:'Monthly costs for both customers · include license fees'
     })[key]:id==='storage'?({
      objectRate:'Sustained throughput across all 32 GPUs',
      readPrice:'Object transfer charges',
@@ -782,7 +848,7 @@ function showStrategy() {
    <p>Spectrum-X · 32 servers · 256 GPUs · 730 hours/month · $25M equity · no debt or resale. Wholesale starts in month 3 at $6.30 net per billed GPU-hour and falls 10% every 12 operating months. ${id==='inference'?'Use your selected wholesale occupancy.':'Wholesale occupancy is 85%.'}</p>
    <p>Net present value (NPV) discounts month-end cash flows at 12% effective annual. Added NPV and cash are relative to the first option. Payback is the first calendar month after spending when cumulative undiscounted added cash reaches zero or above. Rankings compare NPV before funding checks. Minimum cash includes the order and month-ends. Values are rounded for display.</p></div>
    ${id==='buyer'?'<p>For each offer, take the binomial distribution of acceptances and cap each possible outcome at available nodes before averaging. Multiply the difference in expected deals by net monthly contribution and discount months 6–17. Break-even is the smallest win-rate increase in steps of 0.01 percentage points that covers discounted costs. Cash, funding and payback reflect an expected path. Individual outcomes can differ.</p>':
-   `<a href="https://github.com/afewell-hh/neocloud-economics/blob/${id==='storage'?'f6e1ca323c5edb5ec66f69d32901d1103ed81e9b':'28db04817209e2d1247dd075842ff5968e2c9033'}/docs/research/${study.paper}.md">Read the original study and its limits ↗</a>`}`)}`;
+   `<a href="https://github.com/afewell-hh/neocloud-economics/blob/${id==='hosting'?'b74a355738ac04c892c271df9320f9fcc9cbab1d':id==='storage'?'f6e1ca323c5edb5ec66f69d32901d1103ed81e9b':'28db04817209e2d1247dd075842ff5968e2c9033'}/docs/research/${study.paper}.md">Read the original study and its limits ↗</a>`}`)}`;
   if (id==='network') body.querySelector('#buyerLink').onclick=()=>{
    open('buyer');
    body.querySelector('[name=volume]').focus();
@@ -851,6 +917,12 @@ function showStrategy() {
    const nearTie=lead && rows.some(r=>lead.npv-r.npv>1e-6&&lead.npv-r.npv<1);
    const signed=x=>(x>0?'+':'')+usd(x,nearTie||Math.abs(x)<1&&x!==0?2:0);
    const insight={
+    hosting:()=>{
+     if (rows[2].blocked) return 'Excluded options keep the wholesale cash flows. '+(v.rate<3?'Each customer needs at least 3 requests per second on its own node.':'Physical isolation rules out the shared contracts.');
+     return `<h3>Shared fee to match dedicated</h3>
+      ${rows.slice(2).map(r=>row(r.name,usd(r.vsDedicated))).join('')}
+      <p>Minimum monthly payment per customer to match dedicated NPV, rounded up to whole dollars. Compare with wholesale too. These thresholds do not predict buyer demand.</p>`;
+    },
     storage:()=>{
      const [,cache,parallel]=rows;
      const fee=x=>x===null?'Unreachable':usd(x,2);
@@ -940,10 +1012,10 @@ function showStrategy() {
      <div>${b.threshold===null?'Even 100% acceptance cannot cover the extra cost at this capacity and contribution.':
       `From ${fmt(v.baseRate,2)}% to ${fmt(v.baseRate+b.threshold,2)}% to cover ${usd(b.cost,2)} in present costs.`} Actual buyer response is unknown.</div>`;
    }
-   const ranking=id==='spares'?'Highest eligible NPV':'Highest NPV';
+   const ranking=(id==='spares'||id==='hosting')?'Highest eligible NPV':'Highest NPV';
    const rankLabel=leaders.length>1?'Tied for '+ranking.replace('Highest','highest'):ranking;
    if (id==='scheduling') windowIndex=Math.min(windowIndex,rows[1].windows-1);
-   results.innerHTML=`${id==='scheduling'?reservationTimeline(rows,v,windowIndex):id==='storage'?storageChart(rows):''}<div class="strategy-layout"><section class="card">
+   results.innerHTML=`${id==='scheduling'?reservationTimeline(rows,v,windowIndex):id==='storage'?storageChart(rows):id==='hosting'?hostingTimeline(v,rows[2]):''}<div class="strategy-layout"><section class="card">
     <h2>Added NPV</h2><p class="sub">Baseline · ${rows[0].name} · Select an option for its cash flows.</p>
     ${id==='spares' && !rows[0].eligible?`<p class="warn">On demand is ineligible. Its cash flows include repair for uncovered failures and serve only as a reference.</p>`:''}
     <div class="strategy-lines">${rows.map((r,i)=>`<button type="button" data-plan="${i}"${r.eligible===false?' class="ineligible"':''}>
@@ -985,7 +1057,15 @@ function showStrategy() {
       ${row('Partner cost / month',usd(r.calls*v.fee,2))}
       ${row('Outage hours / month · A / B',r.hours.join(' / '))}
       ${row('Credits / month',usd(r.credits,2))}`:
+      r.blocked && id==='hosting'?`<p class="warn">${r.blocked} · stay wholesale</p>`:
       row('Initial spend',usd(r.startup))+(index?row('First service month',r.first):'')}
+     ${id==='hosting' && r.nodes?`<h3>Endpoint contract</h3>
+      ${row('Reserved nodes',r.nodes)}
+      ${row('Serving capacity used',fmt(r.capacity*100,1)+'%')}
+      ${row('Monthly fees collected',usd(2*r.fee))}
+      ${row('Monthly service costs',usd(r.cost))}
+      ${row('Added launch-month margin',usd(r.firstMargin,2))}
+      ${row('Fee vs wholesale / customer',usd(r.vsWholesale))}`:''}
      ${id==='storage'?`<h3>Monthly storage</h3>
       ${row('Write time hidden (h)',fmt(r.writeTime-r.blockedWrite,2))}
       ${row('Productive GPU-hours',fmt((E.hours-r.stalled)*32,2))}
@@ -1018,7 +1098,7 @@ function showStrategy() {
      ${r.margin===undefined?'':row('Monthly contribution',usd(r.margin,2))+
       row('Break-even fee / workspace / mo',r.floor===null?'No subscribers':usd(Math.ceil(r.floor*100-1e-8)/100,2))}
      ${row('Added cash by month 36',signed(r.delta))}
-     ${id==='spares'?'':row('Payback',index===0?'Baseline':r.payback?'Month '+r.payback:'None by month 36')}
+     ${id==='spares'?'':row('Payback',index===0?'Baseline':id==='hosting' && r.blocked?'Excluded':r.payback?'Month '+r.payback:'None by month 36')}
      ${r.overflow===undefined?'':row('Partner core-hours / month',fmt(r.overflow))}
      <h3>Whole project</h3>
      ${row('Minimum cash',usd(r.low),tone(r.low))}
@@ -1032,7 +1112,9 @@ function showStrategy() {
    results.querySelectorAll('[data-volume]').forEach(btn=>btn.onclick=()=>{
     form.elements.volume.value=btn.dataset.volume;
     update();
-    form.elements.volume.focus();
+    if (id==='hosting') {
+     results.querySelector(`.hosting-timeline [data-volume="${btn.dataset.volume}"]`).focus();
+    } else form.elements.volume.focus();
    });
   }
   if (id==='metering') body.querySelector('#splitHours').onclick=()=>{
@@ -1119,6 +1201,7 @@ function setupStrategyLibrary(body,id,load) {
   };
   const payback=s=>s.values.plan===0?'Baseline':s.option.payback?'Month '+s.option.payback:'None by month 36';
   const baselineDiff=Math.abs(x.baseline.projectNPV-y.baseline.projectNPV)>=0.005;
+  const hostingFee=value=>value==null?'—':usd(value);
   output.innerHTML=`<div class="case-delta"><span>B − A · Added NPV ${difference('npv')}</span>
    <span>B − A · Project NPV ${difference('projectNPV')}</span>
    <span>B − A · Ending cash ${difference('cash')}</span></div>
@@ -1127,10 +1210,14 @@ function setupStrategyLibrary(body,id,load) {
    <table aria-label="Scenario comparison"><thead><tr><th scope="col">Measure</th><th scope="col">A · ${esc(left.name)}</th><th scope="col">B · ${esc(right.name)}</th></tr></thead>
    <tbody>
    ${metric('Selected option',x.option.name,y.option.name,x.values.plan!==y.values.plan)}
-   ${metric(id==='spares'?'Highest eligible NPV':'Highest NPV',x.leader,y.leader)}
+   ${metric((id==='spares'||id==='hosting')?'Highest eligible NPV':'Highest NPV',x.leader,y.leader)}
    ${metric('Baseline',x.baseline.name,y.baseline.name)}
    ${metric('Baseline NPV',usd(x.baseline.projectNPV,2),usd(y.baseline.projectNPV,2))}
    ${amount('Added NPV','npv')}${amount('Added cash','delta')}
+   ${id==='hosting'?metric('Hosting status',x.option.blocked||'Eligible',y.option.blocked||'Eligible')+
+    metric('Nodes reserved for hosting',x.option.nodes??0,y.option.nodes??0)+
+    metric('Fee vs wholesale / customer',hostingFee(x.option.vsWholesale),hostingFee(y.option.vsWholesale))+
+    metric('Fee vs dedicated / customer',hostingFee(x.option.vsDedicated),hostingFee(y.option.vsDedicated)):''}
    ${id==='storage'?metric('Wait hours / month',fmt(x.option.stalled,2),fmt(y.option.stalled,2))+
     metric('GPU-hours gained / month',fmt(x.option.gained,2),fmt(y.option.gained,2))+
     amount('Storage / month','cost')+amount('Performance payment / month','payment'):''}
