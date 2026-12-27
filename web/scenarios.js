@@ -237,7 +237,7 @@ function setupProcurementScenarios(get,update) {
       'Best expected NPV is '+usd(Math.abs(delta),Math.abs(delta)<100?2:0)+' higher for '+(delta>0?second.name:first.name)+'.';
     const decisions = `
       <strong>${esc(headline)}</strong>
-      <p>Each decision shows the leader and its NPV. Negative values miss the target. Once delay is confirmed, compare waiting with a replacement order.</p>
+      <p>Each decision shows the leader and its NPV. Negative values miss the target. Saved rankings exclude the cost of covering signed rental starts and any credits owed to customers.</p>
       <table><thead><tr><th>USD</th><th>${esc(first.name)}</th><th>${esc(second.name)}</th></tr></thead><tbody>
         ${line('On schedule',decision(x.summary.schedule),decision(y.summary.schedule))}
         ${line('Expected',decision(x.summary.expected),decision(y.summary.expected))}
