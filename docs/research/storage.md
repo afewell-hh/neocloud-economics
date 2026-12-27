@@ -21,7 +21,8 @@ inside the existing intervals without creating more transfers.
 - **Input staging.** Load a 3.6 TB dataset 40 times per month. Four
   successive versions each serve ten loads. The cache and parallel
   system fetch each version once from object storage. Assume the cold
-  fetch feeds training and populates storage in one pass.
+  fetch feeds training and populates storage in one pass. This favors both
+  upgrades. Measure any separate fill time and add it if training waits.
 - **Durable writes.** Save 240 checkpoints of 1.8 TB each. Retain the
   latest two verified checkpoints while writing the next. Count a write
   complete only when the recovery copy can survive losing a compute node.
@@ -101,7 +102,8 @@ GPU-hours relative to direct access under the same overlap assumption.
 | $2 performance bonus | Cache | $2,312 | $52,736 | $40,831 | Month 14 |
 | $2 performance bonus | Parallel | $5,116 | $95,248 | $69,504 | Month 18 |
 
-Payback is the first month cumulative added cash recovers setup. Discount
+Payback is the first project month through month 36 when cumulative
+undiscounted added cash recovers setup. Discount
 month-end cash at 12% effective annual. The monthly gain has a present
 value multiplier of 22.705822. Subtract setup discounted by 1.12 raised to
 −3/12. For parallel at $2, multiply 4,112 by $2 and deduct $3,108 in extra
@@ -118,7 +120,8 @@ GPU-hour. Parallel beats direct at $1.26 but only passes the cache at
   keeping all bytes, durability deadlines and bills unchanged. At $2,
   parallel leads cache by $1,062 NPV at 19% overlap. At 20%, cache leads
   by $391. At 75%, parallel saves just 1,712 GPU-hours relative to direct,
-  loses $39,484 NPV and needs $7.03 per recovered GPU-hour to beat cache.
+  loses $39,484 NPV and needs $3.02 per recovered GPU-hour to beat direct
+  and $7.03 to beat cache.
   Cache still saves 1,008 hours because its checkpoint path matches direct.
 - **Reuse.** If all 40 loads miss the cache, it saves no time or transfer
   dollars. Cache NPV falls to −$34,371 even at $2. Confirm the working
@@ -143,7 +146,11 @@ The same power allowance cancels when comparing storage options.
 | Cache | $19,711,353 | −$5,288,647 | −$7,975,881 |
 | Parallel | $19,580,041 | −$5,419,959 | −$8,088,166 |
 
-Minimum cash stays $2,294,099 in month 2. Even the positive bonus cases
+Minimum cash stays $2,294,099 in month 2, before setup. Compared with
+direct access, the largest cumulative cash shortfall for cache is $12,000
+under either contract. For parallel it reaches $135,024 at month 36 with
+fixed rent. With the $2 bonus it peaks at the $48,000 setup expense.
+Even the positive bonus cases
 leave project NPV negative. Keep scheduling and node recovery calculations
 separate when they draw on the same machines or downtime.
 
@@ -156,7 +163,8 @@ describes CPU buffering and management of concurrent saves. AWS documents
 and [parallel file system deployment options](https://docs.aws.amazon.com/fsx/latest/LustreGuide/what-is.html).
 AWS sells infrastructure and PyTorch documents its own framework. These
 examples inform design questions only. None validates these rates, costs,
-reliability assumptions or performance payments. No supplier quotes used.
+reliability assumptions or performance payments. No supplier quote or commercial relationship with the hypothetical operator
+is assumed.
 
 Replay the same training trace on each option. Time the slowest worker,
 actual training pauses, durable completion and recovery from a lost node.

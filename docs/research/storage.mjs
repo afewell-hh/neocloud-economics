@@ -52,13 +52,14 @@ function compare(inputs={}) {
     const extra=bonus*gained;
     const gain=direct.cost-w.cost+extra;
     const setup=plans[name].setup;
-    let delta=0,npv=0,adjustment=0,projectNPV=fleet.npv,low=fleet.q.cash,payback=null;
+    let delta=0,minimumDelta=0,npv=0,adjustment=0,projectNPV=fleet.npv,low=fleet.q.cash,payback=null;
     for (const r of fleet.rows) {
       const change=r.m===3?-setup:r.m>=9?gain:0;
       // Replace four wholesale nodes once. Budget full node draw even during waits.
       const power=nodes*p.power*(1-p.idle/100)*(1-r.occupancy)*p.pue*engine.hours*p.energy;
       const flow=change+(r.m>=9?rent-direct.cost-r.sales*nodes/p.nodes-power:0);
       delta+=change;
+      minimumDelta=Math.min(minimumDelta,delta);
       npv+=change*discount(r.m);
       adjustment+=flow;
       projectNPV+=flow*discount(r.m);
@@ -67,7 +68,7 @@ function compare(inputs={}) {
     }
     close(delta,28*gain-setup);
     close(npv,gain*weight-setup*discount(3));
-    rows[name]={...w,gained,extra,gain,delta,npv,payback,low,cash:fleet.cash+adjustment,
+    rows[name]={...w,gained,extra,gain,delta,minimumDelta,npv,payback,low,cash:fleet.cash+adjustment,
       profit:fleet.profit+adjustment,projectNPV};
   }
   for (const r of Object.values(rows)) {
@@ -101,7 +102,7 @@ for (const inputs of [{},{hidden:0.75},{cold:40},{readPrice:0}]) {
   for (const bonus of [0,2]) {
     const rows=compare({...inputs,bonus});
     for (const [name,r] of Object.entries(rows))
-      console.log(name,{bonus,gained:r.gained,gain:r.gain,delta:r.delta,npv:r.npv,payback:r.payback});
+      console.log(name,{bonus,gained:r.gained,gain:r.gain,delta:r.delta,minimumDelta:r.minimumDelta,npv:r.npv,payback:r.payback});
   }
 }
 
@@ -155,3 +156,7 @@ console.log('Bundled restore reads, cents per extra GPU-hour',{
   parallelVsDirect:threshold(bundled,'parallel','direct'),
   parallelVsCache:threshold(bundled,'parallel','cache')
 });
+
+assert.deepEqual(names.map(n=>base[n].minimumDelta),[0,-12000,-135024]);
+assert.deepEqual(names.map(n=>paid[n].minimumDelta),[0,-12000,-48000]);
+assert.equal(threshold(compare({hidden:0.75}),'parallel','direct'),302);
