@@ -46,7 +46,7 @@ function compare({queries=2e6,refresh=10,fee=9000,qualified=true,extraSupport=0}
   let delta=0,npv=0,project=fleet.npv,cash=fleet.q.cash,profit=fleet.profit;
   let gap=0,low=fleet.q.cash,payback=null,weight=0;
   for (const r of fleet.rows) {
-   const added=r.m===6?-setup:r.m===launch-1?-initial:r.m>=launch?margin:0;
+   const added=(r.m>=launch?margin:0)-(r.m===6?setup:0)-(r.m===launch-1?initial:0);
    const net=endpointFlow(r)+added;
    delta+=added;
    npv+=added*discount(r.m);
@@ -119,7 +119,9 @@ assert.equal(round(base).hosting.profit,-4935202);
 assert.equal(round(base).hosting.project,-7683803);
 assert.equal(round(base).combine.payback,21);
 const allowance=2e6;
-const marginalPerThousand=(compare({queries:maxQueries}).combine.cost-base.combine.cost)/
- ((maxQueries-allowance)/1000);
-assert.ok(Math.abs(marginalPerThousand-1.505)<1e-8);
-console.log('Combined marginal USD per 1,000 above allowance',marginalPerThousand);
+const maximum=compare({queries:maxQueries});
+for (const [name,expected] of Object.entries({license:4.505,combine:1.505,build:0.505})) {
+ const marginal=(maximum[name].cost-base[name].cost)/((maxQueries-allowance)/1000);
+ assert.ok(Math.abs(marginal-expected)<1e-8);
+ console.log(name,'marginal USD per 1,000 above allowance',marginal.toFixed(3));
+}

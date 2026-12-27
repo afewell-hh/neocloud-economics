@@ -11,8 +11,9 @@ For this workload, a provider could test a contract with one million
 retrievals per customer per month and a pooled allowance. Above the two
 million total, the combined approach costs another **$1.505 per 1,000**
 retrievals. A $1.51 overage per 1,000, prorated per request, preserves
-the modeled monthly margin while the same infrastructure and support
-budget hold. This is a cost-based negotiating threshold. Buyer acceptance
+the combined path’s monthly margin while infrastructure and support
+budgets hold. Above that same allowance, licensing costs $4.505 per
+1,000 and building costs $0.505 per 1,000. Each path needs its own rate. This is a cost-based negotiating threshold. Buyer acceptance
 is unknown. The results below assume flat fees and **no overages**.
 
 ## What changes for the buyer?
