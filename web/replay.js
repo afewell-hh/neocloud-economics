@@ -99,14 +99,17 @@ function displayRunPair(get,left,right,m) {
   return changes;
 }
 
-function openSupplierReplay(items,selected=0) {
-  if (!items) {
+function openSupplierReplay(library,selected=0) {
+  if (!library) {
     try {
-      items = scenarioBook(localStorage,scenarioKey(B,ENGINE),v=>evaluateSavedBid(E,B,v)).items;
+      library = scenarioBook(localStorage,scenarioKey(B,ENGINE),v=>evaluateSavedBid(E,B,v));
     } catch {
       return pop('Saved scenarios','<p>Browser storage or saved inputs are unavailable. Your scenario is unchanged.</p>');
     }
+  } else {
+    library.checkCurrent();
   }
+  const items=library.items;
   if (!items.length) {
     pop('Saved scenarios','<p>Save a pair of offers in the procurement library to run them month by month. Your scenario stays separate.</p><a id="startOffers" href="#procurement">Compare server offers →</a>');
     modal.querySelector('#startOffers').onclick = ()=>modal.close();
@@ -114,6 +117,7 @@ function openSupplierReplay(items,selected=0) {
   }
   pop('Supplier simulator',`
     <div id="replay">
+      <div class="warn" id="replayWarning" role="alert" hidden>This replay uses a local copy. The saved list may have changed. Check the latest library before using these results.</div>
       <small>Your scenario and saved inputs stay unchanged. Cash balances and lead changes exclude substitute rentals and customer credits. Supplier credits follow the saved terms.</small>
       <button class="link" id="compareRuns" aria-pressed="false">Compare two runs</button>
       <div class="runSelectors">
@@ -146,6 +150,12 @@ function openSupplierReplay(items,selected=0) {
       <div id="runForecast"></div>
     </div>`);
   const get = id=>modal.querySelector('#'+id);
+  const warning=get('replayWarning');
+  warning.dataset.libraryCheck='';
+  warning.checkLibrary=()=>{
+    try { library.checkCurrent(); }
+    catch { warning.hidden=false; }
+  };
   const source = get('runCase'), path = get('runPath'), slider = get('runMonth');
   const second = get('secondCase'), secondPath = get('secondPath'), toggle = get('compareRuns');
   for (const select of [source,second]) {

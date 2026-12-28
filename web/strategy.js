@@ -956,17 +956,18 @@ function strategyComparison(engine,book,id,values,includeBands=true) {
 }
 
 // Advance the schema if a study's option order or cash-flow rules change.
-function strategyLibrary(storage,engine,book,engineId,id) {
+const strategyKey=(book,engineId,id)=>`strategy-v1-${id}-${book.version}-${engineId}`;
+function strategyLibrary(storage,engine,book,engineId,id,guard) {
  const create=typeof module==='undefined'?scenarioBook:require('./scenarios').scenarioBook;
  const plans=strategyComparison(engine,book,id,strategyDefaults(id),false).rows;
  const fields=Object.keys(serviceStudies[id].fields);
- return create(storage,`strategy-v1-${id}-${book.version}-${engineId}`,values=>{
+ return create(storage,strategyKey(book,engineId,id),values=>{
   if (!values || Array.isArray(values) || Object.keys(values).length!==fields.length+2 ||
       !fields.every(k=>Object.hasOwn(values,k)) || !Number.isInteger(values.plan) || !plans[values.plan] ||
       values.planName!==plans[values.plan].name)
    throw Error('Invalid saved option or assumptions.');
   validateStrategyInputs(id,values);
- },[...fields,'plan','planName']);
+ },[...fields,'plan','planName'],guard);
 }
 
 function strategySnapshot(engine,book,id,values) {
@@ -1601,11 +1602,12 @@ function setupStrategyLibrary(body,id,load) {
  const panel=body.querySelector('#strategySaves');
  const tools=panel.querySelector('#caseTools'),status=panel.querySelector('#caseStatus');
  let library,current;
+ const draft=()=>scenarioDraft(strategyKey(B,ENGINE,id),tools.querySelector('#caseSave input')?.value||'',current,v=>validateStrategyInputs(id,v));
  try {
   library=strategyLibrary(localStorage,E,B,ENGINE,id);
  } catch {
-  status.textContent='Browser storage is unavailable or the saved list is unreadable. Existing data is untouched. You can still edit this study.';
-  return ()=>{};
+  libraryActions(panel,status,null,draft);
+  return values=>{current=values;};
  }
  tools.innerHTML=`<p class="sub">Stored only in this browser for ${study.title} · ${esc(B.version)}. Use a non-sensitive name. Save edits under a new name to keep both versions.</p>
   <div id="caseOption" class="sub"></div>
@@ -1751,14 +1753,7 @@ function setupStrategyLibrary(body,id,load) {
   a.value=String(left);
   chooseB(right);
  }
- function write(action) {
-  try { action(); }
-  catch (error) {
-   const cause=error.name==='QuotaExceededError'?'Storage is full.':error.name==='SecurityError'?'Access is blocked.':'';
-   status.textContent=error.name==='Error'?error.message:
-    'Cannot write browser storage. '+cause+' Your saved scenarios have not changed.';
-  }
- }
+ const write=libraryActions(panel,status,library,draft);
  const picker=get('#caseFile');
  get('#caseImport').onclick=()=>picker.click();
  bindScenarioImport(picker,panel,status,library,list,write);
@@ -1806,9 +1801,10 @@ function setupStrategyLibrary(body,id,load) {
  save.onsubmit=e=>{
   e.preventDefault();
   if (!current) return;
-  write(()=>{
-   const index=library.add(name.value,current);
-   name.value='';
+  write(async()=>{
+   const label=name.value;
+   const index=await library.add(label,current);
+   if (name.value===label) name.value='';
    list(Number(a.value),index===0?undefined:index);
    status.textContent='Saved '+library.items[index].name+' in this browser.';
   });
@@ -1824,8 +1820,8 @@ function setupStrategyLibrary(body,id,load) {
  get('#caseDelete').onclick=()=>{
   const index=Number(a.value),item=library.items[index];
   if (!confirm('Delete “'+item.name+'” from this browser?')) return;
-  write(()=>{
-   library.remove(index);
+  write(async()=>{
+   await library.remove(index);
    list();
    status.textContent='Deleted '+item.name+'.';
    name.focus();

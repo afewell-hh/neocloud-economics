@@ -138,7 +138,26 @@ function evaluateSavedBid(engine,book,values) {
   return {summary,a,b};
 }
 
-function scenarioBook(storage,key,validate,fields=Object.keys(scenarioFields)) {
+function libraryConflict() {
+  const error=Error('Cannot confirm the latest library. Check for changes in another tab.');
+  error.name='LibraryConflict';
+  return error;
+}
+
+// A queued lock can arrive before this tab sees the other writer's storage
+// event. Reject contention and recheck the exact records inside the lock.
+function scenarioLocks() {
+  try { return navigator.locks; } catch { return null; }
+}
+function withScenarioLock(key,write,locks=scenarioLocks()) {
+  if (!locks) throw Error('Safe saving is unavailable in this browser. Download your inputs instead.');
+  return locks.request(key,{ifAvailable:true},lock=>{
+    if (!lock) throw libraryConflict();
+    return write();
+  });
+}
+
+function scenarioBook(storage,key,validate,fields=Object.keys(scenarioFields),guard=withScenarioLock) {
   let raw = storage.getItem(key);
   const priorKey=priorInputKey(key);
   const fallback=raw===null && priorKey?storage.getItem(priorKey):null;
@@ -152,14 +171,25 @@ function scenarioBook(storage,key,validate,fields=Object.keys(scenarioFields)) {
     validate(item.values);
   }
   function checkCurrent() {
-    if (storage.getItem(key)!==raw || (raw===null && priorKey && storage.getItem(priorKey)!==fallback)) throw Error('Saved scenarios changed in another tab. Reload before saving.');
+    if (storage.getItem(key)!==raw || (raw===null && priorKey && storage.getItem(priorKey)!==fallback)) throw libraryConflict();
   }
-  function commit(next) {
-    checkCurrent();
-    const json = JSON.stringify(next);
-    storage.setItem(key,json);
-    raw = json;
-    items = next;
+  function commit(next,result) {
+    const expected=raw;
+    const json=JSON.stringify(next);
+    return guard(key,()=>{
+      if (raw!==expected) throw libraryConflict();
+      checkCurrent();
+      storage.setItem(key,json);
+      if (storage.getItem(key)!==json) throw libraryConflict();
+      raw=json;
+      items=next;
+      return result;
+    });
+  }
+  function localCopy(index) {
+    const selected=index===undefined?items:[items[index]];
+    if (!selected.length || !selected[0]) throw Error('Save a scenario first.');
+    return {format:key,scenarios:selected.map(({name,values})=>({name,values:{...values}}))};
   }
   const taken = name=>items.some(item=>item.name.toLowerCase()===name.toLowerCase());
   function add(name,values) {
@@ -168,15 +198,14 @@ function scenarioBook(storage,key,validate,fields=Object.keys(scenarioFields)) {
     if (taken(name) || name.toLowerCase()==='current inputs')
       throw Error('Choose a different name to keep both scenarios.');
     validate(values);
-    commit([...items,{name,values:{...values}}]);
-    return items.length-1;
+    return commit([...items,{name,values:{...values}}],items.length);
   }
   return {
     get items(){return items;},
-    add,
+    add,checkCurrent,localCopy,
     update(index,values) {
       validate(values);
-      commit(items.map((item,i)=>i===index?{name:item.name,values:{...values}}:item));
+      return commit(items.map((item,i)=>i===index?{name:item.name,values:{...values}}:item));
     },
     copy(index) {
       const {name,values} = items[index];
@@ -186,9 +215,7 @@ function scenarioBook(storage,key,validate,fields=Object.keys(scenarioFields)) {
     },
     backup(index) {
       checkCurrent();
-      const selected = index===undefined?items:[items[index]];
-      if (!selected.length || !selected[0]) throw Error('Save a scenario first.');
-      return {format:key,scenarios:selected.map(({name,values})=>({name,values:{...values}}))};
+      return localCopy(index);
     },
     restore(text,approve) {
       checkCurrent();
@@ -222,10 +249,9 @@ function scenarioBook(storage,key,validate,fields=Object.keys(scenarioFields)) {
       if (!approve({added,skipped,renamed})) return null;
       // One storage write only after the entire file validates.
       const index = items.length;
-      commit([...items,...pending]);
-      return {added,skipped,renamed,index};
+      return commit([...items,...pending],{added,skipped,renamed,index});
     },
-    remove(index){commit(items.filter((_,i)=>i!==index));}
+    remove(index){return commit(items.filter((_,i)=>i!==index));}
   };
 }
 
@@ -249,6 +275,73 @@ function printScenarioReport(report,status) {
   }
 }
 
+// Check only mounted libraries and replays, including restored browser pages.
+if (typeof window!=='undefined') {
+  const refreshLibraries=()=>document.querySelectorAll('[data-library-check]').forEach(el=>el.checkLibrary());
+  window.addEventListener('storage',refreshLibraries);
+  window.addEventListener('pageshow',refreshLibraries);
+}
+
+function libraryActions(panel,status,library,draft) {
+  const notice=document.createElement('div');
+  notice.className='warn';
+  notice.setAttribute('role','alert');
+  notice.hidden=true;
+  panel.querySelector('summary').after(notice);
+  const show=message=>{
+    notice.hidden=false;
+    notice.textContent=message+' Keep a local copy before reloading. Import it into the same study and edition to recover inputs.';
+    const actions=document.createElement('div');
+    actions.className='actions';
+    function offer(label,read,file) {
+      const button=document.createElement('button');
+      button.type='button';
+      button.className='alt';
+      button.textContent=label;
+      button.onclick=()=>{
+        try { download(read(),file+'-'+B.version); }
+        catch (err) { status.textContent=err.message; }
+      };
+      actions.append(button);
+    }
+    if (library?.items.length) offer('Download this tab’s library',()=>library.localCopy(),'library-copy');
+    offer('Download current inputs',draft,'scenario-inputs');
+    notice.append(actions);
+  };
+  if (!library) {
+    show('The saved library could not be read. Existing data was left untouched.');
+    return;
+  }
+  panel.dataset.libraryCheck='';
+  panel.checkLibrary=()=>{
+    try { library.checkCurrent(); }
+    catch {
+      status.textContent='';
+      show('The list in this tab may be outdated. It shows local copies only.');
+    }
+  };
+  if (!scenarioLocks()) show('Safe saving is unavailable in this browser.');
+  return async action=>{
+    try { await action(); }
+    catch (err) {
+      if (err instanceof DOMException) {
+        status.textContent=err.name==='QuotaExceededError'?'Storage is full. The change was not saved.':'The browser could not complete this operation.';
+        show('Check the latest saved list before trying again.');
+      } else {
+        if (err.name==='LibraryConflict') show('The list in this tab may be outdated. It shows local copies only.');
+        status.textContent=err.message;
+      }
+    }
+  };
+}
+
+function scenarioDraft(key,name,values,validate) {
+  if (!values) throw Error('Correct the inputs before downloading.');
+  validate(values);
+  const label=name.trim();
+  return {format:key,scenarios:[{name:label && label.toLowerCase()!=='current inputs'?label:'Recovered inputs',values}]};
+}
+
 function bindScenarioImport(picker,panel,status,library,list,attempt) {
   picker.onchange = async ()=>{
     const file = picker.files[0];
@@ -262,8 +355,8 @@ function bindScenarioImport(picker,panel,status,library,list,attempt) {
     try { text = await file.text(); }
     catch { status.textContent = 'Could not read this file. Nothing was imported.'; return; }
     if (!panel.isConnected) return;
-    attempt(()=>{
-      const result = library.restore(text,({added,renamed,skipped})=>confirm(
+    await attempt(async()=>{
+      const result = await library.restore(text,({added,renamed,skipped})=>confirm(
         'Import '+added+' saved scenario(s)? '+renamed+' will get new names and '+skipped+
         ' identical entries will be skipped. Existing saves and current inputs stay unchanged.'));
       if (!result) {
@@ -282,16 +375,18 @@ function setupProcurementScenarios(get,update) {
   const panel = get('bidLibrary'), status = get('scenarioStatus');
   const left = get('savedScenario'), right = get('compareScenario'), results = get('scenarioResults');
   const evaluate = values=>evaluateSavedBid(E,B,values);
+  const ids = Object.keys(scenarioFields);
+  const key=scenarioKey(B,ENGINE);
+  const draft=()=>scenarioDraft(key,get('scenarioName').value,current(),evaluate);
   let library;
   try {
-    library = scenarioBook(localStorage,scenarioKey(B,ENGINE),evaluate);
+    library = scenarioBook(localStorage,key,evaluate);
   } catch {
-    status.textContent = 'Browser storage is unavailable or saved inputs could not be read. Existing data was left untouched. You can still edit offers.';
+    libraryActions(panel,status,null,draft);
     get('scenarioForm').hidden = true;
     get('scenarioFiles').hidden = true;
     return ()=>{};
   }
-  const ids = Object.keys(scenarioFields);
   function current() {
     return Object.fromEntries(ids.map(id=>{
       const el = get(id);
@@ -392,15 +487,9 @@ function setupProcurementScenarios(get,update) {
     left.selectedIndex = index;
     refresh();
   }
-  function attempt(action) {
-    try {action();}
-    catch (err) {
-      status.textContent = err.name==='QuotaExceededError'?'Browser storage is full. Existing saves are unchanged.':
-        err instanceof DOMException?'Browser storage could not save the change. Existing saves are unchanged.':err.message;
-    }
-  }
+  const attempt=libraryActions(panel,status,library,draft);
   get('printCases').onclick = ()=>refresh(true);
-  get('runSupplier').onclick = ()=>openSupplierReplay(library.items,left.selectedIndex);
+  get('runSupplier').onclick = ()=>attempt(()=>openSupplierReplay(library,left.selectedIndex));
   get('backupCases').onclick = ()=>attempt(()=>download(library.backup(),'procurement-library-'+B.version));
   get('exportCase').onclick = ()=>attempt(()=>download(library.backup(left.selectedIndex),'procurement-scenario-'+B.version));
   const picker = get('scenarioFile');
@@ -408,27 +497,28 @@ function setupProcurementScenarios(get,update) {
   bindScenarioImport(picker,panel,status,library,list,attempt);
   get('scenarioForm').onsubmit = event=>{
     event.preventDefault();
-    attempt(()=>{
+    attempt(async()=>{
       const name = get('scenarioName');
-      list(library.add(name.value,current()));
-      name.value = '';
+      const label=name.value;
+      list(await library.add(label,current()));
+      if (name.value===label) name.value = '';
       status.textContent = 'Saved '+left.selectedOptions[0].text+' in this browser.';
     });
   };
-  get('copyScenario').onclick = ()=>attempt(()=>{
+  get('copyScenario').onclick = ()=>attempt(async()=>{
     const original = left.value;
-    list(library.copy(original));
+    list(await library.copy(original));
     right.value = original;
     refresh();
     status.textContent = 'Duplicated as '+left.selectedOptions[0].text+'. Load the copy to start editing.';
   });
-  get('updateScenario').onclick = ()=>attempt(()=>{
+  get('updateScenario').onclick = ()=>attempt(async()=>{
     const index = left.selectedIndex;
     const name = library.items[index].name;
     const values = current();
     evaluate(values);
     if (!confirm('Replace “'+name+'” with the current inputs?')) return;
-    library.update(index,values);
+    await library.update(index,values);
     refresh();
     status.textContent = 'Updated '+name+'.';
   });
@@ -451,10 +541,10 @@ function setupProcurementScenarios(get,update) {
     loaded = current();
     status.textContent = 'Loaded '+name+'. Comparing with current inputs. Edits stay separate until you save or update.';
   });
-  get('deleteScenario').onclick = ()=>attempt(()=>{
+  get('deleteScenario').onclick = ()=>attempt(async()=>{
     const name = library.items[left.value].name;
     if (!confirm('Delete “'+name+'” from this browser?')) return;
-    library.remove(Number(left.value));
+    await library.remove(Number(left.value));
     list();
     status.textContent = 'Deleted '+name+'. Current inputs are unchanged.';
   });
@@ -470,4 +560,4 @@ function setupProcurementScenarios(get,update) {
   list();
   return refresh;
 }
-if (typeof module!=='undefined') module.exports = {simulatorSave,priorInputKey,scenarioKey,scenarioBook,evaluateSavedBid,savedBidPaths};
+if (typeof module!=='undefined') module.exports = {withScenarioLock,scenarioDraft,simulatorSave,priorInputKey,scenarioKey,scenarioBook,evaluateSavedBid,savedBidPaths};
