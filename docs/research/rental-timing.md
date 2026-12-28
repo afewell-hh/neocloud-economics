@@ -1,10 +1,12 @@
 # Does a $96 rental advantage survive the power bill?
 
-**At 547 job hours, the 24-reservation mix leads by $96 before electricity
-and trails by $5,264.76 in first-month pre-tax profit.** Collecting rent
-early can still give that mix a higher net present value (NPV) if prices
-stay flat. With the simulator’s default price declines, all-hourly wins
-this comparison. Both projects have negative NPV in every case below.
+**At 547 job hours and the default 100% above-idle load, the 24-reservation
+mix leads by $96 before electricity and trails by $5,264.76 in first-month
+pre-tax profit.** At that load, collecting rent early gives the mix a
+higher net present value (NPV) if prices stay flat. With 10% annual price
+declines, the mix trails by $26,175. At 0% above-idle load those same
+declines leave the mix ahead by $126,086. Both projects have negative
+NPV in every case below.
 
 All differences are **24 monthly plus 8 hourly nodes minus 32 hourly
 nodes**, in illustrative USD. This compares two choices on the same
