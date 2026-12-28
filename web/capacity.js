@@ -70,7 +70,7 @@ const CapacityPlanner=(()=>{
         <p>Rent and energy are paid at month-end, including ${base.sxDelay} commissioning months. No automatic expansion, midterm changes or one-time upgrade charges. A higher rate for the larger contract applies to every reserved kW.</p>`)}
       ${fold('What is included in the forecast?',`
         <p>Both offers use the catalog Spectrum-X wholesale example from <a href="#market">snapshot ${esc(B.version)}</a>. Simulator edits and Ethernet quotes stay separate. Net present value (NPV) discounts unlevered project cash flows at ${base.hurdle}% effective annual.</p>
-        <p>Minimum cash includes the order and month-end balances. A positive balance cannot establish site suitability. Financial results assume service can start on schedule even when capacity is short or unknown.</p>`)}
+        <p>The cash check uses ${usd(base.budget)} of catalog equity and ${base.debt}% debt financing. It checks available cash after the order and every month-end. A positive balance cannot establish site suitability. Financial results assume service can start on schedule even when capacity is short or unknown.</p>`)}
     </div>`;
     const shared=root.querySelector('#cpShared'),offers=root.querySelector('#cpOffers');
     const summary=root.querySelector('#cpDifference');
@@ -108,7 +108,7 @@ const CapacityPlanner=(()=>{
         ${row('Total design demand',x.demand===null?'Unknown':power(x.demand))}
         ${f?row('Monthly reservation',money(f.rent))+row('36-month electricity',money(f.electricity))+
         row('Rent + electricity',money(f.total))+
-        row('Cash check',f.funded?'Funded':'Shortfall',f.funded?'up':'down'):
+        row('Catalog cash check',f.funded?'Pass':'Shortfall',f.funded?'up':'down'):
         '<p>Complete the quote to see costs and cash.</p>'}`;
     }
     function update(){
@@ -142,13 +142,20 @@ const CapacityPlanner=(()=>{
         ['Monthly reservation','rent'],['Electricity over 36 months','electricity'],['Rent + electricity','total'],
         ['Minimum cash','lowest'],['Ending cash','cash'],['Pre-tax profit','profit'],['Project NPV','npv']
       ];
-      summary.innerHTML=`<div class="label">Rent and electricity · B versus A</div><h2>${title}</h2>
+      const rows=metrics.map(([label,key,format=money])=>
+        [label,format(a[key]),format(b[key]),format(b[key]-a[key])]);
+      summary.innerHTML=`<div class="label">Rent and electricity · B versus A</div>
         <p>${warning} Forecasts assume both sites can operate.${a.funded&&b.funded?'':' Check the minimum cash shortfall before proceeding.'}</p>
+        <h2>${title}</h2>
         <div class="scroll" tabindex="0" role="region" aria-label="Conditional financial comparison">
           <table><caption>Conditional project forecasts · USD unless shown</caption>
           <thead><tr><th scope="col">Measure</th><th scope="col">A</th><th scope="col">B</th><th scope="col">B − A</th></tr></thead>
-          <tbody>${metrics.map(([label,k,format=money])=>`<tr><th scope="row">${label}</th><td>${format(a[k])}</td><td>${format(b[k])}</td><td>${format(b[k]-a[k])}</td></tr>`).join('')}</tbody></table>
-        </div>`;
+          <tbody>${rows.map(([label,left,right,diff])=>`<tr><th scope="row">${label}</th><td>${left}</td><td>${right}</td><td>${diff}</td></tr>`).join('')}</tbody></table>
+        </div>
+        <div class="cpMobile">${rows.map(([label,left,right,diff])=>`
+          <h3>${label}</h3>
+          <dl><dt>A</dt><dd>${left}</dd><dt>B</dt><dd>${right}</dd>
+          <dt>B − A</dt><dd>${diff}</dd></dl>`).join('')}</div>`;
     }
     root.querySelector('#cpActions').onclick=e=>{
       const which=e.target.dataset.preset;

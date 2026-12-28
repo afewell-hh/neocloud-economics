@@ -685,3 +685,12 @@ dialog:has(#replay.paired) { width:min(800px,96vw) }
 #cpDifference tr:nth-child(5),#cpDifference tbody tr:last-child {background:#edf4ff;font-weight:650}
 @media(max-width:800px){#cpShared,#cpOffers{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:480px){#cp .card,#cpDifference{padding:14px}.cpFields{gap:10px}#cp .row{flex-wrap:wrap}}
+.cpMobile {display:none}
+@media(max-width:760px){
+  #cpDifference .scroll {display:none}
+  .cpMobile {display:block;background:white;color:var(--ink);border-radius:10px;overflow:hidden;font-size:14px}
+  .cpMobile h3 {background:#edf4ff;padding:8px 12px;font-size:14px}
+  .cpMobile dl {display:grid;grid-template-columns:auto minmax(0,1fr);gap:3px 8px;margin:0;padding:8px 12px}
+  .cpMobile dd {margin:0;text-align:right}
+  .cpMobile dl :nth-last-child(-n+2) {font-weight:700}
+}
