@@ -120,7 +120,7 @@ const PortfolioSimulator=(()=>{
         <div class="card"><h3>Operating result</h3>
         ${l?row('Usage · $1 per allocated GPU-hour',amount(l.variable))+row('Extra support',amount(l.support)):''}
         ${row('Electricity',amount(a.energy))+row('All operating costs',amount(a.op))+row('Depreciation',amount(a.depreciation))+row('Interest',amount(a.int))+row('Pre-tax profit',amount(a.profit),tone(a.profit))}
-        <small>${fmt(a.kw,1)} kW average site draw. Idle equipment still draws power. Operating costs include electricity${l?', usage and extra support':''}.</small></div>
+        <small>${fmt(a.kw,1)} kW average site draw. Idle equipment still draws power. The total includes the costs shown above plus other fleet operating expenses.</small></div>
         <div class="card"><h3>Cash and value</h3>
         ${row('Opening receipts',amount(a.opening))+row('Closing receipts',amount(a.closing))+row('Cash change',amount(a.net))+row('Ending cash',amount(a.cash))+row('Discounted flow',amount(a.discountedFlow))}
         <small>Receipts reflect settled credits. Cash change includes expenses, debt payments and any resale.</small></div>`;
