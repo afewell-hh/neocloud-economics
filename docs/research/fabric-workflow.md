@@ -1,8 +1,10 @@
-# How many GPU fabric builds justify a new wiring workflow?
+# When do repeat GPU fabric builds and late changes justify a new workflow?
 
 **For 12 builds in a year, improve the existing process if five need a late wiring change. At six, the two upgrades tie. At seven, switching saves just $300 over improving the current process.** Those thresholds assume every hour avoided cuts an invoice by $100. With fixed payroll and no other cash benefit, keep the current process.
 
-These are hypothetical decisions for one year in USD. No field timings, supplier quotes or measured savings enter the example. The useful output for a buyer is a spending limit.
+These are hypothetical decisions for one year in USD, without discounting. No field timings, supplier quotes or measured savings enter the example. The useful output for a buyer is a spending limit.
+
+Hedgehog sponsors NeoCloud Economics. The [original request](https://github.com/afewell-hh/neocloud-economics/issues/191) proposed studying its wiring workflow. The three options are generic. None of the example hours or costs describes a named product.
 
 ## Start with the installed network
 
@@ -29,7 +31,7 @@ Count builds of the same design in a year as N. Count builds with one late revis
 | Routine person-hours per build | 12 | 8 | 6 |
 | Extra person-hours per revised build | 8 | 4 | 1 |
 
-The fixed amounts are incremental cash outlays, separate from delivery labor. Existing common commitments cancel. For another year, price the remaining obligations again. Do not repeat one-time charges automatically.
+The example assumes a $1,200 improvement can save four hours on every build and four more on every revision. Test that assumption against a real change log. The fixed amounts are incremental cash outlays, separate from delivery labor. Existing common commitments cancel. For another year, price the remaining obligations again. Do not repeat one-time charges automatically.
 
 At $100 per avoidable person-hour, annual cash costs for the work in scope are:
 
@@ -54,6 +56,7 @@ For unchanged builds, Keep and Improve tie at three builds. Improve leads from f
 
 ## What could reverse the choice?
 
+- **Revisions take longer.** Hold the 12 builds and seven revisions fixed. If Adopt takes one, three or four hours per revision, it costs $13,300, $14,700 or $15,400 respectively. Improve stays at $13,600. Even two hours per revision would put Improve ahead by $400.
 - **Existing automation already works.** If the installed process takes six routine hours and one extra hour per revision, Keep costs less at every tested volume. All three paths can catch the same fault.
 - **Hours have different cash values.** With 12 revised builds, Improve takes 144 hours and Adopt takes 84. The 60 hours saved must cover $4,200 of extra fixed and per-build spending. At $70 per avoidable hour the upgrades tie. At $50, Improve wins by $1,200. With no avoidable wages or contractor charges, report the hours freed separately. A simple check for any $500 expense at $100 per hour gives a $100 loss at four hours, a tie at five and a $100 gain at six.
 - **A cable must physically move.** A drawing change cannot fix an unauthorized connection. Price the physical correction and retest under every affected path. If only a drawing is stale, require evidence that the installed design is approved before updating records.
@@ -65,15 +68,15 @@ Give equally trained teams the same approved dual-plane design and an unseen cha
 
 Record versions, operator experience, training effort, hands-on minutes by role, elapsed time, failed checks, rework, support escalations, invoice changes and actual billing eligibility. Keep failed trials and show ranges across repetitions. If measured hours vary by team, run the spending limit at both ends of the range. Obtain comparable support and license terms before ranking products. If those records are unavailable, use the thresholds above and leave the product decision open.
 
-## Evidence and sponsorship
+## Which checks do the documents describe?
 
-Hedgehog sponsors NeoCloud Economics. The original [research request](https://github.com/afewell-hh/neocloud-economics/issues/191) proposed examining its wiring workflow. No product is assigned any of the three cost or time profiles.
+Inventory both preparation and verification under every option. An installed tool may cover one of these steps already. No product here is scored or assumed to replace another.
 
 Documentation reviewed December 27, 2026. These are vendor descriptions, with no independent field validation for this fleet.
 
 - [NVIDIA HGX AI Factory architecture](https://docs.nvidia.com/reference-architectures/hgx-ai-factory/network-logical-architecture) supplies the reference design context. The [site snapshot](../../economy/releases/2026-12-21.1.json) identifies the 32-node case. No equipment price enters the calculation.
 - [NVIDIA Cumulus NetQ 4.15 topology checks](https://docs.nvidia.com/networking-ethernet-software/cumulus-netq-415/Validate-Operations/Validate-Network-Protocol-and-Service-Operations/) compare LLDP neighbor data with a supplied blueprint. Check link coverage, endpoint identifiers and entitlements if this is already installed. A check against a stale blueprint can miss a design error.
-- [Hedgehog installation guide](https://docs.hedgehog.cloud/latest/install-upgrade/install/) describes generating wiring and validating supplied configurations with hhfab. This is a candidate for a preparation trial. The guide is a rolling edition. Pin the actual release and verify hardware and support before a trial. Configuration validation and checking observed links answer different questions.
+- [Hedgehog installation guide](https://docs.hedgehog.cloud/latest/install-upgrade/install/) from the site sponsor describes generating wiring and validating supplied configurations with hhfab. The guide is a rolling edition. Pin the actual release and verify hardware and support before a trial. Configuration validation and checking observed links answer different questions.
 
 These documents establish neither compatibility between products nor measured labor savings. Seek independent evidence for any commercial comparison. No NVIDIA endorsement is implied.
 
