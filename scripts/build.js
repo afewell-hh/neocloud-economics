@@ -28,3 +28,5 @@ const services=core+'const STUDIES='+inline(decisions)+';const EDITIONS='+inline
 new (require('node:vm').Script)(services);
 fs.writeFileSync('dist/services.html',read('web/services.html')
   .replace('/*styles*/',()=>read('web/services.css')).replace('/*code*/',()=>services));
+
+fs.copyFileSync('web/blog.html','dist/blog.html');
