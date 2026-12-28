@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>How many nodes should you keep free? · NeoCloud Economics</title>
+<meta name="description" content="Pick a rental split for two months of equal GPU demand. See why the timing of hourly orders changes the value of a monthly contract.">
+<style>/*styles*/</style>
+</head>
+<body>
+<header><nav aria-label="NeoCloud Economics">
+<a class="brand" href="index.html"><svg viewBox="0 0 34 34" width="34" height="34" aria-hidden="true"><rect width="34" height="34" rx="8" fill="#173fff"/><path d="M6 23L13 11L20 23L27 11" stroke="white" fill="none" stroke-width="4"/></svg>NeoCloud <span>Economics</span></a>
+<div><a href="index.html#market">Market data</a><a href="index.html#sim">Simulator</a><a href="services.html">Services</a><a href="blog.html#hours">Blog</a></div>
+</nav></header>
+<main class="hourly">
+<article>
+<div class="kicker">Operator notes &nbsp; / &nbsp; 02 &nbsp; · &nbsp; <time datetime="2026-12-27">27 Dec 2026</time></div>
+<a class="next" href="blog.html#hours">← Which hours pay for the GPUs?</a>
+<h1>How many nodes should you keep free?</h1>
+<p class="lede">You have 32 nodes. Hourly customers want 14,600 node-hours this month. Before the month starts, you can rent out any number of nodes on exclusive monthly contracts. How many would you keep for hourly orders?</p>
+<section aria-labelledby="pick">
+<h2 id="pick">Same demand, two calendars</h2>
+<p>Each month has two 365-hour halves. Each node has eight GPUs. Monthly buyers pay $35,040 upfront for exclusive access during all 730 hours. Their jobs use 548 hours. Hourly buyers pay $9 per GPU-hour at month end. Requests you can’t serve expire.</p>
+<p>You spend $1 per GPU-hour assigned to a job. The 182 idle hours on each reserved node incur no such charge. Shared support costs $67,000 per month at every split. Which split leaves the most after those costs?</p>
+<div id="calendars">
+<section class="calendar">
+<h3>Month A · Early rush</h3>
+<p>32 nodes requested, then 8</p>
+<div class="bars" aria-hidden="true"><b style="height:100%"><span>32</span></b><b style="height:25%"><span>8</span></b><i hidden></i></div>
+<div class="axis"><span>First 365 hours</span><span>Last 365 hours</span></div>
+<div class="choice" hidden>
+<label for="rush">Hourly nodes in A <output for="rush"></output></label>
+<input id="rush" type="range" min="0" max="32" value="16">
+<small></small>
+</div>
+</section>
+<section class="calendar">
+<h3>Month B · Steady orders</h3>
+<p>20 nodes requested throughout</p>
+<div class="bars" aria-hidden="true"><b style="height:62.5%"><span>20</span></b><b style="height:62.5%"><span>20</span></b><i hidden></i></div>
+<div class="axis"><span>First 365 hours</span><span>Last 365 hours</span></div>
+<div class="choice" hidden>
+<label for="steady">Hourly nodes in B <output for="steady"></output></label>
+<input id="steady" type="range" min="0" max="32" value="16">
+<small></small>
+</div>
+</section>
+</div>
+</section>
+<details open id="answer">
+<summary>Compare the best splits</summary>
+<div id="scores" aria-live="polite"></div>
+<section class="reading">
+<h2>Eight hourly nodes in A, twenty in B</h2>
+<p>Keep 64 GPUs free for hourly orders in A and 160 in B. That leaves 24 nodes in A and 12 in B for monthly buyers.</p>
+<p>Both months average 20 requested nodes. But the ninth hourly node in A finds work for just 365 hours. In B, even the twentieth node can sell all 730 hours.</p>
+<h2>What does one more node earn?</h2>
+<p>A monthly buyer pays $35,040. Running eight GPUs for 548 hours costs $4,384, leaving <strong>$30,656 per node</strong>. You still owe the customer exclusive access for the remaining 182 hours.</p>
+<p>An hourly node earns 8 × ($9 − $1) = <strong>$64 per occupied hour</strong> after usage costs. Divide $30,656 by $64 and you get a tie at <strong>479 hours</strong>. An extra node needs 480 paid hours to do better on hourly rentals.</p>
+<p>That ninth node in A earns only $23,360 on hourly work. A monthly contract earns $7,296 more. In B, a fully booked hourly node earns $46,720, beating the monthly contract by $16,064.</p>
+<h2>What happens to the rejected orders?</h2>
+<p>In A, keeping eight nodes for hourly work leaves 24 requests unserved each hour of the rush. That’s <strong>8,760 rejected node-hours</strong>. The other 24 nodes are already committed. In B, twenty hourly nodes serve every request.</p>
+<p>After paying a shared $67,000 support bill once per month, the best splits leave <strong>$1,042,504 in A</strong> and <strong>$1,235,272 in B</strong>. This operating contribution still needs to cover hardware, financing, space and other fixed costs.</p>
+<p>Both splits bill the equivalent of 186,880 GPU-hours. Jobs receive 151,936 GPU-hours in A and 169,408 in B. These allocations tell you how much time customers received. Measuring how busy the chips were during that time requires workload telemetry.</p>
+<h2>When would you turn down the monthly contract?</h2>
+<p>Raise the price to $11.50 per GPU-hour and hold requests fixed. Even 365 hours now earn 365 × 8 × ($11.50 − $1) = $30,660. That beats a monthly contract by just $4 per node, enough to favor keeping all 32 hourly in A.</p>
+<p>Before acting on that narrow lead, check whether customers would still buy at the higher price. Also check whether turning orders away costs you renewals. This example assumes no penalty, no outages and enough monthly buyers for every node you offer.</p>
+<p><a href="index.html#portfolio">Try the contract portfolio calculator →</a> Choose Peak or Steady and change the hourly price or the monthly fee to test your own terms.</p>
+</section>
+</details>
+</article>
+<footer>Illustrative USD amounts · <a href="https://github.com/afewell-hh/neocloud-economics/blob/57ab5e40d8e912c5ad31fb71e1c08c920c9c7bab/docs/research/rental-mix.md">Read the rental mix study</a> · <a href="blog.html#hours">Operator notes</a></footer>
+</main>
+<script>
+const months = /*months*/[];
+const answer = document.getElementById('answer');
+const choices = [...document.querySelectorAll('.calendar')];
+const dollars = cents => '$' + (cents/100).toLocaleString('en-US');
+function compare() {
+  document.getElementById('scores').innerHTML = choices.map((card,i)=>{
+    const hourly = Number(card.querySelector('input').value);
+    const {rows,best} = months[i];
+    const {net,denied} = rows[32-hourly];
+    const line = card.querySelector('i');
+    line.style.bottom = (100*hourly/32) + '%';
+    line.hidden = false;
+    card.querySelector('output').textContent = hourly;
+    card.querySelector('small').textContent = (32-hourly)+' monthly · dashed line shows hourly capacity';
+    return `<section><h3>Month ${i?'B':'A'} · ${hourly} hourly</h3>
+      <strong>${dollars(net)}</strong> after support
+      <p>${net===best?'Best split':dollars(best-net)+' below the best split'} · ${(denied/8).toLocaleString('en-US')} node-hours turned away</p></section>`;
+  }).join('');
+}
+compare();
+for (const card of choices) {
+  card.querySelector('.choice').hidden = false;
+  card.querySelector('input').addEventListener('input',compare);
+}
+answer.open = false;
+answer.querySelector('summary').textContent = 'Check your choices and see the math';
+</script>
+</body>
+</html>
