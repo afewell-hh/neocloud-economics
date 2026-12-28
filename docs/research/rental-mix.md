@@ -55,6 +55,33 @@ all monthly, while $6.25 favors 24 commitments. Raising it from $11.49
 to $11.50 shifts the lead from 24 commitments to all hourly. These
 thresholds assume unchanged demand even when price changes.
 
+### How much does one hour of reserved work matter?
+
+Hold the hourly price at $11.50 per GPU-hour and change only the job
+hours on **each** monthly node. Its contribution before support is
+$35,040 − 8 × $1 × job hours. Under uneven demand, the ninth through
+32nd hourly nodes each earn 365 × 8 × ($11.50 − $1) = $30,660.
+The two uses tie at ($35,040 − $30,660) / $8 = **547.5 hours**.
+
+| Job hours per monthly node | Best monthly count, uneven | After support, uneven | Best monthly count, steady | After support, steady |
+|---:|---:|---:|---:|---:|
+| 547 | 24 | $1,159,496 | 12 | $1,527,368 |
+| 547.5 | 0 through 24 | $1,159,400 | 12 | $1,527,320 |
+| 548 | 0 | $1,159,400 | 12 | $1,527,272 |
+
+At the tie, each additional reservation up to 24 brings $35,040
+forward to the start of the month and displaces 365 hourly node-hours.
+The endpoints collect $0 or $840,960 upfront and reject 0 or 8,760
+node-hours respectively. The first eight hourly nodes each earn $61,320
+over 730 hours, so a 25th reservation loses money relative to keeping
+that node hourly. With steady demand twenty nodes earn that full amount
+and the remaining twelve have no hourly orders.
+
+The half-hour is an analytical boundary. The calculator accepts whole
+hours. The extra idle hour at 547 remains exclusive. The operator saves
+$8 in job costs per reservation and gains no resale capacity. This
+comparison holds demand fixed and says nothing about renewal behavior.
+
 ## A four-hour failure
 
 Fail the first node just before hourly dispatch at hour zero or 365.
