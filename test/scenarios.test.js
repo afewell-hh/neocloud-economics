@@ -2,7 +2,9 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const engine = require('../economy/model');
 const {book} = require('../scripts/catalog');
-const {scenarioKey,scenarioBook,evaluateSavedBid} = require('../web/scenarios');
+const {scenarioKey,scenarioBook:createBook,evaluateSavedBid,withScenarioLock,scenarioDraft} = require('../web/scenarios');
+// The in-memory store is single-writer. Exercise browser locks separately below.
+const scenarioBook=(storage,key,validate)=>createBook(storage,key,validate,undefined,(_,write)=>write());
 const key = scenarioKey(book,'model');
 const evaluate = x=>evaluateSavedBid(engine,book,x);
 const base = {
@@ -166,4 +168,74 @@ test('only the decimal correction can reopen compatible inputs without replacing
   const stale=store(),opened=scenarioBook(stale,now,evaluate);
   stale.setItem(prior,original);
   assert.throws(()=>opened.add('Stale',base),/another tab/);
+});
+
+test('a competing writer cannot acknowledge any library change while the first holds the lock',async()=>{
+  const storage=store(), initial=scenarioBook(storage,key,evaluate);
+  initial.add('Alpha',base);
+  const original=storage.getItem(key);
+  let release;
+  const locks={request:async(name,options,run)=>{
+    assert.equal(name,key);
+    assert.deepEqual(options,{ifAvailable:true});
+    if (release) return run(null);
+    await new Promise(resolve=>{release=resolve;});
+    return run({name});
+  }};
+  const open=()=>createBook(storage,key,evaluate,undefined,(key,write)=>withScenarioLock(key,write,locks));
+  const a=open(),b=open();
+  const pending=a.add('Beta',base);
+  const draft=scenarioDraft(key,'Delta',{...base,Aprice:610000},evaluate);
+  for (const action of [
+    ()=>b.add('Gamma',base),()=>b.copy(0),()=>b.remove(0),
+    ()=>b.update(0,{...base,Aprice:620000}),()=>b.restore(JSON.stringify(draft),()=>true)
+  ]) {
+    await assert.rejects(action(),/another tab/);
+    assert.equal(storage.getItem(key),original);
+    assert.deepEqual(b.items,initial.items);
+  }
+  release();
+  assert.equal(await pending,1);
+  assert.deepEqual(open().items.map(s=>s.name),['Alpha','Beta']);
+  assert.throws(()=>b.backup(),/another tab/);
+  assert.deepEqual(b.localCopy().scenarios,initial.items);
+  const recovered=scenarioBook(storage,key,evaluate);
+  assert.equal(recovered.restore(JSON.stringify(draft),()=>true).added,1);
+  assert.equal(recovered.items[2].values.Aprice,610000);
+});
+
+test('approval precedes lock acquisition and both prior and destination are checked inside it',async()=>{
+  const {priorInputKey}=require('../web/scenarios');
+  const now=scenarioKey(book,'e235bc3c31c8f8baaa5f4ef6d6f24e51512d48a3f8af18717196e65294fe2180');
+  const prior=priorInputKey(now);
+  for (const changed of [prior,now]) {
+    const storage=store(), old=scenarioBook(storage,prior,evaluate);
+    old.add('Alpha',base);
+    const original=storage.getItem(prior);
+    let approved=false;
+    const library=createBook(storage,now,evaluate,undefined,async(name,write)=>{
+      assert.equal(name,now);
+      assert.ok(approved);
+      storage.setItem(changed,'[]');
+      return write();
+    });
+    const file=JSON.stringify(scenarioDraft(now,'Beta',base,evaluate));
+    assert.equal(library.restore(file,()=>false),null);
+    await assert.rejects(library.restore(file,()=>{approved=true;return true;}),/another tab/);
+    assert.equal(storage.getItem(prior),changed===prior?'[]':original);
+    assert.equal(storage.getItem(now),changed===now?'[]':null);
+    assert.equal(library.items.length,1);
+  }
+});
+
+test('missing locks, rejected storage and failed readback never report a successful mutation',async()=>{
+  const storage=store();
+  const guard=(key,write)=>withScenarioLock(key,write,{request:async(name,options,run)=>run({name})});
+  const library=createBook(storage,key,evaluate,undefined,guard);
+  assert.throws(()=>withScenarioLock(key,()=>assert.fail(),null),/unavailable/);
+  storage.setItem=()=>{throw new DOMException('Full','QuotaExceededError');};
+  await assert.rejects(library.add('Missing',base),{name:'QuotaExceededError'});
+  storage.setItem=()=>{};
+  await assert.rejects(library.add('Dropped',base),/another tab/);
+  assert.deepEqual(library.items,[]);
 });

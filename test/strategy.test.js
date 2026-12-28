@@ -116,7 +116,7 @@ function scenarioStorage() {
  };
 }
 const library=(storage,id='network',edition=book,engineId='model')=>
- strategyLibrary(storage,engine,edition,engineId,id);
+ strategyLibrary(storage,engine,edition,engineId,id,(_,write)=>write());
 const handoffs=volume=>({...strategyDefaults('network'),volume,share:0,plan:1,planName:'License'});
 
 test('named strategy inputs and selected options survive edits and reopen per study and edition',()=>{
@@ -1005,4 +1005,23 @@ test('no reuse without consent, no sale of held nodes or unfinished hours',()=>{
  assert.ok(!fleetSchedule({qualified:0}).options.some(r=>r.name==='License'));
  for (const bad of [{rate:0.001},{rate:NaN},{demand:31.5},{spares:29}])
   assert.throws(()=>fleetSchedule({},bad));
+});
+
+test('a blocked study leaves other study libraries independent and its current plan recoverable',async()=>{
+ const {withScenarioLock,scenarioDraft}=require('../web/scenarios');
+ const storage=scenarioStorage();
+ const blocked='strategy-v1-network-'+book.version+'-model';
+ const locks={request:async(name,options,run)=>run(name===blocked?null:{name})};
+ const open=id=>strategyLibrary(storage,engine,book,'model',id,(key,write)=>withScenarioLock(key,write,locks));
+ const first=open('network'),second=open('setup');
+ const values=handoffs(12);
+ await assert.rejects(first.add('Trial',values),/another tab/);
+ assert.deepEqual(first.items,[]);
+ const plan=strategyComparison(engine,book,'setup',strategyDefaults('setup'),false).rows[0].name;
+ assert.equal(await second.add('Other',{...strategyDefaults('setup'),plan:0,planName:plan}),0);
+ const file=scenarioDraft(blocked,'Current inputs',values,()=>{});
+ const recovered=library(storage);
+ recovered.restore(JSON.stringify(file),()=>true);
+ assert.deepEqual(recovered.items,[{name:'Recovered inputs',values}]);
+ assert.deepEqual(library(storage,'setup').items,second.items);
 });
