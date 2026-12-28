@@ -62,6 +62,23 @@ for (const [options,expected] of [
 ]) {
   assert.deepEqual(scan(options).winners,expected);
 }
+// No outages. Adjust only job expense from the 548-hour dispatch.
+// This keeps the analytical half-hour out of the hourly simulation.
+for (const [peak,quiet,totals] of [
+  [32,8,[1159496,1159400,1159400]],
+  [20,20,[1527368,1527320,1527272]]
+]) {
+  const base=scan({price:11.50,peak,quiet}).rows;
+  for (const [i,jobs] of [547,547.5,548].entries()) {
+    const values=base.map(r=>r.contribution+(used-jobs)*gpus*r.reserved);
+    const best=Math.max(...values);
+    const top=base.filter(r=>values[r.reserved]===best);
+    const expected=peak===20?[12]:jobs===547.5?Array.from({length:25},(_,n)=>n):[jobs===547?24:0];
+    assert.equal(best,totals[i]);
+    assert.deepEqual(top.map(r=>r.reserved),expected);
+    for (const r of top) assert.equal(r.refused,peak===20?0:busy*r.reserved);
+  }
+}
 const outage=[month(24,{start:0}),month(24,{start:365}),
   month(24,{start:0,replace:false}),month(32,{start:0}),month(0,{start:0})];
 console.table(outage);
