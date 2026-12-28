@@ -656,3 +656,41 @@ dialog:has(#replay.paired) { width:min(800px,96vw) }
 #fqEffect .label {color:var(--blue)}
 #fqEffect p {margin-bottom:0}
 @media(max-width:650px){#fqInputs{grid-template-columns:1fr}#fqEffect .row{flex-wrap:wrap}}
+
+/* IT reservation comparison */
+#cp {max-width:1020px;margin:auto;overflow-wrap:anywhere}
+#cpShared,#cpOffers,.cpFields {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+#cpShared {margin:20px 0 14px;align-items:center}
+#cpShared p {margin-bottom:0;font-size:15px}
+#cpShared small {grid-column:1/-1;border-top:1px solid var(--rule);padding-top:10px}
+#cpOffers .card {margin:0;min-width:0}
+#cpOffers h2 {margin-bottom:15px}
+.cpFields label {display:grid;align-content:end;font-size:14px;gap:4px}
+.cpFields input {width:100%;min-width:0;font-size:16px}
+.cpFields input[aria-invalid=true] {border-color:var(--down)}
+.cpResult {margin-top:18px;border-top:1px solid var(--rule);padding-top:14px}
+.cpTrack {display:flex;height:16px;background:#edf1f7;border-radius:5px;overflow:hidden;margin:10px 0 5px}
+.cpServers {background:var(--blue)}
+.cpOther {background:#23b899}
+.cpShort {background:repeating-linear-gradient(120deg,#ac3d17 0 3px,#ffceaf 3px 6px)}
+.cpResult small {margin-bottom:14px}
+#cp .row b {white-space:normal}
+#cpDifference {background:var(--navy);color:white;padding:22px;border-radius:15px;margin:16px 0}
+#cpDifference .label {color:#90ceff;margin-bottom:6px}
+#cpDifference p {color:#d5e8ff}
+#cpDifference .scroll {max-height:none;background:white;color:var(--ink);border-radius:10px;margin-top:14px}
+#cpDifference table {min-width:660px;width:100%}
+#cpDifference caption {padding:12px;text-align:left;font-weight:600}
+#cpDifference tbody th {text-transform:none;letter-spacing:normal;font:inherit;text-align:left}
+#cpDifference tr:nth-child(5),#cpDifference tbody tr:last-child {background:#edf4ff;font-weight:650}
+@media(max-width:800px){#cpShared,#cpOffers{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:480px){#cp .card,#cpDifference{padding:14px}.cpFields{gap:10px}#cp .row{flex-wrap:wrap}}
+.cpMobile {display:none}
+@media(max-width:760px){
+  #cpDifference .scroll {display:none}
+  .cpMobile {display:block;background:white;color:var(--ink);border-radius:10px;overflow:hidden;font-size:14px}
+  .cpMobile h3 {background:#edf4ff;padding:8px 12px;font-size:14px}
+  .cpMobile dl {display:grid;grid-template-columns:auto minmax(0,1fr);gap:3px 8px;margin:0;padding:8px 12px}
+  .cpMobile dd {margin:0;text-align:right}
+  .cpMobile dl :nth-last-child(-n+2) {font-weight:700}
+}
