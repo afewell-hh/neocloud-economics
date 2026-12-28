@@ -6,6 +6,67 @@ function priorInputKey(key) {
   const prior=edition+'5ed20dfc4dfe8343da874d6ec09cdc5b3f31359c8b874dbbe74aa59638f4c9c2';
   return key.endsWith(current)?key.slice(0,-current.length)+prior:null;
 }
+// Only the active simulator uses this record. Keep the raw source for a
+// byte-for-byte comparison, including when a prior edition supplied the inputs.
+function simulatorSave(engine,book,key,storage,locks) {
+  const previous=priorInputKey(key);
+  const initial={v:{},f:null,m:0,kind:'wholesale',d:0};
+  let source=key, raw=null, status='saved';
+  const read=()=>{
+    const current=storage().getItem(key);
+    if(current===null && previous) {
+      const older=storage().getItem(previous);
+      if(older!==null)return {source:previous,raw:older};
+    }
+    return {source:key,raw:current};
+  };
+  function valid(record) {
+    if(!exactFields(record,Object.keys(initial)))return false;
+    const {v,f,m,kind,d}=record;
+    if(!v || typeof v!=='object' || Array.isArray(v) ||
+       !Number.isInteger(m) || m<0 || m>36 || !Number.isInteger(d) || d>m)return false;
+    const params=engine.params(book,v);
+    if(f===null)return m===0 && kind==='wholesale' && d===0;
+    if(typeof f!=='string' || !Object.hasOwn(engine.fabrics,f))return false;
+    if(kind==='wholesale')return d===0;
+    if(kind!=='buy' && kind!=='build')return false;
+    engine.project(params,f,kind,d); // validates the transition month and lead time
+    return true;
+  }
+  let state=initial;
+  try { ({source,raw}=read()); } catch { status='temporary'; }
+  if(raw!==null) {
+    try {
+      const record=JSON.parse(raw);
+      if(valid(record))state=record;
+      else status='unreadable';
+    } catch { status='unreadable'; }
+  }
+  function check() {
+    if(status!=='saved')return;
+    try {
+      const now=read();
+      if(now.source!==source || now.raw!==raw)status='conflict';
+    } catch { status='temporary'; }
+  }
+  async function save(next) {
+    if(status==='saved') {
+      try {
+        // Serialize cooperating tabs. Without a lock, keep edits in memory.
+        await locks().request(key,()=>{
+          check();
+          if(status!=='saved')return;
+          const value=JSON.stringify(next);
+          storage().setItem(key,value);
+          source=key;
+          raw=value;
+        });
+      } catch { status='temporary'; }
+    }
+    return status!=='conflict';
+  }
+  return {state,save,check,get status(){return status;},get backup(){return {source,raw};}};
+}
 // Bump the schema when procurement assumptions change independently of the engine.
 const scenarioKey = (book,engineId)=>'procurement-v1-'+book.version+'-'+engineId;
 const backupLimit = 16*1024*1024;
@@ -386,4 +447,4 @@ function setupProcurementScenarios(get,update) {
   list();
   return refresh;
 }
-if (typeof module!=='undefined') module.exports = {priorInputKey,scenarioKey,scenarioBook,evaluateSavedBid,savedBidPaths};
+if (typeof module!=='undefined') module.exports = {simulatorSave,priorInputKey,scenarioKey,scenarioBook,evaluateSavedBid,savedBidPaths};
