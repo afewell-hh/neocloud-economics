@@ -255,7 +255,7 @@ function showProcurement() {
   <div class="head">
     <div class="label">Procurement &nbsp; / &nbsp; ${nodes} HGX B300 servers &nbsp; / &nbsp; USD</div>
     <h1>Which server offer leads?</h1>
-    <p>Compare project NPV over ${E.months} months at a ${hurdle}% annual return target. Select a decision to edit its assumptions.</p>
+    <p>Compare project NPV over ${E.months} months at a ${hurdle}% annual return target. These rankings assume rent starts when servers are ready. Check any promise to supply customers earlier, including substitute capacity or credits.</p>
   </div>
   <section id="bidOverview" aria-label="Procurement decisions" tabindex="-1"></section>
   <details class="panel" id="bidLibrary">

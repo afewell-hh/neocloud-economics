@@ -114,7 +114,7 @@ function openSupplierReplay(items,selected=0) {
   }
   pop('Supplier simulator',`
     <div id="replay">
-      <small>Your company and saved inputs stay unchanged.</small>
+      <small>Your company and saved inputs stay unchanged. Cash balances and lead changes exclude substitute rentals and customer credits. Supplier credits follow the saved terms.</small>
       <button class="link" id="compareRuns" aria-pressed="false">Compare two runs</button>
       <div class="runSelectors">
         <div role="group" aria-label="Run 1">

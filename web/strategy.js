@@ -82,7 +82,7 @@ const serviceStudies = {
  },
  spares:{
   title:'Spare capacity',paper:'spare-capacity',question:'How many hot spares meet the recovery deadline?',
-  note:'In months 3–36, two tenants each lose a node twice per month. A pair means both tenants lose one at once. Replacement takes 4 hours. Without a spare or guaranteed partner slot, repair takes 24 hours. Test the worst overlap your contract must cover.',
+  note:'In months 3–36, two tenants each lose a node twice per month. A pair means both tenants lose one at once. Replacement takes 4 hours. Without a spare or guaranteed partner slot, repair takes 24 hours. Test the worst overlap your contract must cover. Each spare displaces wholesale rent here. In an hourly pool, check which orders would actually go unfilled.',
   terms:'Each tenant rents eight nodes. From month 3, reserve zero, one shared or two dedicated nodes from the 32 installed. Each spare loses one node’s rent and saves only above-idle power. Use local stock first, then guaranteed slots at a flat fee per dispatch. Repair alone bypasses both. With zero partner slots, on demand is unavailable and its reference cost equals repair alone. Replenish between groups and alternate priority across pairs. Rent continues. Credit all outage hours, capped per tenant per month. No retainer or additional setup cost. Rank only plans meeting the deadline, including equality.',
   fields:{
    volume:['Simultaneous pairs / month',1,0,2,1],slots:['Guaranteed partner slots',2,0,2,1],
@@ -140,7 +140,7 @@ const serviceStudies = {
  },
  scheduling:{
   title:'GPU scheduling',paper:'scheduling',question:'Which jobs fit before the cluster must return?',
-  note:'A customer reserves 32 GPUs and leaves them idle for 160 hours a month. Test whether extra jobs can finish before each guaranteed start. The example assumes explicit permission and tested runtimes. Neither follows from idle capacity alone.',
+  note:'A customer reserves 32 GPUs and leaves them idle for 160 hours a month. Test whether extra jobs can finish before each guaranteed start. The example assumes explicit permission and tested runtimes. Neither follows from idle capacity alone. The dedicated baseline leaves gaps idle. If hourly buyers could use them, compare job earnings with the margin those rentals would earn.',
   terms:'From month 9, replace four nodes of wholesale rent with $120,000 monthly. The primary customer uses all 32 GPUs for 570 hours. Hold the remaining 160 hours idle unless the customer releases them without early recall. Each month starts with independent jobs ready to run. Pack the earliest windows first, filling each physical GPU before opening another. Use the same runtime for a partial batch. Reserve the final return interval on every used window for all 32 GPUs. Count physical GPU power once, including return. No carryover, interrupted jobs or resale of unfinished work. Charge setup in month 3 and monthly costs plus the rent reduction in months 9–36. The license and build options both use fractional scheduling. Only use concurrency and time bounds verified for the same output, isolation and return requirements. Ineligible paths show costs if purchased despite the restriction. Break-even fees cover all incremental costs at the displayed job count. The rent limit is the largest total monthly concession that matches or beats dedicated NPV at the current fee, capped at full rent. A dash means no applicable threshold.',
   fields:{
    permission:['Customer release',1,0,1,1,['No reuse allowed','Explicit release']],

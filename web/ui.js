@@ -257,14 +257,14 @@ function operate(){
  if(state.kind!=='wholesale'&&!end)prompt=m<=state.d+r.sw.lead?'Wholesale rentals continue. Managed service starts in month '+(state.d+r.sw.lead+1)+'.':'The team now manages the entire fleet. Track whether the new pricing covers staffing and licensing.';
  let plans='';
  if(state.kind==='wholesale'&&m>r.q.delay&&!end){
-   plans=`<h2>Should you move upmarket?</h2><p>Customers want a managed cloud. Compare each option against staying wholesale for the remaining term. Only one service can use the fleet at a time.</p>
+   plans=`<h2>Should you move upmarket?</h2><p>This example assumes every node can switch when the platform launches. Check rental end dates first. A full switch ends all wholesale rent, even on nodes without managed customers.</p>
    <div class="stack">${['wholesale','buy','build'].map((k,i)=>{
      const opt=E.platform(v,k);
      if(m+opt.lead>=36&&i)return '<div class="card"><h3>'+(i===1?'License':'Build')+'</h3><p>Too late to launch in this term.</p></div>';
      const x=E.project(v,state.f,k,m),diff=x.profit-r.profit;
      return `<div class="card"><h3>${['Stay wholesale','License software','Build in-house'][i]}</h3>
        <p>${i?'Wholesale continues for '+opt.lead+' months. Then sell '+v.managedFill+'% at '+usd(x.rows[m+opt.lead].rate,2)+'/GPU-hour.':'Keep renting bare servers at '+v.fill+'% sell-through. No extra platform expense.'}</p>
-       ${row('Spend now',usd(opt.fee))+row('Extra monthly cost',usd(opt.monthly))+row('36-month profit',short(x.profit),tone(x.profit))+row('Change vs wholesale',short(diff),tone(diff))}
+       ${row('Spend now',usd(opt.fee))+row('Extra monthly cost',usd(opt.monthly))+row('36-month profit',short(x.profit),tone(x.profit))+row('Profit change vs wholesale',short(diff),tone(diff))}
        <div class="actions">${button(i?'fund:'+k:'advance:1',i?(x.feasible?'Fund '+(i===1?'license':'development'):'Funding shortfall'):'Run one more month',i?'alt':'',!x.feasible)}</div></div>`;
    }).join('')}</div>`;
  }
