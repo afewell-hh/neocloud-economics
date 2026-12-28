@@ -43,15 +43,18 @@
     </label>
     <label>Job qualification
       <select id="qualification">
-        <option value="shared">Sharing validated</option>
+        <option value="shared">Whole or shared</option>
         <option value="whole">Whole GPU only</option>
       </select>
     </label>
   </div>
   <div id="returnResult" aria-live="polite" aria-atomic="true">
     <p id="capacity"></p>
-    <div class="track" aria-hidden="true"></div>
-    <div class="trackKey"><span>Batch time</span><span id="slack"></span><span id="handoff"></span></div>
+    <div id="batchDiagram">
+      <div class="track" aria-hidden="true"></div>
+      <div class="trackKey"><span>Batch time</span><span id="slack"></span><span id="handoff"></span></div>
+    </div>
+    <div class="kicker">Best permitted plan</div>
     <div id="allocation"></div>
     <div class="returnNumbers">
       <div>36-month NPV vs idle<strong id="added"></strong></div>
@@ -74,10 +77,10 @@
 <p>Forty four-hour windows give you the same 160 hours each month. After an hour for return, even a four-hour job cannot finish. With permission, three rental nodes can still sell 2,880 GPU-hours per month. Otherwise, leave them idle.</p>
 <details class="returnTerms">
 <summary>Check the costs and assumptions</summary>
-<p>Keep each node in the same pool for every window. Compare the best permitted assignment with leaving all released time idle and with the best permitted use of a single service, including idle. Differences use unrounded values. The primary rent stays unchanged. Only used windows incur a return cost. Assume no early recall, interruption, carryover or resale of time inside a job pool. The other 28 nodes serve 28 of 31 simultaneous hourly requests first.</p>
+<p>Keep each node in the same pool for every window. Compare the best permitted assignment with leaving all released time idle and with the best permitted use of a single service, including idle. Differences use unrounded values. The primary rent stays unchanged. Only used windows incur a return cost. Assume no early recall, interruption, carryover or resale of time inside a job pool. Hourly buyers request 31 nodes at once. The rest of the fleet can supply 28, leaving demand for up to three of the four released nodes.</p>
 <ul>
 <li>Hourly work earns $3 per GPU-hour. Scheduled work earns $12 per completed job after job-specific expenses.</li>
-<li>A whole-GPU job takes four hours. The whole-GPU option costs $12,000 upfront and $1,500 per month. With validated sharing, two jobs take five hours together. Licensing costs $36,000 plus $3,000 monthly. Building costs $100,000 plus $1,200 monthly.</li>
+<li>A whole-GPU job takes four hours. The whole-GPU option costs $12,000 upfront and $1,500 per month. When sharing is validated, the operator can also run two jobs together in five hours. Whole-GPU jobs remain an option. Licensing costs $36,000 plus $3,000 monthly. Building costs $100,000 plus $1,200 monthly.</li>
 <li>Fill the earliest windows first. Count each working GPU once and include return time for all nodes in each pool that worked in that window. Extra power costs about $0.15341 per GPU-hour.</li>
 <li>Charge one setup fee at month 3 close and one operating fee per month per scheduler, regardless of node count. Settle all additional sales, power and operating fees at month-end in months 9–36. Discount at 12% effective annual. Existing support and idle power continue. No rent reduction or additional support cost is assumed.</li>
 </ul>
@@ -131,7 +134,14 @@ function update(){
   const [h,j,done,npv,title]=options[0];
   const single=options.find(([hourly,jobs])=>!hourly||!jobs);
   const sold=h*8*windows*Math.floor(usable/60);
-  el('capacity').textContent='Per window · '+usable+' usable minutes · '+batches+' complete '+duration/60+'-hour batches or '+Math.floor(usable/60)+' whole rental hours.';
+  const showJobs=allowed!=='none' && allowed!=='rent';
+  el('batchDiagram').hidden=!showJobs;
+  const capacity=[];
+  if(showJobs) capacity.push(batches+' complete '+duration/60+'-hour batches per GPU');
+  if(allowed!=='none' && allowed!=='jobs') capacity.push(Math.floor(usable/60)+' whole rental hours');
+  el('capacity').textContent=capacity.length
+    ? 'Window capacity · '+usable+' usable minutes · '+capacity.join(' or ')+'.'
+    : 'No reuse permitted. Keep all four nodes available for the primary customer.';
   el('slack').textContent=(usable-batches*duration)+' min left over';
   el('handoff').textContent=minutes+' min return';
   const strip=lab.querySelector('.track');
@@ -153,7 +163,7 @@ function update(){
   const second=options[1];
   el('alternate').textContent=second
     ? count(done)+' jobs and '+count(sold)+' hourly GPU-hours per month. Next best category · '+second[4]+' trails by '+usd(npv-second[3])+'.'
-    : 'The reservation stays exclusive. No other use is permitted or fits the deadline.';
+    : 'No additional sales or setup costs.';
 }
 lab.addEventListener('change',update);
 update();

@@ -80,3 +80,4 @@ footer{margin-top:40px;border-top:1px solid #d8dfef;padding-top:20px}
 .trackKey span::before{content:"";display:inline-block;width:10px;height:10px;margin-right:6px;background:#173fff;border-radius:2px}
 #slack::before{background:#e6ebf6;box-shadow:inset 0 0 0 1px #bcc8e0}
 #handoff::before{background:#ae461d}
+#capacity{margin-bottom:14px}
