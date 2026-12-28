@@ -34,7 +34,7 @@ const calendars=[{first:32,second:8},{first:20,second:20}].map(demand=>{
   const {rows,best}=portfolioMonth({...demand,rent:35040,rate:9,used:548,support:67000,start:-1});
   return {best,rows:rows.map(({net,denied})=>({net,denied}))};
 });
-for (const page of ['blog','blog-hourly']) {
+for (const page of ['blog','blog-hourly','blog-return']) {
   const article=read('web/'+page+'.html').replace('/*styles*/',()=>read('web/blog.css'))
     .replace('/*months*/[]',()=>inline(calendars));
   fs.writeFileSync('dist/'+page+'.html',article);
