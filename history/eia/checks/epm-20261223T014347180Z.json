@@ -1,0 +1,9 @@
+{
+  "id": "epm-20261223T014347180Z",
+  "capturedAt": "2026-12-23T01:43:47.180Z",
+  "adapter": "html-v1",
+  "url": "https://www.eia.gov/electricity/monthly/epm_table_grapher.php?t=epmt_5_6_a",
+  "status": "unavailable",
+  "reason": "http",
+  "values": null
+}
