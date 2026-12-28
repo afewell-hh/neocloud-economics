@@ -132,3 +132,14 @@ test('no threshold when the maximum allowed rent falls short',()=>{
  const point={server:600000,energy:.1007,fill:85};
  for(const k of ['npv','profit'])assert.equal(stressThreshold(engine,capped,'sx',point,k),null);
 });
+
+test('the fully booked example reconciles billed, idle and denied GPU-hours',()=>{
+ const ui=require('node:fs').readFileSync(require.resolve('../web/ui'),'utf8');
+ const billed=32*8*730, idle=24*8*(730-548), denied=(32-8)*8*365;
+ const delivered=24*8*548+8*8*730;
+ assert.equal(billed,delivered+idle);
+ for(const [label,hours] of [['Billed GPU-hours (100%)',billed],['GPU-hours delivered',delivered],
+   ['Reserved but idle',idle],['GPU-hours turned away',denied]]) {
+   assert.ok(ui.includes(`row('${label}','${hours.toLocaleString('en-US')}')`));
+ }
+});

@@ -100,8 +100,9 @@
         <button data-fill="95">95% billed</button><button data-fill="95" data-gap="yes">95% + gap</button>
       </div>
       <label for="fill" class="row"><span id="fillLabel">Managed hours billed</span> <output id="share" for="fill"></output></label>
-      <input type="range" id="fill" step="1">
+      <input type="range" id="fill" step="1" aria-describedby="fillHelp">
       <div class="row ends"><span>0%</span><span>100%</span></div>
+      <small id="fillHelp">The billed share drives sales and power above idle. If customers pay for unused hours, check their actual usage before estimating electricity costs.</small>
       <label class="option"><input type="checkbox" id="gradual" aria-controls="growthFields"> Gradual sales ramp</label>
       <div id="growthFields" hidden>
         <label for="opening" class="row"><span id="openingLabel">Billed at launch</span> <output id="first" for="opening"></output></label>

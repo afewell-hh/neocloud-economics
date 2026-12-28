@@ -120,3 +120,15 @@ test('replay distinct price vintages in dollars per kWh without changing the rel
   assert.deepEqual(E.params(book),original);
   assert.equal(reviewDate({checked:'2026-12-21',reviewDays:14}),'2027-01-04');
 });
+
+test('billed share changes energy above idle even when the managed price is zero', () => {
+  const paths = share => compareServices(E,book,'sx',0,share,false).paths;
+  const idle = paths(0), full = paths(100);
+  const p = E.params(book,{});
+  for (const i of [1,2]) {
+    const months = E.months-full[i].launch+1;
+    close(full[i].received,idle[i].received);
+    close(full[i].costs.Electricity-idle[i].costs.Electricity,
+      months*E.hours*p.nodes*p.power*(1-p.idle/100)*p.pue*p.energy);
+  }
+});

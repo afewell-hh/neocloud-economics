@@ -165,9 +165,12 @@ function fields(first){
  const item=byId(first);
  const ordered=inputs.filter(edit).sort((a,b)=>Number(b.id===first)-Number(a.id===first));
  const order=[...new Set(ordered.map(x=>x.group))];
+ const usageHint=g=>g===byId('fill').group
+   ? '<p class="sub">Use sell-through when billed hours track GPU activity. Each percentage drives both rental revenue and power above idle. A monthly minimum can raise the bill without increasing activity.</p>'
+   : '';
  const field=x=>`<label>${esc(x.label)}<input type="number" step="${['people','months'].includes(x.unit)?1:'any'}" min="${x.min}" max="${x.max}" name="${x.id}" required value="${p()[x.id]}" ${state.f?'disabled':''}><small>${esc(x.unit)} · ${x.kind}</small></label>`;
  pop(state.f?'Locked investment assumptions':'Test your assumptions',`<p>${state.f?'This company uses frozen inputs. Start another run to change them.':'Change the simulation without changing source data. Enter a net quote with zero extra discount.'}</p>
- <form id="settings">${order.map((g,i)=>`<details ${(i===0||g===item?.group)?'open':''}><summary>${g}</summary><div class="formgrid">${ordered.filter(x=>x.group===g).map(field).join('')}</div></details>`).join('')}
+ <form id="settings">${order.map((g,i)=>`<details ${(i===0||g===item?.group)?'open':''}><summary>${g}</summary>${usageHint(g)}<div class="formgrid">${ordered.filter(x=>x.group===g).map(field).join('')}</div></details>`).join('')}
  <p role="alert" id="error"></p>${state.f?'':'<button class="wide">Apply to simulation</button>'+button('defaults','Restore reference values','link wide')}</form>`);
 }
 function numbers(r){
@@ -209,6 +212,10 @@ function compare(){
  <div class="actions">${button('edit:server','Edit prices and financing') + button('edit:capacity','Size the facility','alt') +button('edit:reserved','Set rental terms','alt')}<a class="alt" href="#procurement">Compare server offers</a>${supplierButton()+portfolioLink}</div>
  <div class="stats">${stat('Net server cost',short(q.servers),v.discount+'% purchase discount')+stat('IT capacity',fmt(v.capacity)+' kW',fmt(q.peak)+' kW design demand')+stat('Wholesale price',usd(v.reserved*(1-v.haircut/100),2),v.fill+'% of hours sold')+stat('Financing',v.debt+'% debt',v.apr+'% annual interest')}</div>
  ${v.capacity<q.peak?'<div class="warn">Reserve at least '+q.peak+' kW of IT capacity to continue.</div>':''}
+ ${fold('How can a fully booked fleet have idle GPUs?',`<p>The simulator uses one billed share at a time to estimate both rent and power above idle. For mixed contracts, check when customers need the nodes and whether you can reassign them.</p>
+ <p>Imagine 32 nodes with eight GPUs each for 730 hours. Monthly customers reserve 24 nodes exclusively and use each for the first 548 hours. Hourly customers request 32 nodes for the first 365 hours and eight for the next 365. All eight available nodes sell every hour.</p>
+ ${row('Billed GPU-hours (100%)','186,880')+row('GPU-hours delivered','151,936')+row('Reserved but idle','34,944')+row('GPU-hours turned away','70,080')}
+ <p>At peak demand, hourly customers need 24 more nodes than are available. The reserved nodes sit idle later, when those requests have expired. Count rejected requests as potential demand. A sale still depends on price and timing.</p>`)}
  <h2>Choose a compute network</h2><p>Compare the entire project on the same wholesale terms. Review each offer before committing capital.</p>
  <div class="stack">${Object.entries(E.fabrics).map(([k,f])=>{
    const r=E.project(v,k),a=r.q;
