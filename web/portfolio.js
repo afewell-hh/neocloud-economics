@@ -4,7 +4,7 @@ const portfolioFields={
   rate:['$/GPU-hour',9,100,.01],
   first:['First 365 h · nodes requested',32,64],
   second:['Last 365 h · nodes requested',8,64],
-  used:['Hours used per reserved node',548,730],
+  used:['Job hours per monthly node',548,730],
   support:['Shared support $ / month',67000,5000000],
   duration:['Outage length (hours)',4,365],
   threshold:['Missed hours limit (% of month)',.5,100,.01],
@@ -99,7 +99,7 @@ function showPortfolio(){
         <tbody id="mixTable"></tbody></table></div></details>
     </div>
     ${fold('How this synthetic month works',`<p>Assume enough monthly buyers for any split. Collect their rent upfront. Each exclusive reservation lasts 730 hours. Hourly jobs last one hour and pay only for delivered time at month end. Unfilled orders expire. The two groups never switch products.</p>
-    <p>Pay $1 per allocated GPU-hour plus the shared support budget at close. Activity on the hardware is unknown. Subtract future credits from contribution today and apply them to the next invoice. This comparison excludes common fleet costs, setup, financing, depreciation and taxes. It cannot establish project profit or NPV.</p>
+    <p>Pay $1 per allocated GPU-hour plus the shared support budget at close. Hardware activity is unknown. This exercise does not model electricity separately. Subtract future credits from contribution today and apply them to the next invoice. This comparison excludes common fleet costs, setup, financing, depreciation and taxes. It cannot establish project profit or NPV.</p>
     <p>The first reserved node fails, or an hourly node if all are hourly. Before accepting new jobs, an immediate substitute can take over requested work from the hourly pool. Assume compatible nodes and no restart delay. Missed requested hours on the affected reservation are divided by 730. Assume a valid claim and full use of the credit.</p>
     <p>All prices, customer behavior and service terms are hypothetical. Changes stay on this page and leave your saved simulation untouched.</p>`)}
   </div>`;
@@ -112,7 +112,7 @@ function showPortfolio(){
     slider.setAttribute('aria-valuetext',`${n} monthly and ${32-n} hourly nodes`);
     el('mixSelected').innerHTML=`<div class="mix-tiles" aria-hidden="true">${scan.rows.slice(1).map((_,i)=>`<i class="${i<n?'dedicated':''}"></i>`).join('')}</div>
       <div class="line"><b class="mix-monthly">● ${n} monthly</b><b class="mix-hourly">● ${32-n} hourly</b></div>
-      ${row('Contribution',cash(r.net))}<small>${gap?cash(gap)+' below the best split':'Highest contribution'}${n<32?' · Change from one more commitment '+cash(scan.rows[n+1].net-r.net):''}</small>`;
+      ${row('Contribution',cash(r.net))}<small>${gap?cash(gap)+' below the best split at these prices':'Highest contribution'}${n<32?' · Change from one more commitment '+cash(scan.rows[n+1].net-r.net):''}</small>`;
     const low=Math.min(...scan.rows.map(a=>a.net)),range=scan.best-low;
     const x=i=>10+i*20,y=a=>range?150-138*(a.net-low)/range:80;
     const points=scan.rows.map(a=>x(a.n)+','+y(a)).join(' ');
@@ -127,6 +127,8 @@ function showPortfolio(){
     const delta=r.net-base.rows[n].net;
     el('mixLedger').innerHTML=`<div class="card"><h3>Cash timing</h3>
       ${row('Upfront rent',cash(r.opening))+row('Hourly sales',cash(r.receipts))+row('Usage expense',cash(-100*r.allocated))+row('Shared support',cash(-100*v.support))+row('Net at close¹',cash(r.closing))+row('Next invoice credit',cash(-r.credit))}
+      <p>Per monthly node before outages, 730 billed hours cover ${fmt(v.used)} job hours and ${fmt(730-v.used)} exclusive idle hours. Usage expense is ${fmt(v.used)} × 8 GPUs × $1 = ${cash(v.used*8*100)}.</p>
+      <small>Fleet usage includes hourly jobs, counts replacement work once and excludes missed jobs. <a href="blog-hourly.html">Compare the value of the next hourly sale</a>.</small>
       <small>¹ Hourly sales less usage and support. Add upfront rent and deduct the credit for contribution.</small></div>
       <div class="card"><h3>Capacity · GPU-hours</h3>
       ${row('Billed equivalents',fmt(r.billed))+row('Allocated to jobs',fmt(r.allocated))+row('Exclusive idle',fmt(r.idle))+row('Free after dispatch',fmt(r.free))+row('Offline',fmt(r.down))}

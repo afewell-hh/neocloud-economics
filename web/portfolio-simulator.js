@@ -3,7 +3,7 @@ const PortfolioSimulator=(()=>{
   const engine=typeof module==='undefined'?PortfolioEconomics:require('../economy/portfolio');
   const fields={
     reserved:['Monthly nodes',24,32],
-    used:['Hours used per monthly node',548,730],
+    used:['Job hours per monthly node',548,730],
     rent:['Monthly $ / node',35040,200000],
     rate:['Hourly $ / GPU-hour',9,100,.01],
     load:['Above-idle load (%)',100,100],
@@ -118,8 +118,9 @@ const PortfolioSimulator=(()=>{
         ${row('Monthly rent',amount(l?.upfront??0))+row('Hourly sales',amount(l?.hourly??0))+row('Credit earned',amount(l?.credit??0))+row('Revenue',amount(a.sales))+row('Credit settled',amount(a.creditPaid))}
         <small>${l?fmt(l.moved)+' GPU-hours replaced · '+fmt(l.missed)+' reserved GPU-hours missed':'Sales start in month '+(result.q.delay+1)}</small></div>
         <div class="card"><h3>Operating result</h3>
+        ${l?row('Usage · $1 per allocated GPU-hour',amount(l.variable))+row('Extra support',amount(l.support)):''}
         ${row('Electricity',amount(a.energy))+row('All operating costs',amount(a.op))+row('Depreciation',amount(a.depreciation))+row('Interest',amount(a.int))+row('Pre-tax profit',amount(a.profit),tone(a.profit))}
-        <small>${fmt(a.kw,1)} kW average site draw. Operating costs include electricity.</small></div>
+        <small>${fmt(a.kw,1)} kW average site draw. Idle equipment still draws power. The total includes the costs shown above plus other fleet operating expenses.</small></div>
         <div class="card"><h3>Cash and value</h3>
         ${row('Opening receipts',amount(a.opening))+row('Closing receipts',amount(a.closing))+row('Cash change',amount(a.net))+row('Ending cash',amount(a.cash))+row('Discounted flow',amount(a.discountedFlow))}
         <small>Receipts reflect settled credits. Cash change includes expenses, debt payments and any resale.</small></div>`;
