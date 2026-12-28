@@ -2,7 +2,7 @@
 
 **Ask for two prices on the same switch design before changing hardware.** Price the approved original optics, then an explicitly supported alternative on the same routes. Repeat on the competing fabric. This separates a chassis decision from an optics purchasing decision.
 
-In one seller's examples, the NVIDIA SN5600 costs $11,251 more per switch than a 64-port open-network alternative. Across 12 switches that is $135,012. A $440 difference per switch-side transceiver adds up to $337,920 across 768 modules. A fabric that accepts the same optics as its competitor gets no such advantage.
+In one seller's examples, the NVIDIA SN5600 costs $11,251 more per switch than a 64-port open-network alternative. Across 12 switches that is $135,012. If both options qualify for the same job and the buyer can use third-party optics, a $440 difference per switch-side transceiver adds up to $337,920 across 768 modules. A fabric that accepts the same optics as its competitor gets no such advantage.
 
 Hedgehog sponsors NeoCloud Economics. This follow-up to the [catalog audit](catalog-evidence.md) uses public listings and NVIDIA's design counts. No sponsor price estimates enter the calculations. No fleet quote, measured performance, discount entitlement or guaranteed compatibility is established.
 
@@ -29,7 +29,7 @@ Hardware Nation shows a **26.39% reduction** from its stated $87,125 MSRP to $64
 | 50 m original vs compatible module | 36.70% | 43.03% |
 | 100 m original vs compatible module | 68.21% | 71.39% |
 
-Only the second column assumes an unchanged alternative. These are break-even requirements. Actual net terms remain unknown.
+Read each row from left to right. The first percentage holds the alternative at its posted price. The last percentage assumes the alternative gets 10% off. These are break-even requirements. Actual net terms remain unknown.
 
 ## Count the two ends correctly
 

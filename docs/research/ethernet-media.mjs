@@ -26,12 +26,25 @@ for(const [reach,original,compatible,expected] of [
       difference,combined,sameMedia});
   }
 }
+assert.deepEqual(cases.map(x=>[x.difference,x.combined,x.sameMedia]),[
+  [225280,360292,135012],[337920,472932,135012],
+  [768000,903012,135012],[1152000,1287012,135012]
+]);
+assert.deepEqual(cases.filter(x=>x.ends===768).map(x=>x.compatible),[582912,536832]);
+assert.equal((allowance/switchEnds).toFixed(2),'572.92');
+assert.equal(68000-70550,-2550);
+assert.equal(71999-43999,28000);
+assert.equal(((1-64129.33/87125)*100).toFixed(2),'26.39');
 console.table(cases);
 // Discounts apply to the named starting prices only, never to list and web twice.
-for(const [a,b] of [[55250,43999],[71999,43999],[1199,759],[2199,699]]) {
+for(const [a,b,flat,cut] of [
+  [55250,43999,'20.36','28.33'],[71999,43999,'38.89','45.00'],
+  [1199,759,'36.70','43.03'],[2199,699,'68.21','71.39']
+]) {
   for(const otherCut of [0,0.10]) {
     const required=1-b*(1-otherCut)/a;
     assert.ok(Math.abs(a*(1-required)-b*(1-otherCut))<1e-6);
+    assert.equal((required*100).toFixed(2),otherCut===0?flat:cut);
     console.log(a,b,'other discount %',otherCut*100,'required %',(required*100).toFixed(2));
   }
 }
