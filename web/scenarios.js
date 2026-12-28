@@ -42,6 +42,27 @@ function simulatorSave(engine,book,key,storage,locks) {
       else status='unreadable';
     } catch { status='unreadable'; }
   }
+  // Keep a separate snapshot for disclosure even after the first current save.
+  // A second record is evidence only. Never merge it into the current record.
+  function earlierEdition() {
+    if(!previous || status!=='saved')return null;
+    const fallback=source===previous;
+    let original;
+    try { original=fallback?raw:storage().getItem(previous); }
+    catch { return null; }
+    if(original===null)return null;
+    const backup={source:previous,raw:original};
+    try {
+      const record=fallback?state:JSON.parse(original);
+      if(!valid(record))return {backup};
+      const p=engine.params(book,record.v);
+      // Reproduce only 5ed20dfc's capacity comparison, never its decision.
+      const oldDemand=p.nodes*p.power+p.extra;
+      const current=engine.itCapacity(p);
+      return {backup,oldDemand,oldFits:p.capacity>=oldDemand,current,reserved:p.capacity};
+    } catch { return {backup}; }
+  }
+  const earlier=earlierEdition();
   function check() {
     if(status!=='saved')return;
     try {
@@ -67,7 +88,7 @@ function simulatorSave(engine,book,key,storage,locks) {
     }
     return status!=='conflict';
   }
-  return {state,save,check,get status(){return status;},get backup(){return {source,raw};}};
+  return {state,save,check,earlier,get status(){return status;},get backup(){return {source,raw};}};
 }
 // Bump the schema when procurement assumptions change independently of the engine.
 const scenarioKey = (book,engineId)=>'procurement-v1-'+book.version+'-'+engineId;
