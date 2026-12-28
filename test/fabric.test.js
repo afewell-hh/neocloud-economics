@@ -80,3 +80,70 @@ test('unknowns differ from explicit zero prices',()=>{
     assert.throws(()=>calc({...v,...change}));
   }
 });
+
+const sensitivity=(kw,rate=p.energy,pue=p.pue,saving=50000)=>{
+  const [a,b]=example('equal');
+  b.bundle-=saving;
+  return F.electricity(E,p,calc(a),calc(b),kw,rate,pue);
+};
+
+test('electricity reconciles with 36 ledger entries including commissioning',()=>{
+  const x=sensitivity(14.16);
+  const [a,b]=example('equal');
+  const ref=calc(a).project;
+  const changed=E.project(E.params(book,{sx:b.unit,extra:p.extra+14.16,etherMedia:b.bundle-50000}),'sx');
+  close(x.kwh,465156);
+  close(x.bill,46841.2092);
+  close(x.cost,ref.cash-changed.cash);
+  close(x.cost,ref.profit-changed.profit);
+  close(x.energyNPV,-39521.95032374933);
+  close(x.adjusted,changed.npv-ref.npv);
+  close(x.tieRate,.1273975590464448);
+  close(x.tieKw,17.91409569);
+  assert.ok(sensitivity(17.914).adjusted>0);
+  assert.ok(sensitivity(17.915).adjusted<0);
+  assert.ok(sensitivity(14.16,.127397).adjusted>0);
+  assert.ok(sensitivity(14.16,.127398).adjusted<0);
+  close(sensitivity(14.16,.14).adjusted,-4946.10769935);
+});
+
+test('swapping offers and draw reverses differences and preserves the crossover',()=>{
+  const [a,b]=example('mixed').map(calc);
+  const x=F.electricity(E,p,a,b,-14.16,.1,1.25);
+  const y=F.electricity(E,p,b,a,14.16,.1,1.25);
+  for(const k of ['gap','energyNPV','adjusted','kwh','bill','cost','tieKw'])close(x[k],-y[k]);
+  assert.ok(x.tieRate>0);
+  close(x.tieRate,y.tieRate);
+  close(x.gap,-18749.508219);
+});
+
+test('equal, inclusive and reinforcing power assumptions have no positive rate crossover unless tradeoffs exist',()=>{
+  const free=sensitivity(14.16,0);
+  assert.equal(free.tieKw,null);
+  close(free.bill,0);
+  close(free.adjusted,50000);
+  assert.ok(free.tieRate>0);
+  assert.equal(sensitivity(-14.16).tieRate,null);
+  assert.equal(sensitivity(0).tieRate,null);
+  const tie=sensitivity(0,.1,1,0);
+  assert.equal(tie.tieRate,null);
+  close(tie.adjusted,0);
+  close(sensitivity(-1,.1,1,0).kwh,-26280);
+  assert.ok(sensitivity(-1,.1,1,0).adjusted>0);
+});
+
+test('unknown, invalid or nonfinite energy assumptions fail closed',()=>{
+  for(const args of [[''],[1,''],[1,.1,''],[Infinity],[1,-.1],[1,.1,.5],[1,.1,4],[1,.1,NaN]])
+    assert.throws(()=>sensitivity(...args));
+});
+
+test('a marginal tariff leaves the existing commissioning and sales gap in place',()=>{
+  const [a,b]=example('equal');
+  b.delay=4;
+  const gap=calc(b).project.npv-calc(a).project.npv;
+  assert.ok(gap<0);
+  for(const rate of [0,.14]){
+    const x=F.electricity(E,p,calc(a),calc(b),10,rate,1.2);
+    close(x.adjusted,gap-10*730*1.2*rate*30.37475410978);
+  }
+});
