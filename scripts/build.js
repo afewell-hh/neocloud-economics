@@ -29,4 +29,13 @@ new (require('node:vm').Script)(services);
 fs.writeFileSync('dist/services.html',read('web/services.html')
   .replace('/*styles*/',()=>read('web/services.css')).replace('/*code*/',()=>services));
 
-fs.copyFileSync('web/blog.html','dist/blog.html');
+const {portfolioMonth}=require('../web/portfolio');
+const calendars=[{first:32,second:8},{first:20,second:20}].map(demand=>{
+  const {rows,best}=portfolioMonth({...demand,rent:35040,rate:9,used:548,support:67000,start:-1});
+  return {best,rows:rows.map(({net,denied})=>({net,denied}))};
+});
+for (const page of ['blog','blog-hourly']) {
+  const article=read('web/'+page+'.html').replace('/*styles*/',()=>read('web/blog.css'))
+    .replace('/*months*/[]',()=>inline(calendars));
+  fs.writeFileSync('dist/'+page+'.html',article);
+}

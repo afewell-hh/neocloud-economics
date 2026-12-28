@@ -5,41 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Which hours pay for the GPUs? · NeoCloud Economics blog</title>
 <meta name="description" content="Use a 100 GPU-hour example to see how billed share changes the amount each customer hour must cover.">
-<style>
-*{box-sizing:border-box}
-body{margin:0;color:#162446;background:#f5f7fc;font:17px/1.6 system-ui,sans-serif}
-header{background:#fff;border-bottom:1px solid #d8dfef}
-nav,.brand,nav div{display:flex;align-items:center;gap:16px;flex-wrap:wrap}
-nav{max-width:1200px;margin:auto;padding:19px 5%;justify-content:space-between;font-size:14px}
-a{color:#153fcb;text-underline-offset:4px}nav a{text-decoration:none}nav a:hover{text-decoration:underline}
-.brand{color:#101e3b;gap:4px;font-size:18px;font-weight:750;letter-spacing:-.5px}.brand span,.kicker{color:#173fff}.brand svg{margin-right:6px}
-main{width:min(1080px,90%);margin:56px auto}
-.kicker,dt{font:700 12px/1.6 ui-monospace,monospace;text-transform:uppercase;letter-spacing:1.15px}
-h1,h2,p,dl,dd{margin:0}
-h1{font-size:clamp(36px,5.4vw,66px);line-height:1.08;letter-spacing:-.048em;max-width:20ch;margin:16px 0 20px}
-.lede{color:#49597a;font-size:clamp(18px,2vw,21px);max-width:65ch}
-.grid{display:grid;grid-template-columns:1.1fr 1fr;align-items:start;gap:6%;margin-top:44px;border-top:1px solid #ced7ea;padding-top:34px}
-h2{font-size:24px;line-height:1.22;letter-spacing:-.04em}
-p{margin-top:14px}p+h2{margin-top:30px}
-aside{border:1px solid #d8dfef;border-radius:18px;padding:clamp(18px,3vw,32px);background:white;box-shadow:0 8px 32px #273e7709}
-label{display:flex;justify-content:space-between;font-weight:650;margin-top:18px}
-input{width:100%;accent-color:#173fff;height:25px;margin:10px 0;cursor:pointer}
-.strip{position:relative;display:flex;background:#e7ebf6;height:28px;border-radius:5px;overflow:hidden}
-.strip i{background:#173fff;width:60%}
-.strip::after{content:"";position:absolute;left:calc(200% / 3);height:100%;border-left:3px solid #101e3b;box-shadow:-1px 0 white}
-#balance{font-size:20px;font-weight:650;line-height:1.35}
-#balance[data-state="short"]{color:#a13e1c}
-#balance[data-state="covered"]{color:#006f56}
-#guide{margin:6px 0 0;font-size:14px;color:#49597a}
-#guide b{color:#101e3b}
-:focus-visible{outline:3px solid #173fff;outline-offset:4px}
-small,footer{color:#546589;font-size:14px}
-dt{margin-top:24px;color:#40537a}
-dd{color:#173fff;font-weight:740;font-size:clamp(30px,4.5vw,52px);line-height:1.2;letter-spacing:-.04em}
-#math{font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
-footer{margin-top:40px;border-top:1px solid #d8dfef;padding-top:20px}
-@media(max-width:760px){.grid{grid-template-columns:1fr;gap:26px;margin-top:28px;padding-top:24px}main{margin:32px auto}aside{grid-row:1}nav div{gap:12px}}
-</style>
+<style>/*styles*/</style>
 </head>
 <body>
 <header><nav aria-label="NeoCloud Economics">
@@ -49,6 +15,7 @@ footer{margin-top:40px;border-top:1px solid #d8dfef;padding-top:20px}
 <main id="hours">
 <article>
 <div class="kicker">Operator notes &nbsp; / &nbsp; 01 &nbsp; · &nbsp; <time datetime="2026-12-27">27 Dec 2026</time></div>
+<a class="next" href="blog-hourly.html">Next article · How many nodes should you keep free? →</a>
 <h1>Which hours pay for the GPUs?</h1>
 <p class="lede">You sell GPU time at $1.80 an hour. Your cost is $1.20 per available hour. How can you still come up $12 short?</p>
 <div class="grid">
@@ -83,7 +50,7 @@ footer{margin-top:40px;border-top:1px solid #d8dfef;padding-top:20px}
 </aside>
 </div>
 </article>
-<footer>NeoCloud Economics · Operator notes · Illustrative arithmetic. All inputs are assumptions.</footer>
+<footer><a href="blog-hourly.html">Read next · How many nodes should you keep free? →</a><br>NeoCloud Economics · Operator notes · Illustrative arithmetic. All inputs are assumptions.</footer>
 </main>
 <script>
 const el = id => document.getElementById(id);
