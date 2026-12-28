@@ -77,6 +77,26 @@ const FabricQuotes=(()=>{
       total:upfront+operating,delay,project};
   }
 
+  // Differences only (B minus A). Both project NPVs already include the
+  // shared IT allowance. Discount the net change on the same payment dates.
+  function electricity(engine,base,a,b,kw,rate,pue){
+    number(kw,'IT difference',10000,.001,-10000);
+    number(rate,'electricity rate',5,.000001);
+    number(pue,'PUE',3,.001,1);
+    const hours=engine.hours*pue;
+    let discountedHours=0;
+    for(let m=1;m<=engine.months;m++)
+      discountedHours+=hours/(1+base.hurdle/100)**(m/12);
+    const kwh=kw*hours*engine.months,bill=kwh*rate;
+    const gap=b.project.npv-a.project.npv;
+    const energyNPV=-kw*discountedHours*rate;
+    const crossover=kw===0?null:gap/(kw*discountedHours);
+    return {kwh,bill,energyNPV,gap,adjusted:gap+energyNPV,
+      cost:b.total-a.total+bill,
+      tieRate:crossover>0?crossover:null,
+      tieKw:rate===0?null:gap/(discountedHours*rate)};
+  }
+
   function show(){
     const base=E.params(B);
     let quotes=example('equal',base),source='Equal starting prices';
@@ -93,8 +113,17 @@ const FabricQuotes=(()=>{
         <button class="alt" data-example="mixed">Mixed cabling example</button>
         <button class="alt" data-example="blank">Blank quotes</button>
       </div>
-      <small>Examples replace both offers. Prices are illustrative. Use non-sensitive figures only.</small>
+      <small>Examples replace both offers and reset electricity. Prices are illustrative. Use non-sensitive figures only.</small>
       <section id="fqResult" aria-live="polite" aria-atomic="true"></section>
+      <details id="fqPower">
+        <summary>Could electricity change the decision?</summary>
+        <p>Enter the average extra IT power of B compared with A. Use a negative value if B draws less. Count only differences in switches, host modules and active cables, once each.</p>
+        <div id="fqInputs"></div>
+        <div class="line"><small>Rate and PUE start at catalog values. Use $0 for all-inclusive power.</small>
+          <button class="link" id="fqClear">Reset electricity</button></div>
+        <div id="fqEffect" aria-live="polite" aria-atomic="true"></div>
+        <small>Both quotes above use the same ${fmt(base.extra)} kW allowance for networking, storage and management. Only this panel adjusts the difference. It holds reserved capacity fixed and applies PUE once to constant IT draw over all 36 months, including commissioning. Check peak capacity separately.</small>
+      </details>
       <details id="fqBreakdown"><summary>Compare line items, cash, profit and NPV</summary><div id="fqDetail"></div></details>
       <p class="sub">Hedgehog sponsors NeoCloud Economics. Its estimates inform both catalog switch prices. The equal and mixed examples use invented switch prices.
         <a href="https://github.com/afewell-hh/neocloud-economics/blob/7ee89166f47fc56a60525d036e2f006717975810/docs/research/catalog-evidence.md">Check the price assumptions</a>.</p>
@@ -157,6 +186,53 @@ const FabricQuotes=(()=>{
       update();
     }
     const cash=x=>usd(Math.abs(x)<.005?0:x,Math.abs(x-Math.round(x))<.005?0:2);
+    const inputs=el('fqInputs');
+    function resetPower(){
+      inputs.innerHTML=field({kw:''},'kw','IT difference (B − A, kW)',10000,.001,-10000)+
+        field(base,'energy','Electricity ($/kWh)',5,.000001)+field(base,'pue','Facility overhead (PUE)',3,.001,1);
+    }
+    resetPower();
+    const powerField=key=>inputs.querySelector('[name="'+key+'"]');
+    function updatePower(a,b){
+      const out=el('fqEffect');
+      if(!a||!b){
+        out.textContent='Complete both offers to compare electricity costs.';
+        return;
+      }
+      const fields=[...inputs.querySelectorAll('input')];
+      const invalid=fields.find(input=>!input.validity.valid);
+      if(invalid){
+        out.textContent=invalid.validity.valueMissing&&!invalid.validity.badInput?
+          'Enter all three values to compare. Use 0 kW for equal draw.':
+          'Check '+invalid.closest('label').textContent.trim()+'. '+invalid.validationMessage;
+        return;
+      }
+      const [kw,rate,pue]=['kw','energy','pue'].map(key=>powerField(key).valueAsNumber);
+      const x=electricity(E,base,a,b,kw,rate,pue);
+      const lead=Math.abs(x.adjusted)<.005?'Equal project NPV':
+        'Offer '+(x.adjusted>0?'B':'A')+' leads by '+cash(Math.abs(x.adjusted))+' in project NPV';
+      const winner=x.gap>0?'B':'A';
+      const limit=x.tieKw===null?'At $0/kWh, extra power has no metered cost.':
+        Math.abs(x.gap)<.005?'The projects start tied. Lower power wins at any positive rate.':
+        'At this rate, '+winner+' can draw about '+precise(Math.abs(x.tieKw),3)+' kW more before its original NPV lead disappears.';
+      const cross=x.tieRate!==null?'NPV ties near '+precise(x.tieRate*100,2)+'¢/kWh. Above that, '+(kw>0?'A':'B')+' leads.':
+        kw===0?'Equal power keeps the same NPV gap at every rate.':
+        Math.abs(x.gap)<.005?'':'No positive electricity rate reverses the original lead.';
+      out.innerHTML=`<h3>${lead} with electricity</h3>
+        <div class="label">B − A · 36 months</div>
+        ${row('Facility energy',fmt(x.kwh,2)+' kWh')}
+        ${row('Electricity cost',cash(x.bill))}
+        ${row('Network cost including electricity',cash(x.cost))}
+        ${row('Original project NPV gap',cash(x.gap))}
+        ${row('NPV change from electricity',cash(x.energyNPV))}
+        ${row('Adjusted project NPV gap',cash(x.adjusted))}
+        <p>${limit} ${cross}</p>`;
+    }
+    function precise(value,digits){
+      return value<10**(-digits)?value.toPrecision(3):fmt(value,digits);
+    }
+    inputs.oninput=update;
+    el('fqClear').onclick=()=>{resetPower();update();};
     function update(){
       const results=quotes.map((v,i)=>{
         const panel=el('fqOffers').children[i];
@@ -178,6 +254,7 @@ const FabricQuotes=(()=>{
           return null;
         }
       });
+      updatePower(...results);
       const detail=el('fqDetail'),summary=el('fqResult');
       const note=`<div class="label">${source} · 36 months</div>`;
       el('fqBreakdown').hidden=results.includes(null);
@@ -246,6 +323,7 @@ const FabricQuotes=(()=>{
       let focus;
       if(d.copy!=null){
         quotes[1-i]=structuredClone(v);
+        powerField('kw').value='';
         focus='[data-copy]';
       }else if(d.add){
         v.routes.push(route(d.add,''));
@@ -265,6 +343,7 @@ const FabricQuotes=(()=>{
       source=preset==='equal'?'Equal starting prices':btn.textContent;
       edited=false;
       quotes=example(preset,base);
+      resetPower();
       draw();
     };
     el('fqMatch').onclick=()=>{
@@ -273,7 +352,13 @@ const FabricQuotes=(()=>{
       markEdited();
       draw();
     };
-    el('fqSwap').onclick=()=>{quotes.reverse();markEdited();draw();};
+    el('fqSwap').onclick=()=>{
+      const kw=powerField('kw');
+      if(kw.value!=='')kw.value=-kw.valueAsNumber;
+      quotes.reverse();
+      markEdited();
+      draw();
+    };
     el('fqReview').onclick=()=>{
       el('fqResult').tabIndex=-1;
       el('fqResult').focus();
@@ -281,6 +366,6 @@ const FabricQuotes=(()=>{
     };
     draw();
   }
-  return {example,media,evaluate,show};
+  return {example,media,evaluate,electricity,show};
 })();
 if(typeof module!=='undefined')module.exports=FabricQuotes;

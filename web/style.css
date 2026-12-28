@@ -647,3 +647,12 @@ dialog:has(#replay.paired) { width:min(800px,96vw) }
 #fq .row b {white-space:normal}
 @media(max-width:820px){#fqOffers {grid-template-columns:minmax(0,1fr)}}
 @media(max-width:480px){#fqOffers .card,#fqResult {padding:15px}.fqGrid{gap:4px 10px}#fqOffers select{padding-left:6px;font-size:14px}#fqResult .line{font-size:14px}}
+
+#fqInputs {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:14px 0}
+#fqInputs label {display:grid;align-content:end;gap:5px;font-size:14px}
+#fqInputs input {min-width:0;width:100%;font-size:16px}
+#fqEffect {margin:14px 0;padding:16px;background:#edf4ff;border-radius:12px}
+#fqEffect h3 {margin:0 0 14px;color:var(--navy)}
+#fqEffect .label {color:var(--blue)}
+#fqEffect p {margin-bottom:0}
+@media(max-width:650px){#fqInputs{grid-template-columns:1fr}#fqEffect .row{flex-wrap:wrap}}
