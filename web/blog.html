@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Which hours pay for the GPUs? · NeoCloud Economics blog</title>
+<meta name="description" content="Use a 100 GPU-hour example to see how billed share changes the amount each customer hour must cover.">
+<style>
+*{box-sizing:border-box}
+body{margin:0;color:#162446;background:#f5f7fc;font:17px/1.6 system-ui,sans-serif}
+header{background:#fff;border-bottom:1px solid #d8dfef}
+nav,.brand,nav div{display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+nav{max-width:1200px;margin:auto;padding:19px 5%;justify-content:space-between;font-size:14px}
+a{color:#153fcb;text-underline-offset:4px}nav a{text-decoration:none}nav a:hover{text-decoration:underline}
+.brand{color:#101e3b;gap:4px;font-size:18px;font-weight:750;letter-spacing:-.5px}.brand span,.kicker{color:#173fff}.brand svg{margin-right:6px}
+main{width:min(1080px,90%);margin:56px auto}
+.kicker,dt{font:700 12px/1.6 ui-monospace,monospace;text-transform:uppercase;letter-spacing:1.15px}
+h1,h2,p,dl,dd{margin:0}
+h1{font-size:clamp(36px,5.4vw,66px);line-height:1.08;letter-spacing:-.048em;max-width:20ch;margin:16px 0 20px}
+.lede{color:#49597a;font-size:clamp(18px,2vw,21px);max-width:65ch}
+.grid{display:grid;grid-template-columns:1.1fr 1fr;align-items:start;gap:6%;margin-top:44px;border-top:1px solid #ced7ea;padding-top:34px}
+h2{font-size:24px;line-height:1.22;letter-spacing:-.04em}
+p{margin-top:14px}p+h2{margin-top:30px}
+aside{border:1px solid #d8dfef;border-radius:18px;padding:clamp(18px,3vw,32px);background:white;box-shadow:0 8px 32px #273e7709}
+label{display:flex;justify-content:space-between;font-weight:650;margin-top:18px}
+input{width:100%;accent-color:#173fff;height:25px;margin:10px 0;cursor:pointer}
+.strip{position:relative;display:flex;background:#e7ebf6;height:28px;border-radius:5px;overflow:hidden}
+.strip i{background:#173fff;width:60%}
+.strip::after{content:"";position:absolute;left:calc(200% / 3);height:100%;border-left:3px solid #101e3b;box-shadow:-1px 0 white}
+#balance{font-size:20px;font-weight:650;line-height:1.35}
+#balance[data-state="short"]{color:#a13e1c}
+#balance[data-state="covered"]{color:#006f56}
+#guide{margin:6px 0 0;font-size:14px;color:#49597a}
+#guide b{color:#101e3b}
+:focus-visible{outline:3px solid #173fff;outline-offset:4px}
+small,footer{color:#546589;font-size:14px}
+dt{margin-top:24px;color:#40537a}
+dd{color:#173fff;font-weight:740;font-size:clamp(30px,4.5vw,52px);line-height:1.2;letter-spacing:-.04em}
+#math{font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+footer{margin-top:40px;border-top:1px solid #d8dfef;padding-top:20px}
+@media(max-width:760px){.grid{grid-template-columns:1fr;gap:26px;margin-top:28px;padding-top:24px}main{margin:32px auto}aside{grid-row:1}nav div{gap:12px}}
+</style>
+</head>
+<body>
+<header><nav aria-label="NeoCloud Economics">
+<a class="brand" href="index.html"><svg viewBox="0 0 34 34" width="34" height="34" aria-hidden="true"><rect width="34" height="34" rx="8" fill="#173fff"/><path d="M6 23L13 11L20 23L27 11" stroke="white" fill="none" stroke-width="4"/></svg>NeoCloud <span>Economics</span></a>
+<div><a href="index.html#market">Market data</a><a href="index.html#sim">Simulator</a><a href="services.html">Services</a><a aria-current="page" href="#hours">Blog</a></div>
+</nav></header>
+<main id="hours">
+<article>
+<div class="kicker">Operator notes &nbsp; / &nbsp; 01 &nbsp; · &nbsp; <time datetime="2026-12-27">27 Dec 2026</time></div>
+<h1>Which hours pay for the GPUs?</h1>
+<p class="lede">You sell GPU time at $1.80 an hour. Your cost is $1.20 per available hour. How can you still come up $12 short?</p>
+<div class="grid">
+<section><h2>Follow the same $120</h2>
+<p>Imagine ten GPUs ready to rent for ten hours each. That gives you 100 available GPU-hours. As the operator, you pay a fixed $120 to supply that capacity, even if you sell no hours. Spread across all 100 hours, that’s $1.20 per available GPU-hour.</p>
+<p>Now look at the invoices. You billed 60 GPU-hours at $1.80 each. That brings in <strong>$108, leaving a $12 shortfall</strong> on your $120 bill. Each of those 60 hours would have to earn $2 to cover it.</p>
+<h2>What if you sell 20 more hours?</h2>
+<p>Suppose a second customer buys 20 of the remaining hours at the same price. The bill stays fixed. Revenue rises to $144, leaving $24 after that bill. The cost per billed hour falls to $1.50.</p>
+<p>Divide $120 by $1.80 and you get <strong>66⅔ billed hours</strong>. If you sell whole hours, 66 leaves you $1.20 short and 67 puts you $0.60 ahead.</p>
+<h2>Can you sell the idle hours?</h2>
+<p>Suppose a customer reserves 60 hours but runs workloads for only 40. You still bill 60. Those 20 idle hours stay exclusive unless the contract allows reuse. Check the agreement before offering them to another customer.</p>
+<p>The reverse can happen too. A GPU running an internal test is busy, but the test adds nothing to the invoice.</p>
+<h2>What could change the answer?</h2>
+<p>Here the bill is fixed by design. If the next workload adds power, support or delivery costs, include them before recalculating. If the additional hours sell for less, use the revenue from each contract.</p>
+<p><a href="index.html#sim">Explore the fleet simulator</a> to see how power and financing affect cash. Then <a href="index.html#portfolio">compare monthly and hourly rentals</a> or <a href="services.html">compare service models</a>.</p>
+</section>
+<aside aria-label="Worked example">
+<div class="kicker">100 GPU-hours · $1.80 per billed hour</div>
+<div id="controls" hidden>
+<label for="share">Billed share <output id="pct" for="share">60%</output></label>
+<input type="range" id="share" min="0" max="100" step="1" value="60" aria-describedby="guide">
+</div>
+<div class="strip" aria-hidden="true"><i></i></div>
+<p id="guide">The line marks break-even at <b>66⅔% billed</b>.</p>
+<small id="hoursText">60 billed · 40 unbilled</small>
+<div aria-live="polite" aria-atomic="true">
+<dl><dt>Cost per billed GPU-hour</dt><dd id="cost">$2.00</dd></dl>
+<p id="math">$120 ÷ 60 billed hours</p>
+<p id="balance" data-state="short">$108.00 revenue · $12.00 short</p>
+</div>
+<p><small>Illustrative USD amounts. The balance measures cost recovery for this one bill. A full project return also depends on investment and timing.</small></p>
+</aside>
+</div>
+</article>
+<footer>NeoCloud Economics · Operator notes · Illustrative arithmetic. All inputs are assumptions.</footer>
+</main>
+<script>
+const el = id => document.getElementById(id);
+const dollars = n => '$' + n.toFixed(2);
+function update(){
+  const sold = Number(el('share').value);
+  const cents = 180 * sold - 12000;
+  el('pct').textContent = sold + '%';
+  document.querySelector('.strip i').style.width = sold + '%';
+  el('hoursText').textContent = sold + ' billed · ' + (100-sold) + ' unbilled';
+  el('cost').textContent = sold ? dollars(120/sold) : 'Undefined';
+  el('math').textContent = sold ? '$120 ÷ ' + sold + ' billed hours' : 'No billed hours to cover the $120 bill.';
+  el('share').setAttribute('aria-valuetext',sold + '% billed');
+  el('balance').dataset.state = cents < 0 ? 'short' : 'covered';
+  el('balance').textContent = dollars(180*sold/100) + ' revenue · ' +
+    dollars(Math.abs(cents)/100) + (cents < 0 ? ' short' : ' above the bill');
+}
+el('share').addEventListener('input',update);
+el('controls').hidden = false;
+update();
+</script>
+</body></html>
