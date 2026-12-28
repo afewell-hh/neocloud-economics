@@ -52,6 +52,81 @@ function compareServices(E, book, fabric, rate, share, gap, energy, ramp=null) {
   return {paths, decision, p};
 }
 
+// A scenario overlay. Existing saved decisions describe the full-fleet paths.
+// The same absolute managed demand reaches each path at its platform launch.
+function phasedServices(E,p,fabric,gap,ramp,terms) {
+  const {locked,through,target,batch,support,credit}=terms;
+  for(const [value,min,max] of [[locked,0,p.nodes],[through,0,E.months],[target,0,p.nodes],
+    [batch,1,p.nodes],[support,0,1000000],[credit,0,100]]) {
+    if(!Number.isInteger(value)||value<min||value>max)throw Error('Check migration terms');
+  }
+  const decision=p[fabric+'Delay']+1;
+  const baseline=E.project(p,fabric);
+  const nodeHours=p.perNode*E.hours;
+  const marginalPower=p.power*(1-p.idle/100)*p.pue*p.energy/p.perNode;
+  function run(kind,full=false) {
+    const platform=E.platform(p,kind);
+    const launch=decision+platform.lead+1;
+    const limit=full?p.nodes:target;
+    const invest=kind!=='wholesale' && limit>0 && (full||locked<p.nodes||through<E.months);
+    const eligible=!full||!locked||through<launch;
+    const growth=ramp||(gap&&kind==='buy'?{opening:0,months:1}:null);
+    let migrated=0,firstPayment=null,received=0,billed=0,managedSales=0,retained=0;
+    let costs=baseline.q.capex,cash=baseline.q.cash,lowest=cash,npv=-costs,pvUnits=0;
+    const rows=baseline.rows.map(w=>{
+      const age=w.m-launch;
+      const released=w.m<=through?p.nodes-locked:p.nodes;
+      if(invest && age>=0)migrated=full?p.nodes:Math.min(limit,released,migrated+batch);
+      const wholesaleNodes=p.nodes-migrated;
+      const fraction=wholesaleNodes/p.nodes;
+      const share=growth && age>=0 && age<growth.months ?
+        growth.opening+(p.managedFill-growth.opening)*age/growth.months:p.managedFill;
+      const demand=kind==='wholesale'||age<0?0:nodeHours*p.nodes*share/100;
+      const managedHours=Math.min(demand,migrated*nodeHours);
+      const factor=(1-p.decay/100)**Math.max(0,Math.floor((w.m-baseline.q.delay-1)/12));
+      const managed=managedHours*p.premium*factor;
+      const credits=managed*credit/100;
+      const rent=w.sales*fraction;
+      const displaced=(w.sales-w.volume*marginalPower)*(1-fraction);
+      const electricity=w.energy+(managedHours-w.volume*(1-fraction))*marginalPower;
+      const setup=invest && w.m===decision?platform.fee:0;
+      const fees=invest && age>=0?platform.monthly:0;
+      const extra=invest && age>=0?support:0;
+      const op=w.op-w.energy+electricity+fees+extra;
+      const sales=rent+managed-credits;
+      const discount=(1+p.hurdle/100)**(-w.m/12);
+      cash+=sales-op-setup-w.int-w.principal+w.sale;
+      lowest=Math.min(lowest,cash);
+      npv+=(sales-op-setup+w.sale)*discount;
+      pvUnits+=managedHours*factor*(1-credit/100)*discount;
+      costs+=op+setup-w.sale;
+      billed+=w.volume*fraction+managedHours;
+      received+=sales;
+      managedSales+=managed;
+      retained+=rent;
+      if(firstPayment===null && managed>credits)firstPayment=w.m;
+      return {m:w.m,released,wholesaleNodes,migrated,demand,managedHours,rent,managed,credits,
+        displaced,electricity,setup,fees,extra,sales,cash};
+    });
+    // Rates change receipts only. Find the first whole cent beating wholesale.
+    const floor=pvUnits>0 ? Math.max(0,Math.floor(100*(p.premium+(baseline.npv-npv)/pvUnits)+1e-7)+1)/100 : null;
+    return {kind,full,launch:invest?launch:null,eligible,invest,firstPayment,managedSales,retained,
+      pvUnits,billed,received,lowest,npv,rows,cost:billed?costs/billed:null,tco:costs,floor,
+      feasible:baseline.q.enough && lowest>=-1e-5};
+  }
+  const paths=[run('wholesale'),run('buy'),run('build'),run('buy',true),run('build',true)];
+  const funded=paths.filter(x=>x.eligible&&x.feasible&&(x.invest||x.kind==='wholesale'));
+  const best=Math.max(...funded.map(x=>x.npv));
+  // Incremental receipts are linear in launch price while demand is fixed.
+  const [license,build]=paths.slice(1,3);
+  const difference=license.pvUnits-build.pvUnits;
+  const tieRate=difference===0?null:p.premium+(build.npv-license.npv)/difference;
+  const crossing=tieRate!==null && tieRate>=0 && tieRate<100 ?
+    {rate:(Math.floor(tieRate*100+1e-7)+1)/100,above:difference>0?'License':'Build'}:null;
+  return {paths,crossing,leaders:funded.filter(x=>best-x.npv<1e-5)};
+}
+
+
 // Holding billed hours fixed makes licensing NPV linear in the base rate.
 // Check adjacent prices in the ledger before offering a whole-cent rate.
 function licenseFloor(E,book,c) {
@@ -258,7 +333,7 @@ function reviewDate(source) {
   return new Date(Date.parse(source.checked)+source.reviewDays*86400000).toISOString().slice(0,10);
 }
 
-if (typeof module !== 'undefined') module.exports = {licenseFloor,minimumThreshold,minimumConversion,discountLimits,campaignLimits,earlyShare,compareServices,demandCurve,powerPoints,reviewDate};
+if (typeof module !== 'undefined') module.exports = {phasedServices,licenseFloor,minimumThreshold,minimumConversion,discountLimits,campaignLimits,earlyShare,compareServices,demandCurve,powerPoints,reviewDate};
 if (typeof document !== 'undefined') {
   const E = Economics;
   const byId = id => document.getElementById(id);
@@ -780,6 +855,96 @@ if (typeof document !== 'undefined') {
       ' versus an ordinary build'+(alternative===paths[2]?'':' and '+amount(margin)+' versus '+noSpend)+'.');
   }
 
+  const phaseControls={
+    Locked:[16,32],Through:[12,36],Target:[24,32],Batch:[8,32],
+    Support:[0,[0,10000,25000,50000,67000,100000]],Credit:[0,[0,1,5,10,15,20,25]]
+  };
+  const phaseMonth=byId('phaseMonth');
+  function resetPhase(){
+    for(const [key,[initial]] of Object.entries(phaseControls))byId('phase'+key).value=initial;
+    byId('phaseKind').value='buy';
+    phaseMonth.value=defaults[fabric.value+'Delay']+defaults.buyTime+2;
+  }
+  for(const [key,[,range]] of Object.entries(phaseControls)){
+    const select=byId('phase'+key);
+    const values=Array.isArray(range)?range:Array.from({length:range+1},(_,i)=>i);
+    for(const x of values){
+      if(key==='Batch'&&!x)continue;
+      select.add(new Option(key==='Support'?money(x):key==='Credit'?x+'%':String(x),x));
+    }
+    select.onchange=()=>update();
+  }
+  let inspectedLaunch;
+  byId('phaseReset').onclick=()=>{resetPhase();update();byId('phaseLaunch').click();};
+  byId('phaseKind').onchange=()=>{update();byId('phaseLaunch').click();};
+
+  function showPhase(p,ramp){
+    const settings=Object.fromEntries(Object.keys(phaseControls).map(k=>[k.toLowerCase(),+byId('phase'+k).value]));
+    const {paths,crossing,leaders}=phasedServices(E,p,fabric.value,gap.checked,ramp,settings);
+    const i=byId('phaseKind').value==='buy'?1:2;
+    const [base,partial,full]=[paths[0],paths[i],paths[i+2]];
+    if(partial.launch!==inspectedLaunch && partial.launch)phaseMonth.value=partial.launch;
+    inspectedLaunch=partial.launch;
+    const name=x=>x.kind==='wholesale'?'Wholesale':(x.full?'Full ':'Phased ')+(x.kind==='buy'?'license':'build');
+    const pathsShown=[base,partial,full];
+    const status=x=>!x.eligible?'Locked':!x.feasible?'Funding gap':x!==base&&!x.invest?'Deferred':'Eligible';
+    const total=(x,k)=>x.rows.reduce((sum,r)=>sum+r[k],0);
+    const rows=[
+      ['Status',status],
+      ['First managed payment',x=>x.firstPayment?'Month '+x.firstPayment:'—'],
+      ['Wholesale rent',x=>money(x.retained)],
+      ['Displaced contribution¹',x=>money(total(x,'displaced'))],
+      ['Managed sales',x=>money(x.managedSales)],
+      ['Credits',x=>money(total(x,'credits'))],
+      ['Platform setup',x=>money(total(x,'setup'))],
+      ['Platform operations',x=>money(total(x,'fees'))],
+      ['Extra support',x=>money(total(x,'extra'))],
+      ['Electricity',x=>money(total(x,'electricity'))],
+      ['Cost / billed GPU-h',x=>x.cost===null?'—':money(x.cost,3)],
+      ['Minimum cash',x=>money(x.lowest)],
+      ['NPV change vs wholesale',x=>money(x.npv-base.npv)],
+      ['Project NPV',x=>money(x.npv)]
+    ];
+    const leader=leaders[0];
+    const metric=(heading,value)=>`<div><span>${heading}</span><strong style="overflow-wrap:anywhere">${value}</strong></div>`;
+    byId('phaseSummary').innerHTML=metric('Best eligible NPV',leader?millions(leader.npv):'None')+
+      metric('Phased license',paths[1].invest?millions(paths[1].npv):'Deferred')+
+      metric('Phased build',paths[2].invest?millions(paths[2].npv):'Deferred');
+    label('phaseContext',(leader?leaders.map(name).join(' and ')+(leaders.length>1?' tie.':' leads.')+
+      (leader!==base?' Its NPV change versus wholesale is '+signed(leader.npv-base.npv)+'.':'')+
+      (leader.npv<0?' Even the best eligible path misses the return target.':''):'No eligible path is funded.')+
+      ' Ranking includes wholesale, phased and full launches for both platforms. '+
+      (ramp?.campaign?'The campaign and discounts above are excluded. Only the ordinary sales ramp applies.':''));
+    label('phaseCaption',(i===1?'License':'Build')+' · '+money(p.premium,2)+' per managed GPU-hour · '+
+      p.managedFill+'% steady demand · '+money(p.energy,4)+'/kWh. '+(full.eligible?'':'The full switch would break a contract.'));
+    byId('phaseCompare').innerHTML=rows.map(([title,format])=>
+      `<tr><th scope="row">${title}</th>${pathsShown.map(x=>`<td>${format(x)}</td>`).join('')}</tr>`).join('');
+    const floor=x=>x.floor===null?'No managed receipts':x.floor>100?'Above $100':money(x.floor,2);
+    label('phaseThreshold','¹ Lost wholesale rent less avoided power, already reflected in the totals. '+
+      'Minimum managed rate to beat wholesale before funding and contract checks at this demand. Phased license · '+
+      floor(paths[1])+' / Phased build · '+floor(paths[2])+'.');
+    label('phaseCrossing',crossing?
+      crossing.above+' first beats the other phased option at '+money(crossing.rate,2)+
+      ' per managed GPU-hour. This compares the two phased NPVs at fixed demand before the funding check.':
+      'The two phased NPVs do not switch order within the modeled price range.');
+    function inspect(){
+      const r=partial.rows[phaseMonth.valueAsNumber-1];
+      label('phaseMonthLabel','Project month '+r.m);
+      const pct=100*r.migrated/p.nodes;
+      byId('phasePosition').innerHTML=`<div aria-hidden="true" style="height:14px;border-radius:5px;background:#c6d4ea;overflow:hidden"><div style="height:100%;background:var(--blue);width:${pct}%"></div></div>
+        <p>${r.migrated} managed · ${r.wholesaleNodes} wholesale allocation. ${r.released} of ${p.nodes} nodes free of contract restrictions.
+        ${r.m<=p[fabric.value+'Delay']?'Commissioning.':r.demand?hoursText(r.managedHours)+' of '+hoursText(r.demand)+' requested managed GPU-hours served.':'No managed orders.'}
+        Wholesale rent ${money(r.rent)} · Net managed receipts ${money(r.managed-r.credits)}.</p>`;
+    }
+    phaseMonth.oninput=inspect;
+    byId('phaseLaunch').disabled=!partial.launch;
+    byId('phaseLaunch').onclick=()=>{if(partial.launch){phaseMonth.value=partial.launch;inspect();}};
+    inspect();
+    byId('phaseLedger').innerHTML=partial.rows.map(r=>`<tr><th scope="row">${r.m}</th><td>${r.released}</td>
+      <td>${r.migrated}</td>${[r.rent,r.managed,r.credits,r.setup+r.fees,r.extra,r.electricity,r.cash].map(x=>`<td>${money(x)}</td>`).join('')}</tr>`).join('');
+  }
+
+
   function update() {
     const share = fill.valueAsNumber, rate = price.valueAsNumber;
     opening.max = share;
@@ -828,6 +993,7 @@ if (typeof document !== 'undefined') {
     const outcome = compareServices(E,CATALOG,fabric.value,rate,share,gap.checked,energy,ramp);
     const {paths,decision,p} = outcome;
     const curve = demandCurve(E,CATALOG,fabric.value,rate,gap.checked,energy,ramp ? {steady:share,months:ramp.months} : null);
+    showPhase(p,ramp);
     showRamp(paths,curve,ramp,share,p);
     offer(outcome,ramp);
     const best = paths.reduce((a,b) => a.npv >= b.npv ? a : b);
@@ -903,6 +1069,7 @@ if (typeof document !== 'undefined') {
   byId('source').href = 'releases/'+CATALOG.version+'.json';
   label('source','Input snapshot '+CATALOG.version);
   function reset() {
+    resetPhase();
     price.value = defaults.premium.toFixed(2);
     fill.value = defaults.managedFill;
     fabric.value = 'sx';

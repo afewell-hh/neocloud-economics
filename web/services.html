@@ -20,7 +20,7 @@
     <div><div class="eyebrow">Operator research &nbsp; / &nbsp; Service economics</div>
       <h1>Wholesale, license or build?</h1>
       <p>How much demand would justify turning a wholesale GPU fleet into a managed service?</p>
-      <a href="index.html#strategy">Open the Service Strategy Explorer →</a>
+      <a href="index.html#strategy">Open the Service Strategy Explorer →</a> · <a href="#phased">Test a phased launch ↓</a>
     </div>
     <div id="fleet"></div>
   </div>
@@ -208,6 +208,51 @@
     <p id="calendar"></p>
     <div id="steps" aria-label="Monthly sales growth"></div>
     <p id="assumption"></p>
+  </section>
+  <section id="phased" class="card breakdown" aria-labelledby="phaseTitle">
+    <div class="row" style="flex-wrap:wrap"><h2 id="phaseTitle">When should you move nodes to managed services?</h2><a href="#assumptions">Edit demand ↑</a></div>
+    <p>Keep existing wholesale contracts until expiry. Compare that transition with switching all 32 nodes at launch. Both face the same managed orders from the scenario above.</p>
+    <small>Migration settings stay in place when you reopen a saved scenario. They reset when you leave this page.</small>
+    <div class="notes" style="gap:4px 18px">
+      <label>Nodes under contract<select id="phaseLocked"></select></label>
+      <label>Last protected month<select id="phaseThrough"></select></label>
+      <label>Managed node limit<select id="phaseTarget"></select></label>
+      <label>Nodes moved per month<select id="phaseBatch"></select></label>
+      <label>Extra support per month<select id="phaseSupport"></select></label>
+      <label>Managed revenue credited<select id="phaseCredit"></select></label>
+    </div>
+    <div class="summary" id="phaseSummary" role="status"></div>
+    <p id="phaseContext"></p>
+    <div class="tools">
+      <label>Inspect platform <select id="phaseKind"><option value="buy">License</option><option value="build">Build</option></select></label>
+      <button type="button" id="phaseReset">Reset migration</button>
+    </div>
+    <div class="tableWrap"><table>
+      <caption id="phaseCaption"></caption>
+      <thead><tr><th scope="col">36 months</th><th scope="col">Wholesale</th><th scope="col">Phased</th><th scope="col">Full switch</th></tr></thead>
+      <tbody id="phaseCompare"></tbody>
+    </table></div>
+    <p id="phaseThreshold"></p>
+    <p id="phaseCrossing"></p>
+    <div class="row"><label for="phaseMonth"><b id="phaseMonthLabel"></b></label><button type="button" id="phaseLaunch">Go to launch</button></div>
+    <input id="phaseMonth" type="range" min="1" max="36" step="1" aria-label="Inspect project month" style="width:100%">
+    <div id="phasePosition" role="status"></div>
+    <details>
+      <summary>Monthly migration and payment ledger</summary>
+      <div class="tableWrap" role="region" tabindex="0" aria-label="Monthly phased launch ledger" style="overflow:auto;max-height:420px">
+        <table style="min-width:1100px"><caption>Phased path · eligible nodes include nodes already moved. USD amounts round independently.</caption>
+          <thead><tr><th>Month</th><th>Eligible</th><th>Moved to date</th><th>Wholesale rent</th><th>Managed sales</th><th>Credits</th><th>Platform</th><th>Extra support</th><th>Power</th><th>Cash</th></tr></thead>
+          <tbody id="phaseLedger"></tbody>
+        </table>
+      </div>
+    </details>
+    <details>
+      <summary>Contract terms and modeling assumptions</summary>
+      <p>These synthetic contracts reserve whole nodes. The existing wholesale billed share and rate continue on every unmigrated node, including after expiry until it moves. A protected node can move the month after its last protected month. The full switch is hypothetical if it would break a commitment.</p>
+      <p>Managed demand follows the full fleet’s sales curve from platform launch, capped by migrated capacity. Unfilled requests expire. Unused managed capacity earns no rent. Both products use their billed share to estimate power above idle. Displaced wholesale contribution is lost rent less avoided variable electricity. It is a comparison only and is never deducted twice.</p>
+      <p>Pay setup at the original decision date and full platform charges from launch, even while waiting for capacity. Extra support starts at launch, above existing fleet support. Credits reduce managed receipts in the same month. If no nodes can move in the term or the limit is zero, defer both investments.</p>
+      <p>Migration settings are temporary. Saved decisions, reports and the full-fleet results above keep their original assumptions. Pre-sale campaigns and discounts are evaluated separately above.</p>
+    </details>
   </section>
   <section id="power" class="card breakdown">
     <div class="row"><h2>How much does power matter?</h2><button id="restore">Use catalog price</button></div>

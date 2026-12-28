@@ -10,6 +10,81 @@ function close(actual,expected) {
   assert.ok(Number.isFinite(actual) && Math.abs(actual-expected)<1e-5, actual+' vs '+expected);
 }
 
+const {phasedServices}=require('../web/services');
+const migration={locked:16,through:12,target:24,batch:8,support:0,credit:0};
+const phase=(terms={},price=9,share=75,ramp=null)=>phasedServices(E,
+  E.params(book,{premium:price,managedFill:share}),'sx',false,ramp,{...migration,...terms});
+
+test('full migration preserves the published service paths, with ramp or gap',()=>{
+  for(const fabric of Object.keys(E.fabrics))for(const share of [0,75,100]){
+    for(const [gap,ramp] of [[true,null],[false,null],[false,{opening:0,months:6}]]){
+      const {p,paths}=compareServices(E,book,fabric,9,share,gap,.14,ramp);
+      const result=phasedServices(E,p,fabric,gap,ramp,{...migration,locked:0,batch:32,target:32});
+      for(const [i,x] of result.paths.entries()){
+        const old=paths[i>2?i-2:i];
+        for(const key of ['npv','lowest','received','billed','tco','cost'])close(old[key],x[key]);
+        assert.equal(old.feasible,x.feasible);
+        assert.equal(x.eligible,true);
+      }
+    }
+  }
+});
+
+test('a zero limit or fully locked term defers setup and operations',()=>{
+  for(const terms of [{target:0},{locked:32,through:36}]){
+    const {paths}=phase({...terms,support:67000,credit:10});
+    for(const x of paths.slice(1,3)){
+      assert.equal(x.invest,false);
+      assert.equal(x.firstPayment,null);
+      assert.equal(x.floor,null);
+      close(x.npv,paths[0].npv);
+      assert.ok(x.rows.every(r=>r.setup+r.fees+r.extra+r.migrated===0));
+    }
+  }
+});
+
+test('capacity comes free after expiry and unsold managed hours stay idle',()=>{
+  const {paths}=phase();
+  const [base,buy,build,full]=paths;
+  assert.equal(full.eligible,false);
+  assert.deepEqual(buy.rows.slice(4,13).map(r=>r.migrated),[0,8,16,16,16,16,16,16,24]);
+  assert.deepEqual([buy.firstPayment,build.firstPayment],[6,10]);
+  assert.equal(phase({locked:32}).paths[1].firstPayment,13);
+  assert.ok(phase({through:5}).paths[3].eligible);
+  assert.equal(phase({through:6}).paths[3].eligible,false);
+  for(const x of [buy,build]){
+    for(const r of x.rows){
+      assert.equal(r.migrated+r.wholesaleNodes,32);
+      assert.ok(r.migrated<=r.released);
+      assert.ok(r.managedHours<=r.demand && r.managedHours<=r.migrated*5840);
+    }
+    close(x.npv,base.npv+x.rows.reduce((sum,r)=>sum+(r.managed-r.displaced-
+      r.managedHours*15*.65*1.25*.1007/8-r.setup-r.fees)/1.12**(r.m/12),0));
+  }
+  const empty=phase({},9,0).paths[1].rows[12];
+  close(empty.rent,8*5840*.85*6.3);
+  assert.equal(empty.managed,0);
+  assert.equal(phase({support:10000,credit:10}).paths[1].rows[5].extra,10000);
+  const adjusted=phase({support:10000,credit:10}).paths[1];
+  close(buy.received-adjusted.received,buy.managedSales*.1);
+  close(adjusted.tco-buy.tco,31*10000);
+});
+
+test('price boundaries are the first winning cents and campaign terms stay separate',()=>{
+  const {paths,crossing}=phase();
+  assert.deepEqual(crossing,{rate:10.71,above:'License'});
+  for(const [i,price] of [[1,6.93],[2,6.42]]){
+    assert.equal(paths[i].floor,price);
+    assert.ok(phase({},price).paths[i].npv>paths[0].npv);
+    assert.ok(phase({},price-.01).paths[i].npv<=paths[0].npv);
+  }
+  assert.equal(phase({},10.70).leaders[0].kind,'build');
+  assert.equal(phase({},10.71).leaders[0].kind,'buy');
+  const ramp={opening:10,months:4};
+  assert.deepEqual(phase({},9,80,ramp),phase({},9,80,{...ramp,campaign:{spend:100000}}));
+  for(const v of [{locked:33},{batch:0},{target:1.5},{credit:-1},{through:37}])assert.throws(()=>phase(v));
+});
+
 test('service view agrees with both reports, including idle and full demand', () => {
   for (const fabric of Object.keys(E.fabrics)) {
     for (const rate of [0,7.25,9,100]) {
