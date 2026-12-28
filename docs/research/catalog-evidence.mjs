@@ -50,7 +50,8 @@ console.table(cases.map(c=>{
   const result=run(fabric,c,service);
   if(!key?.endsWith('Delay')) close(gaps(c).npv,initial);
   return {change:JSON.stringify(c),fabric,service,...rounded(result),
-    sxWinner:['wholesale','buy','build'][scores.indexOf(best)],sxBestNPV:Math.round(best.npv)};
+    sxWinner:['wholesale','buy','build'][scores.indexOf(best)],
+    sxWholesale:Math.round(scores[0].npv),sxBuy:Math.round(scores[1].npv),sxBuild:Math.round(scores[2].npv)};
 }));
 
 // Synthetic quote entry through the same validated input IDs as the simulator.

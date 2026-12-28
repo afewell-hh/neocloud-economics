@@ -1,12 +1,12 @@
-# What drives the $691,200 difference between the Ethernet examples?
+# Would the two Ethernet fabrics cost the same on matched bids?
 
-**The entire difference comes from the two switch price inputs.** Set the prices equal and the 32-node Spectrum-X and OCP Ethernet cases tie. Either could cost less on matched bids. Before choosing, ask what each bid includes and when service can start.
+**The available evidence cannot establish a fleet price advantage.** With equal switch counts, media costs, operating expenses and readiness, the modeled $691,200 advantage for the OCP example comes entirely from two switch price inputs. Set the prices equal and the 32-node Ethernet cases tie. The two public asking prices below are close together and do not corroborate the modeled gap. Their terms are too different to establish parity either. Before choosing, ask what each bid includes and when service can start.
 
 Hedgehog sponsors NeoCloud Economics. Its published estimates supply both reference switch prices. This audit traces ten inputs citing sponsor material in [snapshot 2026-12-21.1](../../economy/releases/2026-12-21.1.json). It does not establish who chose the defaults or a market price. No customer or supplier quotes were provided.
 
 ## What changes the answer?
 
-Use 12 switches per Ethernet fabric, equal $440,000 cluster media allowances, equal $12,000 monthly network operations from month one, two months of commissioning, no debt and a 12% annual effective hurdle. Compare wholesale operation for 36 months. These are controlled tests, with no assumed advantage in delivered work or demand. Hardware qualification remains open.
+Use 12 switches per Ethernet fabric, equal $440,000 cluster media allowances, equal $12,000 monthly network operations from month one, two months of commissioning, no debt and a 12% annual effective hurdle. The 36-month project includes two commissioning months and 34 selling months. Monthly network expenses, including the extra costs tested below, are paid at the close of every month from 1 through 36. These are controlled tests, with no assumed advantage in delivered work or demand. Hardware qualification remains open.
 
 **OCP example minus Spectrum-X**, USD. Positive means the OCP example leads on that measure. Each row changes only the named input relative to the reference. Figures round after subtraction.
 
@@ -46,13 +46,15 @@ The snapshot lists four sponsor sources. Three appear in input source arrays. Th
 
 ## Public evidence screen
 
-Checked 2026-12-28 UTC. These are observations of posted terms, with no transaction or 12-unit availability verified. They are excluded from the calculations. Use the dated snapshot for replay if a page changes. Leave current procurement costs unknown until independently qualified.
+Checked 2026-12-28 UTC. No transactions verified. These observations are excluded from the calculations. Amounts are displayed asking prices in USD. For both switch pages, tax, freight, duration of software entitlement, support coverage, destination and 12-unit stock were unverified. No adjustment to normalize these gaps is assumed.
 
-| Event | Source and scope | Limitation |
-|---|---|---|
-| SN5600-7C0-20261228 | [NVIDIA ordering guide](https://networking-docs.nvidia.com/sn5000hw/ordering-information) marks AC part 920-9N42F-00RI-7C0 end of life. [IT Bargain Center](https://www.itbargaincenter.com/collections/nvidia-spectrum-4-sn5000-switches/products/920-9n42f-00ri-7c0) lists one new unit at $70,003 subject to availability confirmation. | One part number. The reference specifies a family. Verify orderability, license rights and remaining support. See [#200](https://github.com/afewell-hh/neocloud-economics/issues/200). |
-| AIS800-64O-20261228 | [Colfax Direct](https://www.colfaxdirect.com/store/pc/viewPrd.asp?idcategory=7&idproduct=4174) lists Edgecore AIS800-64O-AF-UN with 64 OSFP800 ports at $70,550 per switch. | A possible comparison lead. Port count alone cannot establish OCP design fit, software coverage or support equivalence. |
-| B300-terms-20261228 | Runpod and Avaron links above. One on-demand listing and one quote-only dedicated offering. | Neither establishes a 32-node wholesale clearing rate, managed margin or discount. |
+| Event | Source and coverage | Value | Terms and limits | Fallback |
+|---|---|---|---|---|
+| SN5600-7C0-20261228 | [NVIDIA ordering guide](https://networking-docs.nvidia.com/sn5000hw/ordering-information), AC SKU 920-9N42F-00RI-7C0 | End of life | One part number. The reference specifies a family. No support end date inferred. | Check current ordering status under [#200](https://github.com/afewell-hh/neocloud-economics/issues/200). |
+| ITBC-7C0-20261228 | [IT Bargain Center](https://www.itbargaincenter.com/collections/nvidia-spectrum-4-sn5000-switches/products/920-9n42f-00ri-7c0), same SKU | $70,003 per switch | New, availability requires confirmation. Cumulus authentication alone does not establish the service term. | Withhold fleet price pending matched offers. |
+| AIS800-64O-20261228 | [Colfax Direct](https://www.colfaxdirect.com/store/pc/viewPrd.asp?idcategory=7&idproduct=4174), Edgecore AIS800-64O-AF-UN | $70,550 per switch | 64 OSFP800 ports. Condition and availability unconfirmed. No qualification for the modeled deployment established. | Withhold fleet price pending qualification and matched offers. |
+| RUNPOD-B300-20261228 | Runpod B300 link above | $9.29 per GPU-hour | On demand, billed per second, no commitment. Region, capacity, taxes and fleet support unverified. | Leave realized managed rate unknown. |
+| AVARON-B300-20261228 | Avaron B300 link above | Quote only | Dedicated, 1–5 years. Quantity, start, taxes and support require offer terms. | Leave wholesale price unknown. |
 
 Do not subtract these listings to rank the vendors. The commercial scope is unmatched. The [evidence standard](../../STANDARD.md) requires comparable independent sellers before aggregating a market range.
 
