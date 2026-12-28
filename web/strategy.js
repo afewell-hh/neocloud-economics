@@ -343,16 +343,17 @@ function schedulingPanel() {
  return `<section class="card" id="scheduleFleet">
   <div class="label">Separate portfolio test · illustrative · unsaved</div>
   <h2>Would hourly customers take these windows?</h2>
-  <p>Keep four nodes reserved. Serve hourly buyers from the other 28 nodes first, holding any spares aside. Compare three uses of the released windows — leave them idle, rent whole nodes or run scheduled jobs.</p>
+  <p>Keep four nodes reserved. Serve hourly buyers from the other 28 nodes first, holding any spares aside. With explicit release and no early recall, compare leaving the windows idle, renting to overflow buyers or reserving all four nodes for jobs. This test assumes permission for either use separately. Fractional jobs also need a qualified workload.</p>
   <div class="formgrid">
    <label>Hourly nodes requested per window<input name="demand" type="number" required min="0" max="64" value="31"></label>
    <label>Nodes held as spares<input name="spares" type="number" required min="0" max="28" value="0"></label>
    <label>Hourly price ($/GPU-hour)<input name="rate" type="number" required min="0" max="100" step="0.01" value="3"></label>
   </div>
   <div id="fleetResult" aria-live="polite"></div>
+  <p>Can you rent some nodes while running jobs on others? Check consent for simultaneous use, then <a href="blog-return.html">try a split in the return-time example</a>. It uses its own inputs.</p>
   <details><summary>What counts as displaced work?</summary>
    <p>Assume the selected release permits both uses without recall. Each overflow buyer takes a full node for every whole hour that fits before return. Power includes return on rented nodes. Scheduled jobs reserve the entire pool, including unused time. Each reuse option pays the selected rent reduction once per month.</p>
-   <p>Repeat flat demand and prices in months 9–36. Compare options within one split. Changing the spare count does not value the spare itself. Discount monthly margins at 12% effective annual. Monthly rent, idle power and shared support are unchanged. Assume no failures. Spares stay unavailable. Saved cases and the dedicated comparison exclude this test.</p>
+   <p>Pay scheduling setup in month 3. Repeat demand, prices and operating cash flows in months 9–36. Compare options within one split. Changing the spare count does not value the spare itself. Discount monthly margins at 12% effective annual. Monthly rent, idle power and shared support are unchanged. Assume no failures. Spares stay unavailable. Saved cases and the dedicated comparison exclude this test.</p>
   </details>
   <details><summary>Which records would change the decision?</summary>
    <p>Check <button type="button" class="link" data-related="metering">metering</button> against each tenant’s invoice minimum and usage. Match <button type="button" class="link" data-related="hosting">model hosting</button> request timestamps to see which peaks overlap. Use failure and repair intervals in <button type="button" class="link" data-related="spares">hot spares</button> to find simultaneous outages.</p>
@@ -381,12 +382,12 @@ function bindSchedulingPanel(body,v,open,edits) {
   }
   const inputs=Object.fromEntries(fields.map(f=>[f.name,f.valueAsNumber]));
   const x=schedulingPortfolio(E,B,v,inputs);
-  result.innerHTML=`<h3>Highest NPV · ${x.leaders.join(' / ')}</h3>
+  result.innerHTML=`<h3>Highest unsplit NPV · ${x.leaders.join(' / ')}</h3>
    <p>${v.permission?`${fmt(x.eligible,2)} GPU-hours remain after return. Hourly buyers would take ${fmt(x.sold)} additional GPU-hours. Return uses another ${fmt(x.restore,2)} GPU-hours.`:'No customer release. All 5,120 idle GPU-hours remain exclusive.'}</p>
    <p>${x.sold?`Hourly margin after power and rent reduction is ${usd(x.margin,2)} per month.`:''} Scheduling displaces <strong>${usd(x.displaced,2)} per month</strong>. Compare against ${x.baseline==='Idle'?'leaving the windows idle':'hourly overflow'}.</p>
    <table><caption>Added NPV vs. ${x.baseline} · 36 months</caption><tbody>${x.options.map(r=>
     `<tr><th scope="row">${r.name}</th><td>${usd(r.added,2)}</td></tr>`).join('')}</tbody></table>
-   <small>Only feasible uses with work appear alongside idle. The study below compares scheduling with idle alone.</small>`;
+   <small>These differences measure the value of switching uses, not total project NPV. The job fee and rent thresholds below compare scheduling with dedicated idle time, even when hourly wins.</small>`;
  };
  panel.oninput();
 }
@@ -1529,8 +1530,8 @@ function showStrategy() {
       ${row('Windows used',fmt(r.used))}
       ${row('Active GPU-hours incl. return',fmt(r.active,2))}
       ${row('Incremental energy cost',usd(r.energy,2))}
-      ${row('Break-even net fee / job',scheduleFee(r))}
-      ${row('Max rent reduction / month',rentLimit(r))}
+      ${row('Net fee / job to match idle',scheduleFee(r))}
+      ${row('Max monthly rent reduction vs. idle',rentLimit(r))}
       <h3>Investment</h3>`:''}
      ${id==='metering'?`<h3>Monthly billing after launch</h3>
       ${r.bills.map((bill,i)=>row('Tenant '+(i?'B':'A')+' · '+bill.plan,usd(bill.amount,2))).join('')}
@@ -1695,8 +1696,8 @@ function setupStrategyLibrary(body,id,load) {
     amount('Storage / month','cost')+amount('Performance payment / month','payment'):''}
    ${id==='scheduling'?metric('Monthly completions',x.option.jobs,y.option.jobs)+
     metric('Windows used',x.option.used,y.option.used)+
-    metric('Break-even net fee / job',scheduleFee(x.option),scheduleFee(y.option))+
-    metric('Max rent reduction / month',rentLimit(x.option),rentLimit(y.option))+
+    metric('Net fee / job to match idle',scheduleFee(x.option),scheduleFee(y.option))+
+    metric('Max monthly rent reduction vs. idle',rentLimit(x.option),rentLimit(y.option))+
     amount('Extra monthly power cost','energy'):''}
    ${id==='metering'?['A','B'].map((tenant,i)=>{
     const bill=s=>s.option.bills[i].plan+' · '+usd(s.option.bills[i].amount,2);
