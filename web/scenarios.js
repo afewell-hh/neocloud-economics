@@ -52,8 +52,10 @@ function simulatorSave(engine,book,key,storage,locks) {
   async function save(next) {
     if(status==='saved') {
       try {
-        // Serialize cooperating tabs. Without a lock, keep edits in memory.
-        await locks().request(key,()=>{
+        // A queued tab can acquire the lock before its storage view catches up.
+        // Reject contention instead of letting that tab apply a stale edit.
+        await locks().request(key,{ifAvailable:true},lock=>{
+          if(!lock){status='conflict';return;}
           check();
           if(status!=='saved')return;
           const value=JSON.stringify(next);

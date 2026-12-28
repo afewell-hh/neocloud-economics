@@ -10,7 +10,7 @@ const rent={...plan,f:'sx',m:3};
 function fixture() {
   const records=new Map();
   const storage={getItem:k=>records.get(k)??null,setItem:(k,v)=>records.set(k,v)};
-  const locks={request:(name,write)=>{assert.equal(name,key);return write();}};
+  const locks={request:(name,options,write)=>{assert.equal(name,key);return write({name});}};
   const open=()=>simulatorSave(engine,book,key,()=>storage,()=>locks);
   return {records,storage,locks,open};
 }
@@ -27,13 +27,27 @@ test('a stale planning tab cannot replace first rent, even without a storage eve
   assert.equal(await c.save(plan),false);
   assert.equal(records.size,0);
 });
-test('recheck inside the lock, including a change while queued',async()=>{
+test('recheck inside the lock, including a change before the callback',async()=>{
   const {locks,records,open}=fixture();
-  locks.request=(_,write)=>Promise.resolve().then(write);
+  locks.request=(name,options,write)=>Promise.resolve().then(()=>write({name}));
   const pending=open().save(plan);
   records.set(key,JSON.stringify(rent));
   assert.equal(await pending,false);
   assert.deepEqual(open().state,rent);
+});
+test('a busy lock refuses the edit even if this tab still sees the prior record',async()=>{
+  const {records,locks,open}=fixture();
+  records.set(prior,JSON.stringify(rent));
+  const tab=open();
+  locks.request=(name,options,write)=>{
+    assert.equal(name,key);
+    assert.deepEqual(options,{ifAvailable:true});
+    return write(null);
+  };
+  assert.equal(await tab.save({...rent,m:4}),false);
+  assert.equal(tab.status,'conflict');
+  assert.equal(tab.state.m,3);
+  assert.deepEqual([...records],[[prior,JSON.stringify(rent)]]);
 });
 test('prior input changes and current-key creation invalidate fallback tabs',async()=>{
   const {records,open}=fixture();
