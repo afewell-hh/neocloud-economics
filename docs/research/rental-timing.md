@@ -14,7 +14,7 @@ fleet. It does not rank every split or predict contract renewals.
 
 Use the [Peak calendar](rental-mix.md) with 32 requests for the first
 365 hours and eight for the last 365. Each of the 24 nodes under
-consideration would sell 365 hourly hours. Assume eight GPUs per node,
+consideration would sell 365 hours at the hourly rate. Assume eight GPUs per node,
 exclusive monthly access, unchanged requests and no outages.
 
 | Change in month 3, the first selling month | 547 job hours per monthly node | 548 hours |
