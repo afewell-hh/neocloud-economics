@@ -75,6 +75,10 @@ function contractThreshold(engine,book,fabric,point,axis){
 
 if(typeof module!=='undefined')module.exports={stressGrid,stressThreshold,contractCase,contractGrid,contractThreshold};
 
+function stressCheck(point){
+ return point.feasible?'Cash and IT capacity pass':'Cash or IT capacity shortfall';
+}
+
 function contractDetail(point,fabric,metrics){
  const other=contractCase(E,B,fabric,{...point,calendar:point.calendar==='peak'?'steady':'peak'});
  const change=other.npv-point.npv;
@@ -94,7 +98,7 @@ function contractDetail(point,fabric,metrics){
  return `<div class="label">Selected split · ${E.fabrics[fabric].name}</div>
  <h2>${point.reserved} monthly · ${32-point.reserved} hourly</h2>
  <small>${usd(point.rent)} per node-month · ${usd(point.rate,2)} per GPU-hour on demand</small>
- <p class="${point.feasible?'up':'down'}">${point.feasible?'Fully funded':'Cash shortfall'} · ${point.npv>=0?'Clears':'Below'} 12% hurdle</p>
+ <p class="${point.feasible?'up':'down'}">${stressCheck(point)} · ${point.npv>=0?'Clears':'Below'} 12% hurdle</p>
  ${Object.entries(metrics).map(([k,label])=>row(label,usd(point[k]),tone(point[k]))).join('')}
  ${row('Ending cash',usd(point.cash),tone(point.cash))}
  <h3>Each rental month</h3>
@@ -124,11 +128,12 @@ function showStress(contracts=false,carry={}){
  root.innerHTML=`<div class="head"><div class="line"><span class="label">Stress test · 36 months · USD</span>
  <a href="#sim">Back to simulator →</a></div><h1>${contracts?'Contract':'Wholesale'} stress test</h1>
  <p>${intro}</p>
+ <p class="sub">${catalogCapacity()}</p>
  <div class="actions"><button type="button" id="stressMode">${contracts?'Return to wholesale grid':'Compare monthly and hourly contracts'}</button></div></div>
  <form id="stressFilters">
  <label>Network<select name="fabric">${options(Object.keys(E.fabrics),k=>E.fabrics[k].name)}</select></label>
  <label>Net price / server<select name="server">${options(stressAxes.server,v=>usd(v))}</select></label>
- <label>Power / kWh<select name="energy">${options(stressAxes.energy,v=>usd(v,4))}</select></label>
+ <label>Electricity / kWh<select name="energy">${options(stressAxes.energy,v=>usd(v,4))}</select></label>
  <label>Map value<select name="metric">${options(Object.keys(metrics),k=>metrics[k])}</select></label>
  ${extra}<button type="button" class="alt">Reset reference</button></form>
  <div id="stressTotals" class="stats"></div>
@@ -136,9 +141,9 @@ function showStress(contracts=false,carry={}){
  <p class="sub">Each row uses the same percentage for billed hours and power above idle. Each column sets net launch rent per billed GPU-hour. A monthly average can hide peak demand and idle reservations.</p>
  <p class="sub">Choose a cell for details, or use arrow keys and Enter.</p>
  <table id="stressMap" role="grid" aria-labelledby="stressTitle"></table>
- <small>Green indicates zero or above. Orange indicates a loss or deficit. Striped cells with ! mark a cash shortfall at order or month-end. Values are rounded.</small></section>
+ <small>Green indicates zero or above. Orange indicates a loss or deficit. Striped cells with ! flag insufficient cash or reserved IT capacity. Values are rounded.</small></section>
  <section id="stressDetail" class="card"></section><span id="stressStatus" role="status"></span></div>
- ${method??fold('How to read the stress test',`<p>Each network has 6 utilization levels × 5 rents × 5 server prices × 5 power prices. The map shows 30 of those cases. Profit and NPV counts include cases that would need additional cash. The final count requires both funding and nonnegative project NPV.</p>
+ ${method??fold('How to read the stress test',`<p>Each network has 6 utilization levels × 5 rents × 5 server prices × 5 power prices. The map shows 30 of those cases. Profit and NPV counts include cases that fail the cash or IT capacity check. The final count requires passing both checks and nonnegative project NPV.</p>
  <p>We use the <a href="#method">catalog model</a> with 32 servers, 256 GPUs, 730 hours per month and $25M equity. Rent starts in month 3 and falls 10% every 12 operating months. Utilization affects billing and electricity. Net prices already include concessions. Freight is separate. Annual parts cost is 1.5% of the net fleet price.</p>
  <p>Project net present value (NPV) discounts month-end operating flows at 12% effective annual and deducts initial capital. No debt or resale. Minimum cash includes the order and each month-end. A shortfall assumes operations continue for comparison. These scenarios use illustrative inputs and leave your simulation unchanged.</p>`)}`;
  const form=root.querySelector('#stressFilters'), map=root.querySelector('#stressMap');
@@ -170,7 +175,7 @@ function showStress(contracts=false,carry={}){
     stat('Cases tested',grid.length,E.fabrics[fabric].name+(contracts?' · this map':' · all prices'))+
     stat('Nonnegative profit',count(c=>c.profit>=0),'Before tax')+
     stat('Nonnegative NPV',count(c=>c.npv>=0),'12% annual hurdle')+
-    stat('Funded + clears hurdle',count(c=>c.feasible&&c.npv>=0),count(c=>!c.feasible)+' cases need cash overall');
+    stat('Passes checks + hurdle',count(c=>c.feasible&&c.npv>=0),count(c=>!c.feasible)+' fail cash or IT checks');
   }
   const slice=grid.filter(c=>c.server===Number(server)&&c.energy===Number(energy));
   root.querySelector('#stressTitle').textContent=metrics[metric]+' · USD millions';
@@ -186,7 +191,7 @@ function showStress(contracts=false,carry={}){
    const cell=document.createElement('button'), value=point[metric];
    cell.className=tone(value)+(point.feasible?'':' shortfall');
    cell.textContent=(value<0?'−':'')+fmt(Math.abs(value)/1e6,1);
-   cell.setAttribute('aria-label',`${rowValue}${contracts?' monthly nodes':'% utilization'}, ${usd(point.rate,2)} per GPU-hour, ${metrics[metric]} ${usd(value)}, ${point.feasible?'funded':'cash shortfall'}`);
+   cell.setAttribute('aria-label',`${rowValue}${contracts?' monthly nodes':'% utilization'}, ${usd(point.rate,2)} per GPU-hour, ${metrics[metric]} ${usd(value)}, ${stressCheck(point)}`);
    cell.setAttribute('aria-pressed','false');
    cell.onclick=()=>select(point,cell);
    cell.tabIndex=-1;
@@ -211,7 +216,7 @@ function showStress(contracts=false,carry={}){
    root.querySelector('#stressDetail').innerHTML=`<div class="label">Selected case · ${E.fabrics[fabric].name}</div>
    <h2>${selectedRow}% at ${usd(rate,2)} / GPU-hour</h2>
    <small>${usd(point.server)} per server · ${usd(point.energy,4)} / kWh</small>
-   <p class="${point.feasible?'up':'down'}">${point.feasible?'Fully funded':'Cash shortfall'} · ${point.npv>=0?'Clears':'Below'} 12% hurdle</p>
+   <p class="${point.feasible?'up':'down'}">${stressCheck(point)} · ${point.npv>=0?'Clears':'Below'} 12% hurdle</p>
    ${Object.entries(metrics).map(([k,label])=>row(label,usd(point[k]),tone(point[k]))).join('')}
    ${row('Ending cash',usd(point.cash),tone(point.cash))}
    <h3>Minimum launch rent</h3><small>Per GPU-hour at these costs and utilization, before checking funding.</small>

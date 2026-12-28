@@ -175,11 +175,20 @@ function item(id){
  ${edit(x)?button('edit:'+id,state.f?'Review frozen inputs':'Test a different value','alt wide'):''}
  ${x.sources.map(evidence).join('')||'<small>Owner review required with every new release. No external price evidence.</small>'}`);
 }
+function catalogCapacity(){
+ const ref=E.params(B);
+ return `Catalog IT capacity is ${fmt(ref.capacity)} kW reserved against ${E.itCapacity(ref).exact} kW of design demand. Simulator edits do not carry into this comparison. Check actual rack and site limits separately.`;
+}
+function averagePower(month,v){
+ return `Average IT load was ${fmt(month.kw/v.pue,1)} kW. Including cooling and other overhead, the facility averaged ${fmt(month.kw,1)} kW.`;
+}
 function fields(first){
  const item=byId(first);
  const ordered=inputs.filter(edit).sort((a,b)=>Number(b.id===first)-Number(a.id===first));
  const order=[...new Set(ordered.map(x=>x.group))];
- const usageHint=g=>g===byId('fill').group
+ const usageHint=g=>g===byId('capacity').group
+   ? '<p class="sub">Rent covers reserved IT capacity. The model checks all servers at design draw plus Other IT draw. It also bills that same Other IT draw every hour. Power usage effectiveness (PUE) converts IT energy to facility energy. It does not change reserved IT capacity.</p>'
+   : g===byId('fill').group
    ? '<p class="sub">Use sell-through when billed hours track GPU activity. Each percentage drives both rental revenue and power above idle. A monthly minimum can raise the bill without increasing activity.</p>'
    : '';
  const field=x=>`<label>${esc(x.label)}<input type="number" step="${['people','months'].includes(x.unit)?1:'any'}" min="${x.min}" max="${x.max}" name="${x.id}" required value="${p()[x.id]}" ${state.f?'disabled':''}><small>${esc(x.unit)} · ${x.kind}</small></label>`;
@@ -195,7 +204,7 @@ function numbers(r){
  ${row('Other networks',usd(v.front))}${row('Storage and control',usd(v.storage))}${row('Freight and setup',usd(v.fit+32*v.freight))}${row('Initial capital cost',usd(all))}
  ${row('Funded with debt',usd(a.debt))}${row('Equity remaining',usd(a.cash),tone(a.cash))}
  <h3 style="margin-top:18px">36-month economics</h3>
- ${row('Wholesale launch rate',usd(rate,2)+'/GPU-h')+row('Rent per month',usd(a.rent))+row('First live month electricity',usd(r.rows[a.delay].energy))+
+ ${row('Wholesale launch rate',usd(rate,2)+'/GPU-h')+row('IT reservation rent per month',usd(a.rent))+row('First live month electricity',usd(r.rows[a.delay].energy))+
  row('All operating expenses',usd(r.ops))+row('Platform setup',usd(r.sw.fee))+row('Server resale',usd(r.residual))+row('Total cost before financing',usd(r.tco))+
  row('Interest',usd(r.interest))+row('Revenue',usd(r.received))+row('Pre-tax result',usd(r.profit),tone(r.profit))+row('Project NPV',usd(r.npv),tone(r.npv))+
  row('Cost per billed GPU-hour',r.unitCost===null?'No sales':usd(r.unitCost,2))+
@@ -210,7 +219,7 @@ function sensitivity(key){
     const r=E.project({...v,[k]:n},key);
     return {k,n,delta:r.profit-base.profit,valid:k!=='capacity'||E.itCapacity({...v,capacity:n}).fits};
  }).filter(x=>x.valid).sort((a,b)=>Math.abs(b.delta)-Math.abs(a.delta));
- return `<p>Change in the 36-month pre-tax wholesale result with one input varied. Sorted by absolute effect. These are challenges to test, not probabilities.</p>
+ return `<p>Change in the 36-month pre-tax wholesale result with one input varied. Sorted by absolute effect. These scenarios have no assigned probabilities. Reservation choices below design demand are omitted.</p>
  ${rows.map(x=>row(esc(byId(x.k).label)+' · '+raw({...byId(x.k),value:x.n})+(x.k==='capacity'?' kW':x.k.endsWith('Delay')?' mo':''),(x.delta>0?'+':'')+usd(x.delta),tone(x.delta))).join('')}`;
 }
 function ledger(r){
@@ -224,8 +233,12 @@ function compare(){
  return `<div class="head"><div class="label">NeoCloud Tycoon &nbsp; / &nbsp; Founder & CEO</div><h1>Build your first 256-GPU cloud</h1>
  <p>You have <b>${short(v.budget)}</b> in equity and no hardware. Order 32 HGX B300 servers and choose a network. Your goal is to recover the investment over 36 months. You’ll start by renting bare servers, then decide whether to sell managed services.</p></div>
  <div class="actions">${button('edit:server','Edit prices and financing') + button('edit:capacity','Size the facility','alt') +button('edit:reserved','Set rental terms','alt')}<a class="alt" href="#procurement">Compare server offers</a>${supplierButton()+portfolioLink}</div>
- <div class="stats">${stat('Net server cost',short(q.servers),v.discount+'% purchase discount')+stat('IT capacity',v.capacity.toLocaleString('en-US',{maximumSignificantDigits:17})+' kW',capacity.exact+' kW design demand')+stat('Wholesale price',usd(v.reserved*(1-v.haircut/100),2),v.fill+'% of hours sold')+stat('Financing',v.debt+'% debt',v.apr+'% annual interest')}</div>
+ <div class="stats">${stat('Net server cost',short(q.servers),v.discount+'% purchase discount')+stat('Reserved IT capacity',v.capacity.toLocaleString('en-US',{maximumSignificantDigits:17})+' kW',capacity.exact+' kW design demand')+stat('Wholesale price',usd(v.reserved*(1-v.haircut/100),2),v.fill+'% of hours sold')+stat('Financing',v.debt+'% debt',v.apr+'% annual interest')}</div>
  ${!capacity.fits?'<div class="warn">Reserve at least '+capacity.exact+' kW of IT capacity to continue.</div>':''}
+ ${fold('How does the IT reservation compare with the electricity bill?',`
+ <p>At ${usd(v.colo,2)} per reserved IT kW each month, rent is ${usd(q.rent,2)} even during commissioning. The design check uses ${v.nodes} servers × ${v.power} kW plus ${v.extra} kW for storage, networking and management.</p>
+ <p>In the first selling month at ${v.fill}% utilization, the model projects ${fmt(sx.rows[q.delay].kw/v.pue,1)} kW of average IT load. Applying a power usage effectiveness (PUE) of ${v.pue} gives ${fmt(sx.rows[q.delay].kw,1)} kW at the facility meter for the electricity bill.</p>
+ <p>The model uses the same Other IT draw for every hour and for the design check. Verify simultaneous peak demand, rack power and cooling separately.</p>`)}
  ${fold('How can a fully booked fleet have idle GPUs?',`<p>The simulator uses one billed share at a time to estimate both rent and power above idle. For mixed contracts, check when customers need the nodes and whether you can reassign them.</p>
  <p>Imagine 32 nodes with eight GPUs each for 730 hours. Monthly customers reserve 24 nodes exclusively and use each for the first 548 hours. Hourly customers request 32 nodes for the first 365 hours and eight for the next 365. All eight available nodes sell every hour.</p>
  ${row('Billed GPU-hours (100%)','186,880')+row('GPU-hours delivered','151,936')+row('Reserved but idle','34,944')+row('GPU-hours turned away','70,080')}
@@ -276,7 +289,7 @@ function operate(){
  ${button('edit:server','Inputs','alt')+supplierButton()+portfolioLink+button('reset','New company','link')}</div>
  ${a?`<div class="card"><h3>Month ${m} · ${a.stage}</h3>
  ${row('Billed hours × rate',fmt(a.volume)+' × '+usd(a.rate,2))+row('Rent collected',usd(a.sales))+row('Operating expenses',usd(a.op))+row('Debt service',usd(a.int+a.principal))+(a.fee?row('Software setup',usd(a.fee)):'')+(end?row('Resale',usd(a.sale)):'')+row('Cash change',usd(a.net),tone(a.net))}
- <small>Average site draw ${fmt(a.kw)} kW including cooling. ${usd(a.energy)} of electricity is in operating expenses. Depreciation of ${usd(a.depreciation)} affects profit only.</small></div>`:''}
+ <small>${averagePower(a,v)} ${usd(a.energy)} of electricity is in operating expenses. Depreciation of ${usd(a.depreciation)} affects profit only.</small></div>`:''}
  ${plans}
  ${fold('Trace every dollar',numbers(r))+fold('36-month ledger',ledger(r))+fold('What would change the wholesale result?',sensitivity(state.f))}
  <div class="actions">${button('savecase','Export scenario and ledger','alt')}${button('reset','Restart with different inputs','link')}</div>`;

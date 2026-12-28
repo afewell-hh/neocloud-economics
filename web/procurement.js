@@ -256,6 +256,7 @@ function showProcurement() {
     <div class="label">Procurement &nbsp; / &nbsp; ${nodes} HGX B300 servers &nbsp; / &nbsp; USD</div>
     <h1>Which server offer leads?</h1>
     <p>Compare project NPV over ${E.months} months at a ${hurdle}% annual return target. These rankings assume rent starts when servers are ready. Check any promise to supply customers earlier, including substitute capacity or credits.</p>
+    <p class="sub">${catalogCapacity()}</p>
   </div>
   <section id="bidOverview" aria-label="Procurement decisions" tabindex="-1"></section>
   <details class="panel" id="bidLibrary">
@@ -519,7 +520,7 @@ function showProcurement() {
       <table><thead><tr><th>36 months</th><th>Wait for ${side}</th><th>Switch to ${side==='A'?'B':'A'}</th></tr></thead>
         <tbody>${row('First rent','Month '+(late.q.delay+1),'Month '+swap.firstRent)}
           ${money('Minimum cash','lowest')}${money('End cash','cash')}${money('Pre-tax profit','profit')}${money('NPV','npv')}
-          ${row('Cash & power',late.feasible?'Pass':'Fail',swap.feasible?'Pass':'Fail')}
+          ${row('Cash & IT capacity',late.feasible?'Pass':'Fail',swap.feasible?'Pass':'Fail')}
         </tbody>
       </table>
       ${late.npv<0 && swap.npv<0?'<p>Both choices fall short of the return target.</p>':''}
@@ -578,7 +579,7 @@ function showProcurement() {
         <caption>Offer ${side} · first rent in month ${planned.q.delay+1} or ${late.q.delay+1}</caption>
         <thead><tr><th>USD</th><th>Planned</th><th>Late</th><th>Expected</th></tr></thead>
         <tbody>${row('End cash','cash')}${row('Profit','profit')}${row('NPV','npv')}
-          <tr><th scope="row">Cash & power</th><td>${status(planned)}</td><td>${status(late)}</td><td>—</td></tr>
+          <tr><th scope="row">Cash & IT capacity</th><td>${status(planned)}</td><td>${status(late)}</td><td>—</td></tr>
         </tbody>
       </table>
       <p>The other offer stays at ${usd(other.npv)} NPV. Expected values weight each outcome by its chance. Check funding in each case separately.</p>
@@ -661,7 +662,7 @@ function showProcurement() {
           ${moneyRow('Pre-tax profit',r=>r.profit)}
           ${moneyRow('Project NPV',r=>r.npv)}
           ${metric('Return target',target(first),target(second))}
-          ${metric('Cash & power',status(first),status(second))}
+          ${metric('Cash & IT capacity',status(first),status(second))}
         </tbody></table>
       </div>`;
     if (lead) {
