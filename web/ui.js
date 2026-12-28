@@ -14,15 +14,48 @@ const edit=x=>x.max>x.min&&!x.contextOnly;
 const groups=[...new Set(inputs.map(x=>x.group))];
 const byId=k=>inputs.find(x=>x.id===k);
 const key='economics-'+B.version+'-'+ENGINE;
-let state={v:{},f:null,m:0,kind:'wholesale',d:0}, group='All',query='',kind='All',notice='';
-try{
- const previous=priorInputKey(key);
- const prior=JSON.parse(localStorage.getItem(key)??(previous&&localStorage.getItem(previous)));
- if(prior){E.params(B,prior.v);if(!prior.f||Object.hasOwn(E.fabrics,prior.f))state=prior;}
-}catch{}
+const progress=simulatorSave(E,B,key,()=>localStorage,()=>navigator.locks);
+let state=progress.state, group='All',query='',kind='All',notice='';
 const p=()=>E.params(B,state.v);
 const scenario=()=>E.project(p(),state.f,state.kind,state.d);
-function save(){try{localStorage.setItem(key,JSON.stringify(state))}catch{}}
+let saving=false;
+function saveWarning(){
+ const messages={
+   temporary:'This browser could not save changes safely. Changes stay in this tab and will be lost on reload.',
+   unreadable:'The saved scenario could not be read. This tab started with reference values. Changes stay in this tab only. The original record is untouched.',
+   conflict:'The saved scenario changed elsewhere. This tab cannot apply changes. Download your copy before reloading.'
+ };
+ const status=progress.status;
+ if(status==='saved')return '';
+ return `<div class="warn" role="alert">${messages[status]}<div class="actions">
+   ${button('copy','Download this scenario','alt')}
+   ${status==='unreadable'?button('backup','Download original record','alt'):''}
+   ${status==='conflict'?button('reload','Reload saved scenario'):''}</div></div>`;
+}
+function refreshSaveWarning(){
+ progress.check();
+ const panel=document.querySelector('#save-warning');
+ if(panel)panel.innerHTML=saveWarning();
+}
+window.addEventListener('storage',refreshSaveWarning);
+window.addEventListener('pageshow',refreshSaveWarning);
+async function applyScenario(next,editing=false){
+ if(saving)return;
+ saving=true;
+ try{
+   if(!await progress.save(next)){
+     refreshSaveWarning();
+     if(editing){
+       document.querySelector('#error').innerHTML='The saved scenario changed elsewhere. Your edits were not applied. '+button('draft','Download edited inputs','alt');
+     }else pop('Reload required',saveWarning());
+     return;
+   }
+   state=next;
+   modal.close();
+   location.hash='sim';
+   render();
+ }finally{saving=false;}
+}
 function pop(title,content){
  modal.innerHTML=`<div class="line"><h2 id="modal-title">${title}</h2>${button('close','Close','alt')}</div>${content}`;
  if(!modal.open)modal.showModal();modal.scrollTop=0;
@@ -324,6 +357,10 @@ function render(){
  else if(page==='sim-portfolio')PortfolioSimulator.show(p(),state.f||'sx');
  else if(page==='method')root.innerHTML=method();
  else market();
+ if(['sim','sim-portfolio','market'].includes(page)){
+   root.insertAdjacentHTML('afterbegin','<div id="save-warning"></div>');
+   refreshSaveWarning();
+ }
  if(page==='study')document.querySelector('#study').scrollIntoView();
  else window.scrollTo(0,0);
 }
@@ -338,26 +375,32 @@ document.addEventListener('click',e=>{
  if(a==='close')return modal.close();
  if(a==='supplier')return openSupplierReplay();
  if(a==='export')return download(B,'neocloud-'+B.version);
- if(a==='savecase')return download({engine:ENGINE,snapshot:B,state,forecast:scenario()},'neocloud-forecast-'+B.version);
+ if(a==='reload')return location.reload();
+ if(a==='backup')return download(progress.backup,'neocloud-original-'+B.version);
+ if(a==='draft')return download({engine:ENGINE,snapshot:B,inputs:settingsValues()},'neocloud-inputs-'+B.version);
+ if(a==='copy'&&!state.f)return download({engine:ENGINE,snapshot:B,state},'neocloud-plan-'+B.version);
+ if(a==='copy'||a==='savecase')return download({engine:ENGINE,snapshot:B,state,forecast:scenario()},'neocloud-forecast-'+B.version);
  if(a==='item')return item(id);
  if(a==='edit')return fields(id);
  if(a==='quote')return offer(id);
  if(a==='reset')return pop('Start a new scenario?','<p>Export the current ledger first to keep a copy. The new scenario retains your inputs and resets the forecast to month zero.</p>'+button('confirm','Return to planning'));
- if(a==='confirm'){state={v:state.v,f:null,m:0,kind:'wholesale',d:0};}
- if(a==='defaults'&&!state.f)state.v={};
- if(a==='commit'&&!state.f&&E.project(p(),id).feasible)state.f=id;
- if(a==='advance')state.m=Math.min(36,state.m+Number(id));
+ if(a==='confirm')return applyScenario({v:state.v,f:null,m:0,kind:'wholesale',d:0});
+ if(a==='defaults'&&!state.f)return applyScenario({...state,v:{}});
+ if(a==='commit'&&!state.f&&E.project(p(),id).feasible)return applyScenario({...state,f:id});
+ if(a==='advance')return applyScenario({...state,m:Math.min(36,state.m+Number(id))});
  if(a==='fund'&&state.kind==='wholesale'&&E.project(p(),state.f,id,state.m).feasible){
-   state.kind=id;state.d=state.m;
+   return applyScenario({...state,kind:id,d:state.m});
  }
- modal.close();save();render();
 });
+function settingsValues(){
+ return Object.fromEntries([...new FormData(document.querySelector('#settings'))].map(([k,n])=>[k,Number(n)]));
+}
 document.addEventListener('submit',e=>{
  if(e.target.id!=='settings')return;e.preventDefault();
  if(state.f)return;
- const v=Object.fromEntries([...new FormData(e.target)].map(([k,n])=>[k,Number(n)]));
+ const v=settingsValues();
  try{E.params(B,v);}catch(err){document.querySelector('#error').textContent=err.message;return;}
- state.v=v;save();modal.close();location.hash='sim';render();
+ applyScenario({...state,v},true);
 });
 document.addEventListener('input',e=>{if(e.target.id==='q'){query=e.target.value;list();}});
 document.addEventListener('change',e=>{if(e.target.id==='kind'){kind=e.target.value;list();}});
