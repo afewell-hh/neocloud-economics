@@ -19,6 +19,30 @@ let state=progress.state, group='All',query='',kind='All',notice='';
 const p=()=>E.params(B,state.v);
 const scenario=()=>E.project(p(),state.f,state.kind,state.d);
 let saving=false;
+function editionNotice(){
+ const old=progress.earlier;
+ if(!old)return '';
+ const id=old.backup.source.split('-').pop().slice(0,8);
+ const active=ENGINE.slice(0,8);
+ const downloadButton=button('earlier','Download earlier record','alt');
+ if(!old.current)return `<div class="warn">The earlier record (${id}) could not be compared. The simulator uses the current record (${active}). ${downloadButton}</div>`;
+ const fallback=progress.backup.source===old.backup.source;
+ const changed=old.oldFits!==old.current.fits;
+ const result=fits=>fits?'Pass':'Fail';
+ const heading=changed?'IT capacity result changed for the earlier inputs':'Earlier inputs · IT capacity result unchanged';
+ const summary=fallback
+   ?'This tab started from the earlier record. The current model recalculates the forecast. Any new save is separate.'
+   :'This tab uses the current record. The comparison uses only the earlier inputs found at page load.';
+ return `<details class="${changed?'warn':'panel'}" ${changed||fallback?'open':''}>
+   <summary>${heading}</summary>
+   <p>${summary}</p>
+   <div>Earlier reservation: ${old.reserved} kW · Catalog ${B.version}</div>
+   ${row('Earlier model '+id+' · '+old.oldDemand+' kW',result(old.oldFits))}
+   ${row('Current model '+active+' · '+old.current.exact+' kW',result(old.current.fits))}
+   <small>The current check uses exact decimal demand. This comparison covers IT capacity only. Cash requirements still apply. The original record stays unchanged.</small>
+   <div class="actions">${downloadButton}</div>
+ </details>`;
+}
 function saveWarning(){
  const messages={
    temporary:'This browser could not save changes safely. Changes stay in this tab and will be lost on reload.',
@@ -357,6 +381,7 @@ function render(){
  else if(page==='sim-portfolio')PortfolioSimulator.show(p(),state.f||'sx');
  else if(page==='method')root.innerHTML=method();
  else market();
+ if(page==='sim'||page==='sim-portfolio')root.insertAdjacentHTML('afterbegin',editionNotice());
  if(['sim','sim-portfolio','market'].includes(page)){
    root.insertAdjacentHTML('afterbegin','<div id="save-warning"></div>');
    refreshSaveWarning();
@@ -376,6 +401,7 @@ document.addEventListener('click',e=>{
  if(a==='supplier')return openSupplierReplay();
  if(a==='export')return download(B,'neocloud-'+B.version);
  if(a==='reload')return location.reload();
+ if(a==='earlier')return download(progress.earlier.backup,'neocloud-earlier-'+B.version);
  if(a==='backup')return download(progress.backup,'neocloud-original-'+B.version);
  if(a==='draft')return download({engine:ENGINE,snapshot:B,inputs:settingsValues()},'neocloud-inputs-'+B.version);
  if(a==='copy'&&!state.f)return download({engine:ENGINE,snapshot:B,state},'neocloud-plan-'+B.version);

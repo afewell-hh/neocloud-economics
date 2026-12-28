@@ -93,3 +93,55 @@ test('read, lock and quota failures leave the last save intact and allow tempora
     assert.equal(records.get(key),JSON.stringify(plan));
   }
 });
+
+test('compare only IT capacity on the earlier inputs, in both directions and at a real shortfall',()=>{
+  for(const [extra,capacity,oldDemand,oldFits,exact,fits] of [
+    [60.00000000000001,540,540,true,'540.00000000000001',false],
+    [64.18,544.18,544.1800000000001,false,'544.18',true],
+    [64.18,544.17,544.1800000000001,false,'544.18',false]
+  ]){
+    const {records,open}=fixture();
+    const input={...(oldFits?rent:plan),v:{extra,capacity}};
+    const raw=JSON.stringify(input);
+    records.set(prior,raw);
+    const tab=open();
+    assert.deepEqual(tab.earlier,{
+      backup:{source:prior,raw},oldDemand,oldFits,current:{exact,fits},reserved:capacity
+    });
+    assert.deepEqual(tab.state,input);
+    assert.deepEqual([...records],[[prior,raw]]);
+  }
+});
+
+test('earlier record remains recoverable after saving and reopening a different current scenario',async()=>{
+  const {records,open}=fixture();
+  const raw=JSON.stringify({...rent,v:{extra:60.00000000000001,capacity:540}});
+  records.set(prior,raw);
+  const tab=open();
+  const original=tab.earlier;
+  assert.equal(tab.backup.source,prior);
+  assert.equal(await tab.save(plan),true);
+  assert.equal(tab.backup.source,key);
+  assert.deepEqual(tab.earlier.backup,{source:prior,raw});
+  const reopened=open();
+  assert.deepEqual(reopened.state,plan);
+  assert.deepEqual(reopened.earlier,original);
+  assert.equal(records.get(prior),raw);
+});
+
+test('no comparison for missing, invalid or unrecognized inputs and no alias for a future model',()=>{
+  const {records,open,storage,locks}=fixture();
+  assert.equal(open().earlier,null);
+  records.set(key,JSON.stringify(plan));
+  assert.equal(open().earlier,null);
+  const raw=JSON.stringify({...plan,v:{unknown:1}});
+  records.set(prior,raw);
+  assert.deepEqual(open().earlier,{backup:{source:prior,raw}});
+  records.delete(key);
+  assert.equal(open().earlier,null);
+  records.set(prior,JSON.stringify(rent));
+  const future=simulatorSave(engine,book,key+'-future',()=>storage,()=>locks);
+  assert.equal(future.earlier,null);
+  assert.equal(future.state.f,null);
+  assert.deepEqual([...records.keys()],[prior]);
+});
