@@ -2,7 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const E = require('../economy/model');
 const {book} = require('../scripts/catalog');
-const {compareProcurement,procurementSummary} = require('../web/procurement');
+const {compareProcurement,procurementSummary,signedStarts} = require('../web/procurement');
 
 const a = {price:600000,included:false,freight:2500,site:0,support:0};
 const b = {...a,price:565000,included:true};
@@ -355,4 +355,58 @@ test('overview reconciles all nine paths with their detailed results',()=>{
       close(card.best,Math.max(x.npv,y.npv));
     }
   }
+});
+
+test('signed orders reverse the confirmed decision at 79% with month-end cover',()=>{
+  const risk = compare(a,b).deliveryRisk('B',2,0);
+  const swap = risk.switchSupplier(100);
+  const run = pct=>signedStarts(risk,swap,12,pct,'cover',10);
+  const {start,volume,rate,wait,change,flip} = run(100);
+  assert.deepEqual([start,volume,rate,wait.missed,change.missed,flip],[3,158848,6.3,2,1,79]);
+  const cost = 158848*3.70;
+  close(wait.rent,2001484.80);
+  close(wait.cover,3176960);
+  close(wait.npv,risk.late.npv-cost*(1.12**(-3/12)+1.12**(-4/12)));
+  close(change.npv,swap.npv-cost*1.12**(-3/12));
+  close(change.npv-wait.npv,121090.174131073);
+  for (const [result,base,n] of [[wait,risk.late,2],[change,swap,1]]) {
+    for (const key of ['profit','cash']) close(result[key],base[key]-n*cost);
+    close(result.lowest,Math.min(risk.planned.q.cash,...base.rows.map(row=>
+      row.cash-cost*Math.max(0,Math.min(n,row.m-2)))));
+  }
+  assert.ok(run(78).wait.npv>run(78).change.npv);
+  assert.ok(run(79).wait.npv<run(79).change.npv);
+  close(risk.expected.npv,risk.planned.npv);
+  close(risk.planned.npv,-6830157.923034057);
+});
+
+test('deferral and unsigned orders add nothing, cancellation only adds the customer credit',()=>{
+  const risk = compare(a,b).deliveryRisk('B',2,100);
+  const swap = risk.switchSupplier(100);
+  const before = JSON.stringify({risk,swap});
+  for (const result of [signedStarts(risk,swap,12,100,'defer',0),signedStarts(risk,swap,12,0,'cover',10)]) {
+    for (const key of ['cash','profit','npv','lowest']) {
+      close(result.wait[key],risk.late[key]);
+      close(result.change[key],swap[key]);
+    }
+  }
+  const {wait,change,flip} = signedStarts(risk,swap,12,100,'cancel',25);
+  assert.equal(flip,null);
+  close(wait.credit,500371.20);
+  close(change.credit,250185.60);
+  close(wait.npv,risk.late.npv-250185.60*(1.12**(-3/12)+1.12**(-4/12)));
+  assert.equal(wait.cover+wait.rent,0);
+  assert.equal(JSON.stringify({risk,swap}),before);
+  for (const args of [[101,'cover',10],[1.5,'cover',10],[50,'cancel',101],[0,'cover',NaN],[1,'other',0]])
+    assert.throws(()=>signedStarts(risk,swap,12,...args));
+});
+
+test('supplier payout stays with waiting and replacement before the promise needs no cover',()=>{
+  const risk = compare({...a,slip:2},b).deliveryRisk('A',1,100,10000,'missed');
+  const swap = risk.switchSupplier(80);
+  const result = signedStarts(risk,swap,12,50,'cover',10);
+  assert.equal(result.change.missed,0);
+  close(result.change.npv,swap.npv);
+  const unpaid = compare({...a,slip:2},b).deliveryRisk('A',1,100);
+  close(result.wait.npv,unpaid.late.npv+(320000-79424*3.70)*1.12**(-5/12));
 });
