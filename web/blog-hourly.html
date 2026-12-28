@@ -65,12 +65,16 @@
 <p>Both splits bill the equivalent of 186,880 GPU-hours. Jobs receive 151,936 GPU-hours in A and 169,408 in B. These allocations tell you how much time customers received. Measuring how busy the chips were during that time requires workload telemetry.</p>
 <h2>When would you turn down the monthly contract?</h2>
 <p>Raise the price to $11.50 per GPU-hour and hold requests fixed. Even 365 hours now earn 365 × 8 × ($11.50 − $1) = $30,660. That beats a monthly contract by just $4 per node, enough to favor keeping all 32 hourly in A.</p>
-<p>Before acting on that narrow lead, check whether customers would still buy at the higher price. Also check whether turning orders away costs you renewals. This example assumes no penalty, no outages and enough monthly buyers for every node you offer.</p>
-<p><a href="index.html#portfolio">Try the contract portfolio calculator →</a> Choose Peak or Steady and change the hourly price or the monthly fee to test your own terms.</p>
+<h2>Would one fewer job hour change your answer?</h2>
+<p>At 548 job hours per monthly node, keeping all 32 hourly in A beats taking 24 monthly contracts by <strong>$96</strong>. Now suppose each monthly buyer runs jobs for 547 hours. Rent stays the same. The extra idle hour remains exclusive, but you save 8 GPUs × $1 = $8 per contract. Across 24 contracts that saves $192, putting <strong>24 monthly contracts ahead by $96</strong>.</p>
+<p>Halfway between those cases, at 547.5 hours, every split from zero to 24 monthly contracts earns the same $1,159,400 after support. Would you rather serve every hourly request or collect $840,960 upfront and turn away 8,760 node-hours of orders?</p>
+<p>In B, the answer stays at <strong>12 monthly and 20 hourly</strong>. The first 20 hourly nodes sell every hour. A 21st has no orders.</p>
+<p>Before acting on the narrow lead in A, check whether customers would still buy at the higher price. Also check whether turning orders away costs you renewals. This example assumes no penalty, no outages and enough monthly buyers for every node you offer.</p>
+<p><a href="index.html#portfolio">Try the contract portfolio calculator →</a> Choose Peak and set the hourly price to $11.50. Open <strong>Reserved usage &amp; support</strong> and change job hours from 548 to 547. Switch to Steady and try both values again. The calculator accepts whole hours.</p>
 </section>
 </details>
 </article>
-<footer><a href="blog-return.html">Read next · What changes when GPUs need one more minute to return? →</a><br>Illustrative USD amounts · <a href="https://github.com/afewell-hh/neocloud-economics/blob/57ab5e40d8e912c5ad31fb71e1c08c920c9c7bab/docs/research/rental-mix.md">Read the rental mix study</a> · <a href="blog.html#hours">Operator notes</a></footer>
+<footer><a href="blog-return.html">Read next · What changes when GPUs need one more minute to return? →</a><br>Illustrative USD amounts · <a href="https://github.com/afewell-hh/neocloud-economics/blob/64df100ac634ad2ae78782c87d8686323257d897/docs/research/rental-mix.md">Read the rental mix study</a> · <a href="blog.html#hours">Operator notes</a></footer>
 </main>
 <script>
 const months = /*months*/[];
