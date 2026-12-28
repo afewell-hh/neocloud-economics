@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>What changes when GPUs need one more minute to return? · NeoCloud Economics</title>
+<meta name="description" content="Compare a 60-minute and a 61-minute return deadline. See which jobs fit, how many GPUs can earn hourly rent and what the choice is worth.">
+<style>/*styles*/</style>
+</head>
+<body>
+<header><nav aria-label="NeoCloud Economics">
+<a class="brand" href="index.html"><svg viewBox="0 0 34 34" width="34" height="34" aria-hidden="true"><rect width="34" height="34" rx="8" fill="#173fff"/><path d="M6 23L13 11L20 23L27 11" stroke="white" fill="none" stroke-width="4"/></svg>NeoCloud <span>Economics</span></a>
+<div><a href="index.html#market">Market data</a><a href="index.html#sim">Simulator</a><a href="services.html">Services</a><a href="blog.html#hours">Blog</a></div>
+</nav></header>
+<main class="hourly returns">
+<article>
+<div class="kicker">Operator notes &nbsp; / &nbsp; 03 &nbsp; · &nbsp; <time datetime="2026-12-27">27 Dec 2026</time></div>
+<a class="next" href="blog-hourly.html">← How many nodes should you keep free?</a>
+<h1>What changes when GPUs need one more minute to return?</h1>
+<p class="lede">A customer releases four GPU servers for 16 hours. You need the last hour to clear tenant data, restore the customer’s setup and verify readiness. Three five-hour batches fit exactly. What if the handoff takes 61 minutes?</p>
+<section class="returnLab" aria-labelledby="labTitle" hidden>
+  <h2 id="labTitle">Try the handoff</h2>
+  <div class="returnInputs">
+    <fieldset>
+      <legend>Time to return the nodes</legend>
+      <label><input type="radio" name="minutes" value="60" checked>60 min</label>
+      <label><input type="radio" name="minutes" value="61">61 min</label>
+    </fieldset>
+    <label>Monthly windows
+      <select id="gaps">
+        <option value="10">10 × 16 hours</option>
+        <option value="40">40 × 4 hours</option>
+      </select>
+    </label>
+    <label>Customer permits
+      <select id="permission">
+        <option value="both">Both at once</option>
+        <option value="separate">Either, never together</option>
+        <option value="rent">Hourly rentals only</option>
+        <option value="jobs">Scheduled jobs only</option>
+        <option value="none">Neither use</option>
+      </select>
+    </label>
+    <label>Job qualification
+      <select id="qualification">
+        <option value="shared">Whole or shared</option>
+        <option value="whole">Whole GPU only</option>
+      </select>
+    </label>
+  </div>
+  <div id="returnResult" aria-live="polite" aria-atomic="true">
+    <p id="capacity"></p>
+    <div id="batchDiagram">
+      <div class="track" aria-hidden="true"></div>
+      <div class="trackKey"><span>Batch time</span><span id="slack"></span><span id="handoff"></span></div>
+    </div>
+    <div class="kicker">Best permitted plan</div>
+    <div id="allocation"></div>
+    <div class="returnNumbers">
+      <div>36-month NPV vs idle<strong id="added"></strong></div>
+      <div>Gain vs best single use<strong id="advantage"></strong></div>
+    </div>
+    <p id="alternate"></p>
+  </div>
+  <small>Illustrative USD. Pay setup once in month 3. All extra revenue and running costs start in month 9 and end in month 36. NPV measures the change from idle. The whole project can still miss its return target.</small>
+</section>
+<div class="reading">
+<h2>Why one minute costs an entire batch</h2>
+<p>Each of the four nodes has eight GPUs. Suppose two jobs can safely share one GPU and finish together in five hours. With ten 16-hour windows per month, each GPU can finish 60 jobs. Three nodes can handle 1,440 jobs, enough for the 1,400 waiting. That leaves one node for hourly customers.</p>
+<p>Allow 61 minutes for return and only 899 minutes remain. The third batch needs a full 300 minutes, but after two batches you have 299. Even the hourly alternative loses a sale because only 14 whole hours fit instead of 15.</p>
+<h2>Would you give up hourly rent?</h2>
+<p><strong>At 60 minutes</strong>, the best fixed split uses three nodes for licensed scheduling and one for hourly rentals. It completes all 1,400 jobs and sells 1,200 GPU-hours each month. Its 36-month net present value (NPV) is $342,601 above idle and $77,282 above the best single use. Scheduling alone can handle the same jobs on three nodes, leaving the fourth idle.</p>
+<p><strong>At 61 minutes</strong>, the best plan puts all four nodes on licensed jobs. They finish 1,280 jobs a month. That adds $233,370 in NPV over idle. Renting three nodes and running whole-GPU jobs on the fourth comes within $1,007 of that result over three years.</p>
+<p>The two choices are close enough to warrant a timing test on your own hardware. The apparent drop depends on a batch taking exactly five hours and every rental billing in whole hours. Shorter jobs could use the remaining minutes differently. The value of that minute depends on the schedule.</p>
+<h2>Start with permission</h2>
+<p>An idle reservation still belongs to the customer. Check whether the contract permits rentals, scheduled work and both at once on separate nodes. If the customer can recall the nodes early, or you can’t verify isolation and the return deadline, keep them available for that customer.</p>
+<p>Forty four-hour windows give you the same 160 hours each month. After an hour for return, even a four-hour job cannot finish. With permission, three rental nodes can still sell 2,880 GPU-hours per month. Otherwise, leave them idle.</p>
+<details class="returnTerms">
+<summary>Check the costs and assumptions</summary>
+<p>Keep each node in the same pool for every window. Compare the best permitted assignment with leaving all released time idle and with the best permitted use of a single service, including idle. Differences use unrounded values. The primary rent stays unchanged. Only used windows incur a return cost. Assume no early recall, interruption, carryover or resale of time inside a job pool. Hourly buyers request 31 nodes at once. The rest of the fleet can supply 28, leaving demand for up to three of the four released nodes.</p>
+<ul>
+<li>Hourly work earns $3 per GPU-hour. Scheduled work earns $12 per completed job after job-specific expenses.</li>
+<li>A whole-GPU job takes four hours. The whole-GPU option costs $12,000 upfront and $1,500 per month. When sharing is validated, the operator can also run two jobs together in five hours. Whole-GPU jobs remain an option. Licensing costs $36,000 plus $3,000 monthly. Building costs $100,000 plus $1,200 monthly.</li>
+<li>Fill the earliest windows first. Count each working GPU once and include return time for all nodes in each pool that worked in that window. Extra power costs about $0.15341 per GPU-hour.</li>
+<li>Charge one setup fee at month 3 close and one operating fee per month per scheduler, regardless of node count. Settle all additional sales, power and operating fees at month-end in months 9–36. Discount at 12% effective annual. Existing support and idle power continue. No rent reduction or additional support cost is assumed.</li>
+</ul>
+<p>In the original 16-hour example at 60 minutes, the extra rental node brings in $3,600 a month. Its 1,200 paid GPU-hours and 80 return GPU-hours cost about $196 in power. That leaves about $3,404 per month, worth $77,282 today across the 28 payments. If running both services adds $3,404 a month in support, scheduling alone pulls ahead.</p>
+</details>
+<p><a href="index.html#strategy">Open the Service Strategy Explorer →</a> Choose GPU scheduling to test your runtimes and costs. The Explorer compares separate uses. This article also tests splitting the four nodes between them.</p>
+</div>
+</article>
+<footer>Illustrative assumptions · <a href="blog.html#hours">First article</a> · <a href="blog-hourly.html">Previous article</a></footer>
+</main>
+<script>
+// Frozen #175 study results at 005019c. Best per category after comparing
+// all fixed assignments. Keys are windows/month and return minutes.
+// Rows: hourly nodes, job nodes, completions/month, NPV vs idle (USD).
+const results = {
+  '10-60': {
+    rent:[3,0,0,231846.9897051971],
+    shared:[[0,3,1400,265318.43042541586],[1,3,1400,342600.76032714825]],
+    whole:[[0,4,960,201357.00644676766],[3,1,240,247893.6029642315]]
+  },
+  '10-61': {
+    rent:[3,0,0,216320.8576513405],
+    shared:[[0,4,1280,233369.79617187174],[3,1,240,232362.8265054742]],
+    whole:[[0,4,960,201338.428827165],[3,1,240,232362.8265054742]]
+  },
+  '40-60': {rent:[3,0,0,182802.4145413673]},
+  '40-61': {rent:[3,0,0,120697.88632594071]}
+};
+const lab=document.querySelector('.returnLab');
+const el=id=>document.getElementById(id);
+const count=n=>n.toLocaleString('en-US');
+const usd=n=>'$'+count(Math.round(n));
+function update(){
+  const windows=Number(el('gaps').value);
+  const minutes=Number(lab.querySelector('input:checked').value);
+  const allowed=el('permission').value;
+  const shared=el('qualification').value==='shared';
+  const duration=shared?300:240;
+  const width=9600/windows;
+  const usable=width-minutes;
+  const batches=Math.floor(usable/duration);
+  const scenario=results[windows+'-'+minutes];
+  const plans=scenario[shared?'shared':'whole'];
+  const options=[[0,0,0,0,'Idle']];
+  if(allowed!=='none' && allowed!=='jobs') options.push([...scenario.rent,'Hourly only']);
+  if(plans && allowed!=='none' && allowed!=='rent'){
+    options.push([...plans[0],shared?'Licensed jobs':'Whole-GPU jobs']);
+    if(allowed==='both') options.push([...plans[1],shared && minutes===60?'Hourly + licensed jobs':'Hourly + whole-GPU jobs']);
+  }
+  options.sort((a,b)=>b[3]-a[3]);
+  const [h,j,done,npv,title]=options[0];
+  const single=options.find(([hourly,jobs])=>!hourly||!jobs);
+  const sold=h*8*windows*Math.floor(usable/60);
+  const showJobs=allowed!=='none' && allowed!=='rent';
+  el('batchDiagram').hidden=!showJobs;
+  const capacity=[];
+  if(showJobs) capacity.push(batches+' complete '+duration/60+'-hour batches per GPU');
+  if(allowed!=='none' && allowed!=='jobs') capacity.push(Math.floor(usable/60)+' whole rental hours');
+  el('capacity').textContent=capacity.length
+    ? 'Window capacity · '+usable+' usable minutes · '+capacity.join(' or ')+'.'
+    : 'No reuse permitted. Keep all four nodes available for the primary customer.';
+  el('slack').textContent=(usable-batches*duration)+' min left over';
+  el('handoff').textContent=minutes+' min return';
+  const strip=lab.querySelector('.track');
+  strip.replaceChildren();
+  function segment(time,kind,text){
+    if(!time) return;
+    const block=document.createElement('span');
+    block.className=kind;
+    block.style.width=100*time/width+'%';
+    block.textContent=text;
+    strip.append(block);
+  }
+  for(let i=1;i<=batches;i++) segment(duration,'batch',duration/60+'h');
+  segment(usable-batches*duration,'unused','');
+  segment(minutes,'restore','');
+  el('allocation').textContent=title+' · '+h+' hourly / '+j+' scheduled / '+(4-h-j)+' idle';
+  el('added').textContent=usd(npv);
+  el('advantage').textContent=usd(npv-single[3]);
+  const second=options[1];
+  el('alternate').textContent=second
+    ? count(done)+' jobs and '+count(sold)+' hourly GPU-hours per month. Next best category · '+second[4]+' trails by '+usd(npv-second[3])+'.'
+    : 'No additional sales or setup costs.';
+}
+lab.addEventListener('change',update);
+update();
+lab.hidden=false;
+</script>
+</body></html>
