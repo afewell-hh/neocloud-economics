@@ -1,4 +1,4 @@
-// A fresh projection from order, independent of the active company's state.
+// A fresh projection from order, independent of the active scenario's state.
 const PortfolioSimulator=(()=>{
   const engine=typeof module==='undefined'?PortfolioEconomics:require('../economy/portfolio');
   const fields={
@@ -53,9 +53,9 @@ const PortfolioSimulator=(()=>{
     };
     const fieldset=keys=>`<div class="ps-fields">${keys.map(control).join('')}</div>`;
     root.innerHTML=`<div id="ps">
-      <div class="head"><div class="line"><span class="label">Simulator · 36 months · synthetic USD</span><a href="#sim">Return to company →</a></div>
+      <div class="head"><div class="line"><span class="label">Simulator · 36 months · synthetic USD</span><a href="#sim">Return to simulator →</a></div>
         <h1>Monthly and hourly rentals</h1>
-        <p>Test a new order using your simulator’s fleet costs, financing and power assumptions. Rental terms here replace sell-through. Your saved company stays unchanged.</p></div>
+        <p>Test a new order using your simulator’s fleet costs, financing and power assumptions. Rental terms here replace sell-through. Your saved scenario stays unchanged.</p></div>
       <div class="ps-layout">
         <form class="card" id="psTerms">
           <div class="line"><h2>Rental mix</h2><button class="link" type="button" id="psReset">Reset</button></div>

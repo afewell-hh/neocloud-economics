@@ -1,5 +1,5 @@
 // Replay one realized outcome. Never use the probability-weighted result as
-// a cash ledger, and never write to the active company's simulation state.
+// a cash ledger, and never write to the active scenario's simulation state.
 function supplierRuns(engine,book,values) {
   const paths = typeof module==='undefined'?savedBidPaths:require('./scenarios').savedBidPaths;
   const {comparison,risk,swap} = paths(engine,book,values);
@@ -104,17 +104,17 @@ function openSupplierReplay(items,selected=0) {
     try {
       items = scenarioBook(localStorage,scenarioKey(B,ENGINE),v=>evaluateSavedBid(E,B,v)).items;
     } catch {
-      return pop('Saved scenarios','<p>Browser storage or saved inputs are unavailable. Your company is unchanged.</p>');
+      return pop('Saved scenarios','<p>Browser storage or saved inputs are unavailable. Your scenario is unchanged.</p>');
     }
   }
   if (!items.length) {
-    pop('Saved scenarios','<p>Save a pair of offers in the procurement library to run them month by month. Your company stays separate.</p><a id="startOffers" href="#procurement">Compare server offers →</a>');
+    pop('Saved scenarios','<p>Save a pair of offers in the procurement library to run them month by month. Your scenario stays separate.</p><a id="startOffers" href="#procurement">Compare server offers →</a>');
     modal.querySelector('#startOffers').onclick = ()=>modal.close();
     return;
   }
   pop('Supplier simulator',`
     <div id="replay">
-      <small>Your company and saved inputs stay unchanged. Cash balances and lead changes exclude substitute rentals and customer credits. Supplier credits follow the saved terms.</small>
+      <small>Your scenario and saved inputs stay unchanged. Cash balances and lead changes exclude substitute rentals and customer credits. Supplier credits follow the saved terms.</small>
       <button class="link" id="compareRuns" aria-pressed="false">Compare two runs</button>
       <div class="runSelectors">
         <div role="group" aria-label="Run 1">

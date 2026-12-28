@@ -6,7 +6,7 @@
 
 An operator should be able to bring a quote here, find out which lines deserve a second call, and take the evidence into a meeting. A researcher should be able to reconstruct the same comparison a year later. A student should be able to change the terms and discover why the answer changes.
 
-The long-term platform is **a digital twin of the AI economy**. NeoCloud Economics should own one part of it, the costs, contracts and operating conditions of supplying AI infrastructure. Its public product is a reference publication. A cluster simulator is one way to explore it. NeoCloud Tycoon can consume its dated releases alongside other tools.
+The long-term platform is **a digital twin of the AI economy**. NeoCloud Economics should own one part of it, the costs, contracts and operating conditions of supplying AI infrastructure. GPU cloud operators use its dated reference data and business intelligence tools to evaluate infrastructure investments and service offerings.
 
 ## The editorial bet
 
@@ -66,6 +66,6 @@ A subsystem earns the name “twin” here when it has a defined real counterpar
 | Evidence and history | Rights register, source adapters, approved observations and release manifest in this repo. Restricted evidence stays outside all public infrastructure. | Extract a shared data repository when two independent consumers need the same release or access controls diverge. |
 | Models and accounts | Isolate reusable calculations from hardware profiles. Preserve the existing B300 contract and tests. | Create a model package when another subsite must replay identical calculations on a different release schedule. |
 | Publication | Keep GitHub Pages, static assets, stable relative paths and owner-controlled releases. | Separate editorial site when independent editors need a different publishing cadence. |
-| Consumers | Define the interface now. A future game, engineering lab or analysis tool pins an approved manifest. | Give each its own repository and deployment when it has a user, a maintainer and a passing compatibility test. |
+| Consumers | Define the interface now. An engineering lab or analysis tool pins an approved manifest. | Give each its own repository and deployment when it has a user, a maintainer and a passing compatibility test. |
 
-The first cross-project test is simple. Two independent readers load the same permitted data version, model revision, profile and overrides. They reproduce the same totals to a cent offline. A correction creates a new selectable release. An old game or board memo stays reproducible. Do not create empty repositories to reserve these boundaries.
+The first cross-project test is simple. Two independent readers load the same permitted data version, model revision, profile and overrides. They reproduce the same totals to a cent offline. A correction creates a new selectable release. An earlier forecast or board memo stays reproducible. Do not create empty repositories to reserve these boundaries.

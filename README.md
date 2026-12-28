@@ -1,6 +1,6 @@
 # NeoCloud Economics
 
-An open-format reference catalog, a monthly cash-flow model and a static site for exploring the economics of operating GPU infrastructure. NeoCloud Tycoon is the first intended consumer. The model runs without a game server, API keys or an AI agent.
+NeoCloud Economics provides web-based business intelligence tools for GPU cloud operators. Compare infrastructure costs, forecast monthly cash flow and evaluate wholesale and managed services. The open-format catalog and financial model run locally without API keys.
 
 **Research preview.** Snapshot 2026-12-21.1 contains 57 inputs, including 36 scenario assumptions, plus 20 source records. No 32-node purchase or wholesale transaction has been verified. Never promote modeled discounts to observed prices.
 

@@ -132,7 +132,7 @@ function market(){
  const v=E.params(B);
  root.innerHTML=`<section class="hero"><div class="intro"><div class="label">US market &nbsp; / &nbsp; ${B.asOf} &nbsp; / &nbsp; USD</div>
  <h1>What does a B300 cluster cost?</h1><p>Trace each number behind a 32-server cloud. Compare network designs, test a wholesale offer and see when managed services pay off.</p>
- <div class="actions"><a class="primary" href="#sim">Run the simulation</a><a class="alt" href="#procurement">Compare server offers</a><a class="alt" href="#stress">Stress test</a>${button('export','Download data','alt')}</div></div>${picture()}</section>
+ <div class="actions"><a class="primary" href="#sim">Open cost simulator</a><a class="alt" href="#procurement">Compare server offers</a><a class="alt" href="#stress">Stress test</a>${button('export','Download data','alt')}</div></div>${picture()}</section>
  <div class="stats">
  ${stat('Compute purchase',short(v.server*32),'32 servers · before discounts')}
  ${stat('B300 server',short(v.server),'8 GPUs · supplier midpoint')}
@@ -156,11 +156,12 @@ function market(){
  marketStudy();
  list();
 }
+function inputLabel(x){return x.id==='budget'?'Starting equity':x.label;}
 function list(){
  const subset=inputs.filter(x=>(group==='All'||group===x.group)&&(kind==='All'||kind===x.kind)&&
- [x.label,x.group,x.unit,x.method,...x.sources.map(k=>source[k].label)].join(' ').toLowerCase().includes(query.toLowerCase().trim()));
+ [inputLabel(x),x.group,x.unit,x.method,...x.sources.map(k=>source[k].label)].join(' ').toLowerCase().includes(query.toLowerCase().trim()));
  document.querySelector('#records').innerHTML=`<div class="block"><div class="thead"><span>Item · ${subset.length}</span><span>Reference</span><span>Evidence</span><span class="src">Primary basis</span><span></span></div>
- ${subset.map(x=>`<button type="button" data-do="item:${x.id}" class="record"><span>${esc(x.label)}<small>${esc(x.group)}</small></span>
+ ${subset.map(x=>`<button type="button" data-do="item:${x.id}" class="record"><span>${esc(inputLabel(x))}<small>${esc(x.group)}</small></span>
  <span class="amount">${raw(x)}<small>${esc(x.unit)}</small></span><span class="type"><span class="pill ${x.kind}">${x.kind}</span></span>
  <span class="src sub">${x.kind==='Assumption'?'Scenario design':esc(source[x.sources[0]]?.label||'Model')}</span><span class="more">+</span></button>`).join('')||'<div class="card">No matching inputs. Try another category or clear your search.</div>'}</div>`;
 }
@@ -170,7 +171,7 @@ function evidence(k){
 }
 function item(id){
  const x=byId(id);
- pop(esc(x.label),`<span class="pill ${x.kind}">${x.kind}</span><div class="value">${raw(x)}</div>${esc(x.unit)}<p>${esc(x.method)}</p>
+ pop(esc(inputLabel(x)),`<span class="pill ${x.kind}">${x.kind}</span><div class="value">${raw(x)}</div>${esc(x.unit)}<p>${esc(x.method)}</p>
  ${x.kind==='Assumption'?'<div class="warn">Planning assumption. Confirm with an operator or a quote before using commercially.</div>':''}
  ${edit(x)?button('edit:'+id,state.f?'Review frozen inputs':'Test a different value','alt wide'):''}
  ${x.sources.map(evidence).join('')||'<small>Owner review required with every new release. No external price evidence.</small>'}`);
@@ -191,8 +192,8 @@ function fields(first){
    : g===byId('fill').group
    ? '<p class="sub">Use sell-through when billed hours track GPU activity. Each percentage drives both rental revenue and power above idle. A monthly minimum can raise the bill without increasing activity.</p>'
    : '';
- const field=x=>`<label>${esc(x.label)}<input type="number" step="${['people','months'].includes(x.unit)?1:'any'}" min="${x.min}" max="${x.max}" name="${x.id}" required value="${p()[x.id]}" ${state.f?'disabled':''}><small>${esc(x.unit)} · ${x.kind}</small></label>`;
- pop(state.f?'Locked investment assumptions':'Test your assumptions',`<p>${state.f?'This company uses frozen inputs. Start another run to change them.':'Change the simulation without changing source data. Enter a net quote with zero extra discount.'}</p>
+ const field=x=>`<label>${esc(inputLabel(x))}<input type="number" step="${['people','months'].includes(x.unit)?1:'any'}" min="${x.min}" max="${x.max}" name="${x.id}" required value="${p()[x.id]}" ${state.f?'disabled':''}><small>${esc(x.unit)} · ${x.kind}</small></label>`;
+ pop(state.f?'Locked investment assumptions':'Test your assumptions',`<p>${state.f?'Inputs are fixed for this forecast. Start a new scenario to change them.':'Change the simulation without changing source data. Enter a net quote with zero extra discount.'}</p>
  <form id="settings">${order.map((g,i)=>`<details ${(i===0||g===item?.group)?'open':''}><summary>${g}</summary>${usageHint(g)}<div class="formgrid">${ordered.filter(x=>x.group===g).map(field).join('')}</div></details>`).join('')}
  <p role="alert" id="error"></p>${state.f?'':'<button class="wide">Apply to simulation</button>'+button('defaults','Restore reference values','link wide')}</form>`);
 }
@@ -230,8 +231,8 @@ function ledger(r){
 function supplierButton(){return button('supplier','Run saved scenario','alt')+'<a class="alt" href="#stress">Stress test</a><a class="alt" href="#portfolio">Contract portfolio</a><a class="alt" href="#strategy">Service Strategy Explorer</a><a class="alt" href="#fabric">Compare Ethernet quotes</a><a class="alt" href="#capacity">Compare IT reservations</a>';}
 function compare(){
  const v=p(), sx=E.project(v,'sx'),q=sx.q,capacity=E.itCapacity(v);
- return `<div class="head"><div class="label">NeoCloud Tycoon &nbsp; / &nbsp; Founder & CEO</div><h1>Build your first 256-GPU cloud</h1>
- <p>You have <b>${short(v.budget)}</b> in equity and no hardware. Order 32 HGX B300 servers and choose a network. Your goal is to recover the investment over 36 months. You’ll start by renting bare servers, then decide whether to sell managed services.</p></div>
+ return `<div class="head"><div class="label">Infrastructure planning · 36 months · USD</div><h1>GPU cluster cost and cash flow simulator</h1>
+ <p>Model ${v.nodes} HGX B300 servers (${q.gpus} GPUs) with <b>${short(v.budget)}</b> in starting equity. Compare network costs and financing, then see how switching from wholesale rentals to managed services affects cash flow and profit.</p></div>
  <div class="actions">${button('edit:server','Edit prices and financing') + button('edit:capacity','Size the facility','alt') +button('edit:reserved','Set rental terms','alt')}<a class="alt" href="#procurement">Compare server offers</a>${supplierButton()+portfolioLink}</div>
  <div class="stats">${stat('Net server cost',short(q.servers),v.discount+'% purchase discount')+stat('Reserved IT capacity',v.capacity.toLocaleString('en-US',{maximumSignificantDigits:17})+' kW',capacity.exact+' kW design demand')+stat('Wholesale price',usd(v.reserved*(1-v.haircut/100),2),v.fill+'% of hours sold')+stat('Financing',v.debt+'% debt',v.apr+'% annual interest')}</div>
  ${!capacity.fits?'<div class="warn">Reserve at least '+capacity.exact+' kW of IT capacity to continue.</div>':''}
@@ -243,7 +244,7 @@ function compare(){
  <p>Imagine 32 nodes with eight GPUs each for 730 hours. Monthly customers reserve 24 nodes exclusively and use each for the first 548 hours. Hourly customers request 32 nodes for the first 365 hours and eight for the next 365. All eight available nodes sell every hour.</p>
  ${row('Billed GPU-hours (100%)','186,880')+row('GPU-hours delivered','151,936')+row('Reserved but idle','34,944')+row('GPU-hours turned away','70,080')}
  <p>At peak demand, hourly customers need 24 more nodes than are available. The reserved nodes sit idle later, when those requests have expired. Count rejected requests as potential demand. A sale still depends on price and timing.</p>`)}
- <h2>Choose a compute network</h2><p>Compare the entire project on the same wholesale terms. Review each offer before committing capital.</p>
+ <h2>Compare compute networks</h2><p>Review capital costs and projected profit for each network under the same wholesale terms.</p>
  <p class="sub">Both reference Ethernet switch prices come from estimates by Hedgehog, the site sponsor. The simulator shares one media allowance across Ethernet options. <a href="#fabric">Test separate quotes and cabling costs →</a></p>
  <div class="stack">${Object.entries(E.fabrics).map(([k,f])=>{
    const r=E.project(v,k),a=r.q;
@@ -257,36 +258,36 @@ function offer(k){
  const r=E.project(p(),k);
  pop(E.fabrics[k].name,`<p>${E.fabrics[k].note}</p>${numbers(r)}
  ${!r.feasible?'<p class="warn">Insufficient IT capacity or cash over the wholesale forecast. Revisit the facility, budget or funding mix.</p>':''}
- ${button('commit:'+k,'Order cluster · '+short(r.q.capex),'wide',!r.feasible)}
+ ${button('commit:'+k,'Start forecast · '+short(r.q.capex),'wide',!r.feasible)}
  ${button('edit:server','Change assumptions','link wide')}`);
 }
 function operate(){
  const v=p(),r=scenario(),m=state.m,a=r.rows[m-1],end=m===36,f=E.fabrics[state.f],next=r.rows[m];
- const first=r.rows[r.q.delay];
  const cash=a?.cash??r.q.cash;
  const time=state.kind==='wholesale'?'':m<=state.d+r.sw.lead?' · Platform in development':' · Managed service active';
- const mode=end?'36-month term complete':!m?'Equipment ordered':a.stage==='Commissioning'?'Bring the cluster online':m===r.q.delay+1?'First rental collected':'Operate Northstar Compute';
- let prompt=end?'Compare the final cash balance with your starting equity. The last month includes the modeled resale.':m<=r.q.delay?'Commissioning earns no rent. Your facility and operations staff still cost money. Run through month '+(r.q.delay+1)+' to collect the first payment.':'Continue operating or compare expansion plans. Rates reset every twelve operating months.';
- if(!r.q.delay&&!m)prompt='Your cluster is ready. Run one month to collect rent.';
- if(end)prompt='Your company '+(r.profit>=0?'recovered the initial investment.':'finished below the initial investment.')+' Net change was '+usd(r.profit)+'. The last month includes any modeled resale.';
- if(state.kind!=='wholesale'&&!end)prompt=m<=state.d+r.sw.lead?'Wholesale rentals continue. Managed service starts in month '+(state.d+r.sw.lead+1)+'.':'The team now manages the entire fleet. Track whether the new pricing covers staffing and licensing.';
+ const mode=end?'36-month financial results':!m?'Initial investment':a.stage==='Commissioning'?'Commissioning costs':m===r.q.delay+1?'First rental month':'Monthly operating forecast';
+ let prompt;
+ if(end)prompt='Projected pre-tax result: '+usd(r.profit)+'. Ending cash: '+usd(r.cash)+'. The final month includes any modeled resale.';
+ else if(m<=r.q.delay)prompt=(r.q.delay?'Facility and staffing costs accrue during commissioning. ':'')+'Rental revenue starts in month '+(r.q.delay+1)+'.';
+ else if(state.kind==='wholesale')prompt='Compare projected profit under wholesale and managed service pricing. Rental rates reset every twelve operating months.';
+ else prompt=m<=state.d+r.sw.lead?'Wholesale rentals continue until managed services start in month '+(state.d+r.sw.lead+1)+'.':'The forecast applies managed service pricing and operating costs to the full fleet.';
  let plans='';
  if(state.kind==='wholesale'&&m>r.q.delay&&!end){
-   plans=`<h2>Should you move upmarket?</h2><p>This example assumes every node can switch when the platform launches. Check rental end dates first. A full switch ends all wholesale rent, even on nodes without managed customers.</p>
+   plans=`<h2>Compare wholesale and managed services</h2><p>This example assumes every node can switch when the platform launches. Check rental end dates first. A full switch ends all wholesale rent, even on nodes without managed customers.</p>
    <div class="stack">${['wholesale','buy','build'].map((k,i)=>{
      const opt=E.platform(v,k);
      if(m+opt.lead>=36&&i)return '<div class="card"><h3>'+(i===1?'License':'Build')+'</h3><p>Too late to launch in this term.</p></div>';
      const x=E.project(v,state.f,k,m),diff=x.profit-r.profit;
      return `<div class="card"><h3>${['Stay wholesale','License software','Build in-house'][i]}</h3>
        <p>${i?'Wholesale continues for '+opt.lead+' months. Then sell '+v.managedFill+'% at '+usd(x.rows[m+opt.lead].rate,2)+'/GPU-hour.':'Keep renting bare servers at '+v.fill+'% sell-through. No extra platform expense.'}</p>
-       ${row('Spend now',usd(opt.fee))+row('Extra monthly cost',usd(opt.monthly))+row('36-month profit',short(x.profit),tone(x.profit))+row('Profit change vs wholesale',short(diff),tone(diff))}
-       <div class="actions">${button(i?'fund:'+k:'advance:1',i?(x.feasible?'Fund '+(i===1?'license':'development'):'Funding shortfall'):'Run one more month',i?'alt':'',!x.feasible)}</div></div>`;
+       ${row('Upfront cost',usd(opt.fee))+row('Extra monthly cost',usd(opt.monthly))+row('36-month profit',short(x.profit),tone(x.profit))+row('Profit change vs wholesale',short(diff),tone(diff))}
+       <div class="actions">${button(i?'fund:'+k:'advance:1',i?(x.feasible?(i===1?'Model licensing':'Model development'):'Funding shortfall'):'Continue wholesale for one month',i?'alt':'',!x.feasible)}</div></div>`;
    }).join('')}</div>`;
  }
- return `<div class="head"><div class="label">Northstar Compute / Month ${m} of 36 / ${f.name}${time}</div><h1>${mode}</h1><p>${prompt}</p></div>
- <div class="stats">${stat('Available cash',short(cash),'Starting equity '+short(v.budget))+stat('Month '+(m||1)+' rent',short((a||next).sales),m?'Collected':'Forecast')+stat('Monthly pre-tax profit',short((a||next).profit),'Includes depreciation',tone((a||next).profit))+stat('36-month forecast',short(r.profit),'Pre-tax profit',tone(r.profit))}</div>
- <div class="actions">${end?'':button('advance:1','Run one month')+button('advance:'+(m<=r.q.delay?r.q.delay+1-m:Math.min(6,36-m)),m<=r.q.delay?'Collect first rent':'Run up to six months','alt')}
- ${button('edit:server','Inputs','alt')+supplierButton()+portfolioLink+button('reset','New company','link')}</div>
+ return `<div class="head"><div class="label">Cash flow forecast / Month ${m} of 36 / ${f.name}${time}</div><h1>${mode}</h1><p>${prompt}</p></div>
+ <div class="stats">${stat('Projected cash balance',short(cash),'Starting equity '+short(v.budget))+stat('Month '+(m||1)+' rent',short((a||next).sales),'Forecast')+stat('Monthly pre-tax profit',short((a||next).profit),'Includes depreciation',tone((a||next).profit))+stat('36-month forecast',short(r.profit),'Pre-tax profit',tone(r.profit))}</div>
+ <div class="actions">${end?'':button('advance:1','Next month')+button('advance:'+(m<=r.q.delay?r.q.delay+1-m:Math.min(6,36-m)),m<=r.q.delay?'View first rental month':'Advance up to six months','alt')}
+ ${button('edit:server','Inputs','alt')+supplierButton()+portfolioLink+button('reset','New scenario','link')}</div>
  ${a?`<div class="card"><h3>Month ${m} · ${a.stage}</h3>
  ${row('Billed hours × rate',fmt(a.volume)+' × '+usd(a.rate,2))+row('Rent collected',usd(a.sales))+row('Operating expenses',usd(a.op))+row('Debt service',usd(a.int+a.principal))+(a.fee?row('Software setup',usd(a.fee)):'')+(end?row('Resale',usd(a.sale)):'')+row('Cash change',usd(a.net),tone(a.net))}
  <small>${averagePower(a,v)} ${usd(a.energy)} of electricity is in operating expenses. Depreciation of ${usd(a.depreciation)} affects profit only.</small></div>`:''}
@@ -300,7 +301,7 @@ function method(){
  <p>Each simulation starts from a fixed release. A price lists what a supplier asks. A modeled value records a calculation. An assumption is an open research question.</p></div>
  <div class="stack"><div class="card"><h3>Observe</h3><p>Record country, date, unit, product configuration, term, availability and the original evidence. Keep retail, reserved, spot and wholesale offers separate.</p></div>
  <div class="card"><h3>Normalize</h3><p>Convert only equivalent offers. Divide a full node by eight GPUs only if the entire bundle belongs to those GPUs. Keep input and output tokens separate.</p></div>
- <div class="card"><h3>Release</h3><p>Feeds propose changes. A reviewer checks units, terms and financial impact. New releases apply to new companies. Old results keep their original terms.</p></div></div>
+ <div class="card"><h3>Release</h3><p>Feeds propose changes. A reviewer checks units, terms and financial impact. New releases apply to new scenarios. Old results keep their original terms.</p></div></div>
  <div class="card"><h2>Where evidence is thin</h2><p>There are no verified 32-node transactions in this release. The $600,000 reference is the middle of one supplier range. Higher reseller listings remain visible. A fleet discount of zero prevents an unearned discount. The wholesale haircut is hypothetical.</p>
  <p>Use comparable, independent offers in the same market and time window. Below three, show named observations and an explicit scenario. At three or more, report the median, range and number of independent sellers. Only paired list and net quotes for the same configuration support a measured discount.</p></div>
  ${fold('How profit, power and cash differ',`<p>Time starts at purchase. Each of 36 months has 730 hours. During commissioning the facility is reserved and equipment idles. Utility draw equals IT load multiplied by power usage effectiveness. The reservation is billed on contracted IT kW. The energy rate is billed only on metered kWh.</p>
@@ -337,11 +338,11 @@ document.addEventListener('click',e=>{
  if(a==='close')return modal.close();
  if(a==='supplier')return openSupplierReplay();
  if(a==='export')return download(B,'neocloud-'+B.version);
- if(a==='savecase')return download({engine:ENGINE,snapshot:B,state,forecast:scenario()},'northstar-'+B.version);
+ if(a==='savecase')return download({engine:ENGINE,snapshot:B,state,forecast:scenario()},'neocloud-forecast-'+B.version);
  if(a==='item')return item(id);
  if(a==='edit')return fields(id);
  if(a==='quote')return offer(id);
- if(a==='reset')return pop('Start a new company?','<p>Export your ledger first if you want to keep this run. Your input settings will carry over to the next plan.</p>'+button('confirm','Return to planning'));
+ if(a==='reset')return pop('Start a new scenario?','<p>Export the current ledger first to keep a copy. The new scenario retains your inputs and resets the forecast to month zero.</p>'+button('confirm','Return to planning'));
  if(a==='confirm'){state={v:state.v,f:null,m:0,kind:'wholesale',d:0};}
  if(a==='defaults'&&!state.f)state.v={};
  if(a==='commit'&&!state.f&&E.project(p(),id).feasible)state.f=id;
