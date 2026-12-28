@@ -119,7 +119,7 @@ const FabricQuotes=(()=>{
         <summary>Could electricity change the decision?</summary>
         <p>Enter the average extra IT power of B compared with A. Use a negative value if B draws less. Count only differences in switches, host modules and active cables, once each.</p>
         <div id="fqInputs"></div>
-        <div class="line"><small>Rate and PUE start at catalog values. Use $0 for all-inclusive power.</small>
+        <div class="line"><small>Rate and PUE start at catalog values and apply only to the network difference. Use $0 for all-inclusive power.</small>
           <button class="link" id="fqClear">Reset electricity</button></div>
         <div id="fqEffect" aria-live="polite" aria-atomic="true"></div>
         <small>Both quotes above use the same ${fmt(base.extra)} kW allowance for networking, storage and management. Only this panel adjusts the difference. It holds reserved capacity fixed and applies PUE once to constant IT draw over all 36 months, including commissioning. Check peak capacity separately.</small>
@@ -219,6 +219,7 @@ const FabricQuotes=(()=>{
         kw===0?'Equal power keeps the same NPV gap at every rate.':
         Math.abs(x.gap)<.005?'':'No positive electricity rate reverses the original lead.';
       out.innerHTML=`<h3>${lead} with electricity</h3>
+        ${a.delay===b.delay?'':'<p>Launch dates differ. Server electricity during commissioning and sales stays at catalog rates. This test changes only the cost of the network power difference.</p>'}
         <div class="label">B − A · 36 months</div>
         ${row('Facility energy',fmt(x.kwh,2)+' kWh')}
         ${row('Electricity cost',cash(x.bill))}

@@ -136,3 +136,14 @@ test('unknown, invalid or nonfinite energy assumptions fail closed',()=>{
   for(const args of [[''],[1,''],[1,.1,''],[Infinity],[1,-.1],[1,.1,.5],[1,.1,4],[1,.1,NaN]])
     assert.throws(()=>sensitivity(...args));
 });
+
+test('a marginal tariff leaves the existing commissioning and sales gap in place',()=>{
+  const [a,b]=example('equal');
+  b.delay=4;
+  const gap=calc(b).project.npv-calc(a).project.npv;
+  assert.ok(gap<0);
+  for(const rate of [0,.14]){
+    const x=F.electricity(E,p,calc(a),calc(b),10,rate,1.2);
+    close(x.adjusted,gap-10*730*1.2*rate*30.37475410978);
+  }
+});
