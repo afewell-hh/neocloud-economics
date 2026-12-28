@@ -252,7 +252,7 @@ function setupProcurementScenarios(get,update) {
         ${line('On schedule',decision(x.summary.schedule),decision(y.summary.schedule))}
         ${line('Expected',decision(x.summary.expected),decision(y.summary.expected))}
         ${line('Delay confirmed',decision(x.summary.confirmed),decision(y.summary.confirmed))}
-        ${line('Cash or power failures',funding(x.summary),funding(y.summary))}
+        ${line('Cash or IT capacity failures',funding(x.summary),funding(y.summary))}
         ${['a','b'].map(k=>line(k.toUpperCase()+' expected end cash',usd(x[k].cash),usd(y[k].cash))+
           line(k.toUpperCase()+' expected profit',usd(x[k].profit),usd(y[k].profit))).join('')}
         ${line('A expected NPV',usd(x.a.npv),usd(y.a.npv))}
@@ -279,6 +279,7 @@ function setupProcurementScenarios(get,update) {
         <h1>Procurement decision report</h1>
         ${decisions}
         <h2>How to read the results</h2>
+        <p>${catalogCapacity()}</p>
         <p>Hypothetical offers for ${E.params(B).nodes} servers. Project NPV discounts cash at ${E.params(B).hurdle}% effective annual. Expected values weight the planned and late outcomes without automatic cancellation. Profit is pre-tax.</p>
         <p>The confirmed case assumes the delay is known before the month 1 balance is due. Only waiting earns the late credit. Switching assumes an immediate refund and a replacement order. Check funding separately before acting on a higher NPV.</p>
         <p>Educational scenarios only. Prices, delay probabilities and contract terms are unverified.</p>

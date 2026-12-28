@@ -256,6 +256,7 @@ function showProcurement() {
     <div class="label">Procurement &nbsp; / &nbsp; ${nodes} HGX B300 servers &nbsp; / &nbsp; USD</div>
     <h1>Which server offer leads?</h1>
     <p>Compare project NPV over ${E.months} months at a ${hurdle}% annual return target. These rankings assume rent starts when servers are ready. Check any promise to supply customers earlier, including substitute capacity or credits.</p>
+    <p class="sub">${catalogCapacity()}</p>
   </div>
   <section id="bidOverview" aria-label="Procurement decisions" tabindex="-1"></section>
   <details class="panel" id="bidLibrary">
@@ -405,7 +406,7 @@ function showProcurement() {
         <span class="label">${title}</span>
         <strong>${result}</strong>
         ${entry?`<span>Best NPV ${money(entry.best)} · ${entry.best<0?'Below target':'Meets target'}</span>`:''}
-        ${entry?.failed?'<span class="decisionAlert">Cash or power check failed</span>':''}
+        ${entry?.failed?'<span class="decisionAlert">Cash or IT capacity check failed</span>':''}
         <span class="decisionNote">${detail}</span>
         <span class="decisionLink">${action} ↓</span>
       </button>`;
@@ -428,7 +429,7 @@ function showProcurement() {
     </div>
     ${expected?`<p class="lateImpact">If ${side} is late, its NPV ${expected.impact<0?'falls':'rises'} by <b>${money(Math.abs(expected.impact))}</b> vs plan${expected.payout?
       `. This includes ${money(expected.creditPV)} in present value for a ${money(expected.payout)} cash credit in month ${expected.paidMonth}`:' with no late credit'}.</p>`:''}
-    ${failures?.length?`<p class="warn">Cash or power check failed · ${failures.map(({label,lowest})=>
+    ${failures?.length?`<p class="warn">Cash or IT capacity check failed · ${failures.map(({label,lowest})=>
       label+(lowest<0?' ('+money(-lowest)+' cash shortfall)':'')).join(' · ')}</p>`:''}`;
   }
   // Keep navigation within this page so edited offers survive the jump.
@@ -519,12 +520,12 @@ function showProcurement() {
       <table><thead><tr><th>36 months</th><th>Wait for ${side}</th><th>Switch to ${side==='A'?'B':'A'}</th></tr></thead>
         <tbody>${row('First rent','Month '+(late.q.delay+1),'Month '+swap.firstRent)}
           ${money('Minimum cash','lowest')}${money('End cash','cash')}${money('Pre-tax profit','profit')}${money('NPV','npv')}
-          ${row('Cash & power',late.feasible?'Pass':'Fail',swap.feasible?'Pass':'Fail')}
+          ${row('Cash & IT capacity',late.feasible?'Pass':'Fail',swap.feasible?'Pass':'Fail')}
         </tbody>
       </table>
       ${late.npv<0 && swap.npv<0?'<p>Both choices fall short of the return target.</p>':''}
       <p>Switching returns ${usd(swap.refund)} of the ${usd(swap.deposit)} server deposit. The replacement costs ${usd(swap.due)} at month 1 close and ${usd(swap.balance)} at month 2 close.</p>
-      ${late.feasible&&swap.feasible?'':'<p class="warn">Check funding before choosing. A higher NPV cannot cover a cash or power shortfall.</p>'}`;
+      ${late.feasible&&swap.feasible?'':'<p class="warn">Check funding before choosing. A higher NPV cannot cover a cash or IT capacity shortfall.</p>'}`;
     if (swap.deposit && threshold!==null && threshold!==input.valueAsNumber) {
       button.hidden = false;
       button.textContent = 'Try a '+threshold+'% refund';
@@ -578,7 +579,7 @@ function showProcurement() {
         <caption>Offer ${side} · first rent in month ${planned.q.delay+1} or ${late.q.delay+1}</caption>
         <thead><tr><th>USD</th><th>Planned</th><th>Late</th><th>Expected</th></tr></thead>
         <tbody>${row('End cash','cash')}${row('Profit','profit')}${row('NPV','npv')}
-          <tr><th scope="row">Cash & power</th><td>${status(planned)}</td><td>${status(late)}</td><td>—</td></tr>
+          <tr><th scope="row">Cash & IT capacity</th><td>${status(planned)}</td><td>${status(late)}</td><td>—</td></tr>
         </tbody>
       </table>
       <p>The other offer stays at ${usd(other.npv)} NPV. Expected values weight each outcome by its chance. Check funding in each case separately.</p>
@@ -589,7 +590,7 @@ function showProcurement() {
           'To lead on NPV, this offer needs at least <strong>'+usd(requiredCredit)+' per server</strong> in whole dollars at the end of month '+paidMonth+'.'}</p>
         <p>${payout?usd(payout)+' arrives in month '+paidMonth+' as pre-tax income. ':''}Minimum cash in the late case is ${usd(late.lowest)}.</p>
       </div>
-      ${[planned,late,other].every(r=>r.feasible)?'':'<p class="warn">At least one scenario fails the cash or power check.</p>'}`;
+      ${[planned,late,other].every(r=>r.feasible)?'':'<p class="warn">At least one scenario fails the cash or IT capacity check.</p>'}`;
     if (flip) {
       button.hidden = false;
       button.textContent = 'Try '+flip+'% chance of delay';
@@ -647,7 +648,7 @@ function showProcurement() {
           <button class="alt" id="testDelay">Test +${reversal} mo on ${lead}</button>`:
           `<p>No reversal within the ${maxSlip}-month extra delay limit for ${lead}.</p>`}`:'<p>Change a cost or timing to see which offer leads.</p>'}
       </div>
-      ${!first.feasible||!second.feasible?'<p class="warn">Check minimum cash and power capacity. A higher NPV alone cannot fund the project.</p>':''}
+      ${!first.feasible||!second.feasible?'<p class="warn">Check minimum cash and reserved IT capacity. A higher NPV alone cannot fund the project.</p>':''}
       <div class="card">
         <h3>Whole project · USD</h3>
         <table><thead><tr><th>36 months</th><th>Offer A</th><th>Offer B</th></tr></thead><tbody>
@@ -661,7 +662,7 @@ function showProcurement() {
           ${moneyRow('Pre-tax profit',r=>r.profit)}
           ${moneyRow('Project NPV',r=>r.npv)}
           ${metric('Return target',target(first),target(second))}
-          ${metric('Cash & power',status(first),status(second))}
+          ${metric('Cash & IT capacity',status(first),status(second))}
         </tbody></table>
       </div>`;
     if (lead) {

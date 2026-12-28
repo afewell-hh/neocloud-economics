@@ -106,6 +106,7 @@ const FabricQuotes=(()=>{
         <div class="line"><span class="label">32 nodes · dual-plane Ethernet · USD</span><a href="#sim">Back to simulator →</a></div>
         <h1>Compare Ethernet quotes</h1>
         <p>What changes when you price the same 12-switch fabric two ways? Start with equal offers, then vary one cost at a time. Changes stay here until you leave.</p>
+        <p class="sub">${catalogCapacity()}</p>
       </div>
       <div class="actions" id="fqExamples">
         <button data-example="equal">Reset to equal prices</button>
@@ -122,7 +123,7 @@ const FabricQuotes=(()=>{
         <div class="line"><small>Rate and PUE start at catalog values and apply only to the network difference. Use $0 for all-inclusive power.</small>
           <button class="link" id="fqClear">Reset electricity</button></div>
         <div id="fqEffect" aria-live="polite" aria-atomic="true"></div>
-        <small>Both quotes above use the same ${fmt(base.extra)} kW allowance for networking, storage and management. Only this panel adjusts the difference. It holds reserved capacity fixed and applies PUE once to constant IT draw over all 36 months, including commissioning. Check peak capacity separately.</small>
+        <small>Both quotes above use the same ${fmt(base.extra)} kW allowance for networking, storage and management. Only this panel adjusts the difference. It holds reserved capacity fixed and applies PUE once to constant IT draw over all 36 months, including commissioning. The power difference changes energy costs only. It cannot change the capacity check.</small>
       </details>
       <details id="fqBreakdown"><summary>Compare line items, cash, profit and NPV</summary><div id="fqDetail"></div></details>
       <p class="sub">Hedgehog sponsors NeoCloud Economics. Its estimates inform both catalog switch prices. The equal and mixed examples use invented switch prices.
