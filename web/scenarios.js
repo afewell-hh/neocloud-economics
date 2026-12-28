@@ -1,3 +1,11 @@
+// Only this capacity correction can reuse the preceding edition's inputs.
+// Do not alias a future engine, alter old saves, or relabel exported forecasts.
+function priorInputKey(key) {
+  const edition='-2026-12-21.1-';
+  const current=edition+'e235bc3c31c8f8baaa5f4ef6d6f24e51512d48a3f8af18717196e65294fe2180';
+  const prior=edition+'5ed20dfc4dfe8343da874d6ec09cdc5b3f31359c8b874dbbe74aa59638f4c9c2';
+  return key.endsWith(current)?key.slice(0,-current.length)+prior:null;
+}
 // Bump the schema when procurement assumptions change independently of the engine.
 const scenarioKey = (book,engineId)=>'procurement-v1-'+book.version+'-'+engineId;
 const backupLimit = 16*1024*1024;
@@ -48,7 +56,9 @@ function evaluateSavedBid(engine,book,values) {
 
 function scenarioBook(storage,key,validate,fields=Object.keys(scenarioFields)) {
   let raw = storage.getItem(key);
-  let items = raw===null?[]:JSON.parse(raw);
+  const priorKey=priorInputKey(key);
+  const fallback=raw===null && priorKey?storage.getItem(priorKey):null;
+  let items = JSON.parse(raw??fallback??'[]');
   const validName = name=>typeof name==='string' && name.length>0 && name.length<=60 && name.trim()===name;
   if (!Array.isArray(items)) throw Error('Invalid scenario list.');
   const names = new Set(['current inputs']);
@@ -58,7 +68,7 @@ function scenarioBook(storage,key,validate,fields=Object.keys(scenarioFields)) {
     validate(item.values);
   }
   function checkCurrent() {
-    if (storage.getItem(key)!==raw) throw Error('Saved scenarios changed in another tab. Reload before saving.');
+    if (storage.getItem(key)!==raw || (raw===null && priorKey && storage.getItem(priorKey)!==fallback)) throw Error('Saved scenarios changed in another tab. Reload before saving.');
   }
   function commit(next) {
     checkCurrent();
@@ -101,7 +111,7 @@ function scenarioBook(storage,key,validate,fields=Object.keys(scenarioFields)) {
       let file;
       try { file = JSON.parse(text); }
       catch { throw Error('Choose a valid JSON scenario backup.'); }
-      if (!exactFields(file,['format','scenarios']) || file.format!==key ||
+      if (!exactFields(file,['format','scenarios']) || (file.format!==key && (!priorKey || file.format!==priorKey)) ||
           !Array.isArray(file.scenarios) || !file.scenarios.length)
         throw Error('Choose a nonempty backup from this edition and model for the current study.');
       const existing = new Map(items.map(item=>[item.name.toLowerCase(),item.values]));
@@ -375,4 +385,4 @@ function setupProcurementScenarios(get,update) {
   list();
   return refresh;
 }
-if (typeof module!=='undefined') module.exports = {scenarioKey,scenarioBook,evaluateSavedBid,savedBidPaths};
+if (typeof module!=='undefined') module.exports = {priorInputKey,scenarioKey,scenarioBook,evaluateSavedBid,savedBidPaths};

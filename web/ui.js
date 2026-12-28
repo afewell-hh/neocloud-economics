@@ -16,7 +16,8 @@ const byId=k=>inputs.find(x=>x.id===k);
 const key='economics-'+B.version+'-'+ENGINE;
 let state={v:{},f:null,m:0,kind:'wholesale',d:0}, group='All',query='',kind='All',notice='';
 try{
- const prior=JSON.parse(localStorage.getItem(key));
+ const previous=priorInputKey(key);
+ const prior=JSON.parse(localStorage.getItem(key)??(previous&&localStorage.getItem(previous)));
  if(prior){E.params(B,prior.v);if(!prior.f||Object.hasOwn(E.fabrics,prior.f))state=prior;}
 }catch{}
 const p=()=>E.params(B,state.v);
@@ -207,7 +208,7 @@ function sensitivity(key){
  const cases=[['server',550000],['server',760000],['resale',20],['fill',95],['fill',70],['haircut',0],['capacity',600],['capacity',1000],['decay',0],[key+'Delay',Math.min(12,v[key+'Delay']+1)]];
  const rows=cases.filter(([k,n])=>v[k]!==n).map(([k,n])=>{
     const r=E.project({...v,[k]:n},key);
-    return {k,n,delta:r.profit-base.profit,valid:k!=='capacity'||n>=r.q.peak};
+    return {k,n,delta:r.profit-base.profit,valid:k!=='capacity'||E.itCapacity({...v,capacity:n}).fits};
  }).filter(x=>x.valid).sort((a,b)=>Math.abs(b.delta)-Math.abs(a.delta));
  return `<p>Change in the 36-month pre-tax wholesale result with one input varied. Sorted by absolute effect. These are challenges to test, not probabilities.</p>
  ${rows.map(x=>row(esc(byId(x.k).label)+' · '+raw({...byId(x.k),value:x.n})+(x.k==='capacity'?' kW':x.k.endsWith('Delay')?' mo':''),(x.delta>0?'+':'')+usd(x.delta),tone(x.delta))).join('')}`;
@@ -219,12 +220,12 @@ function ledger(r){
 }
 function supplierButton(){return button('supplier','Run saved scenario','alt')+'<a class="alt" href="#stress">Stress test</a><a class="alt" href="#portfolio">Contract portfolio</a><a class="alt" href="#strategy">Service Strategy Explorer</a><a class="alt" href="#fabric">Compare Ethernet quotes</a>';}
 function compare(){
- const v=p(), sx=E.project(v,'sx'),q=sx.q;
+ const v=p(), sx=E.project(v,'sx'),q=sx.q,capacity=E.itCapacity(v);
  return `<div class="head"><div class="label">NeoCloud Tycoon &nbsp; / &nbsp; Founder & CEO</div><h1>Build your first 256-GPU cloud</h1>
  <p>You have <b>${short(v.budget)}</b> in equity and no hardware. Order 32 HGX B300 servers and choose a network. Your goal is to recover the investment over 36 months. You’ll start by renting bare servers, then decide whether to sell managed services.</p></div>
  <div class="actions">${button('edit:server','Edit prices and financing') + button('edit:capacity','Size the facility','alt') +button('edit:reserved','Set rental terms','alt')}<a class="alt" href="#procurement">Compare server offers</a>${supplierButton()+portfolioLink}</div>
- <div class="stats">${stat('Net server cost',short(q.servers),v.discount+'% purchase discount')+stat('IT capacity',fmt(v.capacity)+' kW',fmt(q.peak)+' kW design demand')+stat('Wholesale price',usd(v.reserved*(1-v.haircut/100),2),v.fill+'% of hours sold')+stat('Financing',v.debt+'% debt',v.apr+'% annual interest')}</div>
- ${v.capacity<q.peak?'<div class="warn">Reserve at least '+q.peak+' kW of IT capacity to continue.</div>':''}
+ <div class="stats">${stat('Net server cost',short(q.servers),v.discount+'% purchase discount')+stat('IT capacity',v.capacity.toLocaleString('en-US',{maximumSignificantDigits:17})+' kW',capacity.exact+' kW design demand')+stat('Wholesale price',usd(v.reserved*(1-v.haircut/100),2),v.fill+'% of hours sold')+stat('Financing',v.debt+'% debt',v.apr+'% annual interest')}</div>
+ ${!capacity.fits?'<div class="warn">Reserve at least '+capacity.exact+' kW of IT capacity to continue.</div>':''}
  ${fold('How can a fully booked fleet have idle GPUs?',`<p>The simulator uses one billed share at a time to estimate both rent and power above idle. For mixed contracts, check when customers need the nodes and whether you can reassign them.</p>
  <p>Imagine 32 nodes with eight GPUs each for 730 hours. Monthly customers reserve 24 nodes exclusively and use each for the first 548 hours. Hourly customers request 32 nodes for the first 365 hours and eight for the next 365. All eight available nodes sell every hour.</p>
  ${row('Billed GPU-hours (100%)','186,880')+row('GPU-hours delivered','151,936')+row('Reserved but idle','34,944')+row('GPU-hours turned away','70,080')}

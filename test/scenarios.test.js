@@ -140,3 +140,30 @@ test('an invalid, incompatible or incomplete file never commits even the first v
   assert.equal(library.items.length,1);
   assert.equal(storage.getItem(key),before);
 });
+
+test('only the decimal correction can reopen compatible inputs without replacing originals',()=>{
+  const {priorInputKey}=require('../web/scenarios');
+  const id=require('node:crypto').createHash('sha256').update(require('node:fs').readFileSync(require.resolve('../economy/model'))).digest('hex');
+  const old='5ed20dfc4dfe8343da874d6ec09cdc5b3f31359c8b874dbbe74aa59638f4c9c2';
+  const now=scenarioKey(book,id),prior=scenarioKey(book,old);
+  assert.equal(priorInputKey(now),prior);
+  assert.equal(priorInputKey('economics-'+book.version+'-'+id),'economics-'+book.version+'-'+old);
+  assert.equal(priorInputKey('strategy-v1-network-'+book.version+'-'+id),'strategy-v1-network-'+book.version+'-'+old);
+  assert.equal(priorInputKey(scenarioKey({version:'later'},id)),null);
+  assert.equal(priorInputKey(scenarioKey(book,'another')),null);
+  const storage=store(),previous=scenarioBook(storage,prior,evaluate);
+  previous.add('Prior',base);
+  const original=storage.getItem(prior);
+  const current=scenarioBook(storage,now,evaluate);
+  assert.deepEqual(current.items,previous.items);
+  assert.equal(storage.getItem(now),null);
+  current.remove(0);
+  assert.equal(storage.getItem(prior),original);
+  assert.deepEqual(scenarioBook(storage,now,evaluate).items,[]);
+  current.restore(JSON.stringify(previous.backup()),()=>true);
+  assert.deepEqual(current.items,previous.items);
+  assert.equal(current.backup().format,now);
+  const stale=store(),opened=scenarioBook(stale,now,evaluate);
+  stale.setItem(prior,original);
+  assert.throws(()=>opened.add('Stale',base),/another tab/);
+});
