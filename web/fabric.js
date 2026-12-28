@@ -132,7 +132,7 @@ const FabricQuotes=(()=>{
       <p>Enter a quoted unit price before any extra discount. Use 0 for costs already included. Leave unknown prices blank. Names and sourcing labels never set prices.</p>
       <button class="alt" id="fqMatch">Use A’s switch price and discount for B</button>
       <div id="fqOffers"></div>
-      <div class="line"><button id="fqReview">Review comparison ↑</button><small>Unsaved · no changes to your company</small></div>
+      <div class="line"><button id="fqReview">Review comparison ↑</button><small>Unsaved · no changes to your scenario</small></div>
       ${fold('What counts as one route group?',`<p>Budget 256 groups from servers to leaves and 256 between leaves and spines, across both planes. One fiber group pairs two twin-port modules with two 400G fiber runs. The server tier uses a host and a leaf module. The spine tier uses a leaf and a spine module. Fully optical, that is 256 host and 768 switch modules.</p>
         <p>For copper, price all assemblies needed to replace a whole group once. Include any breakout in that price. Split groups by medium and length. Length documents your quoted reach and never selects a price. Check actual ports, plane separation, supported reach, cooling and firmware. These totals cannot validate a wiring plan.</p>
         <p>The <a href="https://docs.nvidia.com/reference-architectures/hgx-ai-factory/network-logical-architecture">reference design</a> has an ambiguous uplink label. We use its aggregate module counts. <a href="https://github.com/afewell-hh/neocloud-economics/blob/73029345b6f7875d1550198a6cd30a66d466358c/docs/research/ethernet-media.md">See counts and sourcing limits</a>.</p>`)}
