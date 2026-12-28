@@ -16,11 +16,26 @@ const Economics = (() => {
     if(Object.keys(changes).some(k=>!Object.hasOwn(p,k)))throw Error('Unknown input');
     return p;
   }
+  // Compare the decimal values represented by the inputs. A tolerance would
+  // also admit real shortfalls. Keep scaled integers out of serialized quotes.
+  function itCapacity({nodes,power,extra,capacity}){
+    const parts=[power,extra,capacity].map(value=>{
+      const [digits,exponent]=value.toString().split('e');
+      const [whole,fraction='']=digits.split('.');
+      return {units:BigInt(whole+fraction),places:fraction.length-Number(exponent||0)};
+    });
+    const places=Math.max(0,...parts.map(x=>x.places));
+    const [server,other,reserved]=parts.map(x=>x.units*10n**BigInt(places-x.places));
+    const demand=BigInt(nodes)*server+other;
+    const digits=demand.toString().padStart(places+1,'0');
+    const exact=places?(digits.slice(0,-places)+'.'+digits.slice(-places)).replace(/\.?0+$/,''):digits;
+    return {exact,fits:reserved>=demand};
+  }
   function quote(p,key){
     const f=fabrics[key];
     if(!f)throw Error('Unknown fabric');
     const gpus=p.nodes*p.perNode,servers=p.nodes*p.server*(1-p.discount/100);
-    const peak=p.nodes*p.power+p.extra;
+    const capacity=itCapacity(p),peak=Number(capacity.exact);
     const switches=f.count*p[key],media=key==='ib'?p.ibMedia:p.etherMedia;
     const fabric=switches+media;
     const capex=servers+p.nodes*p.freight+fabric+p.front+p.fit+p.storage;
@@ -29,7 +44,7 @@ const Economics = (() => {
     const cash=p.budget-capex+debt;
     return {key,gpus,peak,servers,switches,media,fabric,capex,debt,cash,delay,
       rent:p.colo*p.capacity,support:p[key+'Run'],repairs:servers*p.parts/1200,
-      enough:cash>=0&&p.capacity>=peak};
+      enough:cash>=0&&capacity.fits};
   }
   function platform(p,kind){
     const wages=p.wage*p.burden/12;
@@ -73,6 +88,6 @@ const Economics = (() => {
     return {q,sw,residual,rows,tco,received,ops,interest,billed,profit,npv,cash,lowest,
       feasible:q.enough&&lowest>=-0.00001,unitCost:billed?tco/billed:null};
   }
-  return {months,hours,fabrics,params,quote,platform,project};
+  return {months,hours,fabrics,params,itCapacity,quote,platform,project};
 })();
 if(typeof module!=='undefined')module.exports=Economics;

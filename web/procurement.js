@@ -32,7 +32,7 @@ function compareProcurement(engine,book,fabric,service,a,b) {
       const balance = q.servers*(100-deposit)/100;
       q.balance = balance;
       q.cash += balance;
-      q.enough = q.cash>=0 && params.capacity>=q.peak;
+      q.enough = q.cash>=0 && engine.itCapacity(params).fits;
       rows[0].net -= balance;
       refreshFunding(project);
       project.npv += balance*(1-(1+hurdle/100)**(-1/12));
