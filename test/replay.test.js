@@ -125,3 +125,24 @@ test('different saved service, supplier and credit paths stay aligned at the sam
   }
   assert.deepEqual([left,right],before);
 });
+
+test('replay identifies the first cash deficit and independently checks reserved IT capacity',()=>{
+  const {replayWarning}=require('../web/replay');
+  const message=(run,catalog=book)=>{
+    const p=E.params(catalog);
+    return replayWarning(run,p,E.itCapacity(p));
+  };
+  for(const run of runs({}))assert.equal(message(run),'');
+  assert.equal(message(runs({riskMonths:10})[2]),'Cash first falls below zero in month 12.');
+  assert.equal(message(runs({Aprice:900000})[0]),'Cash is short at order.');
+  assert.equal(message(runs({Aprice:900000,Adeposit:20})[0]),'Cash first falls below zero in month 1.');
+  const catalog=structuredClone(book);
+  catalog.inputs.find(x=>x.id==='capacity').value=539.99;
+  for(const run of supplierRuns(E,catalog,base)){
+    const warning=message(run,catalog);
+    assert.match(warning,/IT capacity shortfall.*539\.99 kW.*540 kW/);
+    assert.doesNotMatch(warning,/Cash/);
+  }
+  const both=supplierRuns(E,catalog,{...base,Aprice:900000})[0];
+  assert.match(message(both,catalog),/Cash is short at order.*IT capacity shortfall/);
+});

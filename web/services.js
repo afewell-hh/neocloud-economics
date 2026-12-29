@@ -333,13 +333,22 @@ function reviewDate(source) {
   return new Date(Date.parse(source.checked)+source.reviewDays*86400000).toISOString().slice(0,10);
 }
 
-if (typeof module !== 'undefined') module.exports = {phasedServices,licenseFloor,minimumThreshold,minimumConversion,discountLimits,campaignLimits,earlyShare,compareServices,demandCurve,powerPoints,reviewDate};
+// Service paths share the catalog reservation. Electricity prices do not change design demand.
+function serviceCheck(path,fits) {
+  if (path.feasible) return 'Pass';
+  if (fits) return 'Cash shortfall';
+  return path.lowest < -1e-5 ? 'Cash and IT capacity shortfalls' : 'IT capacity shortfall';
+}
+
+if (typeof module !== 'undefined') module.exports = {serviceCheck,phasedServices,licenseFloor,minimumThreshold,minimumConversion,discountLimits,campaignLimits,earlyShare,compareServices,demandCurve,powerPoints,reviewDate};
 if (typeof document !== 'undefined') {
   const E = Economics;
   const byId = id => document.getElementById(id);
   const fill = byId('fill'), price = byId('rate'), fabric = byId('fabric'), gap = byId('gap');
   const gradual = byId('gradual'), opening = byId('opening'), duration = byId('duration');
   const defaults = E.params(CATALOG);
+  const design = E.itCapacity(defaults);
+  const check = path => serviceCheck(path,design.fits);
   const early = byId('early'), ahead = byId('ahead'), convert = byId('conversion'), spend = byId('spend');
   const rebate = byId('rebate'), off = byId('off');
   const threshold = byId('threshold'), capacity = defaults.nodes*defaults.perNode*E.hours;
@@ -556,7 +565,7 @@ if (typeof document !== 'undefined') {
     byId('tryRate').hidden = !!problem || current.rate===b.rate;
     if (problem) {
       label('rateExplanation',problem.status==='funding' ?
-        'A break-even rate fails the cash or power check.' :
+        (design.fits?'Cash falls short at a break-even rate.':'Reserved IT capacity is below design demand.') :
         'No comparable break-even rate within the catalog range.');
       return;
     }
@@ -567,8 +576,8 @@ if (typeof document !== 'undefined') {
     const move = (b.exact-a.exact)*100;
     label('rateExplanation','At '+current.share+'% billed, the break-even rate '+
       (move===0?'is unchanged':(move>0?'rises':'falls')+' by '+Math.abs(move).toFixed(3)+'¢')+
-      ' per GPU-hour. Both whole-cent rates pass the cash and power checks. Demand at these prices is unverified.');
-    label('tryRate','Test '+money(b.rate,2)+' with revised power');
+      ' per GPU-hour. Both whole-cent rates pass the cash and reserved IT capacity checks. Demand at these prices is unverified.');
+    label('tryRate','Test '+money(b.rate,2)+' with the revised electricity price');
     byId('tryRate').onclick = () => apply({...current,rate:b.rate});
   }
 
@@ -602,7 +611,7 @@ if (typeof document !== 'undefined') {
       label(id+'Title',description+' · '+path.name+' NPV');
       label(id,amount(path.npv));
       byId(id).dataset.pass = String(path.npv>=0);
-      label(id+'Note',(path.npv>=0?'Meets ':'Misses ')+target+(path.feasible?'':' · Cash or power check failed'));
+      label(id+'Note',(path.npv>=0?'Meets ':'Misses ')+target+(path.feasible?'':' · '+check(path)));
     }
     metric('then','Original',prior);
     metric('now','Current',same);
@@ -720,7 +729,7 @@ if (typeof document !== 'undefined') {
     const period = months+' month'+(months===1?'':'s');
     label('profile',opening+'% at launch, reaching '+share+'% after '+period+'. Both shares use total fleet hours.');
     label('needed','Launch sales needed for a '+p.hurdle+'% annual return');
-    label('capacity','Your opening month bills '+hours(total*opening/100)+' of '+hours(total)+' GPU-hours. Cash and power are checked separately.');
+    label('capacity','Your opening month bills '+hours(total*opening/100)+' of '+hours(total)+' GPU-hours. The model also checks cash and reserved IT capacity.');
     byId('hurdles').innerHTML = paths.slice(0,3).map((r,i) => {
       if (!i) return '';
       const target = curve.targets[i];
@@ -801,7 +810,7 @@ if (typeof document !== 'undefined') {
         hoursText(m.eligible)+'</td><td>'+money(m.eligible*cents/100)+'</td></tr>').join('');
     }
     label('terms','Extra hours use a forecast of ordinary sales. The fixed offer uses the same billed-hour threshold each month. '+
-      'Discounts end before month '+(last+1)+'. Each limit keeps prices nonnegative and meets the ranking, return, cash and power tests at unchanged demand.');
+      'Discounts end before month '+(last+1)+'. Each limit keeps prices nonnegative and meets the ranking, return, cash and reserved IT capacity tests at unchanged demand.');
   }
 
   function offer(outcome,ramp) {
@@ -825,7 +834,7 @@ if (typeof document !== 'undefined') {
     label('limitCaption',ceiling===null ? 'Even $0 in upfront spend would miss a requirement.' :
       'Maximum whole-dollar spend in month '+decision+'. '+money(Math.abs(ceiling-spend))+
       (spend>ceiling?' over the limit at your budget.':' left at your budget.'));
-    const checks = [['Match '+noSpend,ranking],['Earn the '+p.hurdle+'% return',target],['Stay within cash and power',available]];
+    const checks = [['Match '+noSpend,ranking],['Earn the '+p.hurdle+'% return',target],['Cover cash needs and reserve enough IT capacity',available]];
     const max = Math.max(1,...checks.map(([,v])=>v??0));
     byId('bounds').innerHTML = checks.map(([name,v]) => {
       const cap = v===null || v < -1e-5 ? null : Math.max(0,Math.floor(v+1e-6));
@@ -887,7 +896,7 @@ if (typeof document !== 'undefined') {
     inspectedLaunch=partial.launch;
     const name=x=>x.kind==='wholesale'?'Wholesale':(x.full?'Full ':'Phased ')+(x.kind==='buy'?'license':'build');
     const pathsShown=[base,partial,full];
-    const status=x=>!x.eligible?'Locked':!x.feasible?'Funding gap':x!==base&&!x.invest?'Deferred':'Eligible';
+    const status=x=>!x.eligible?'Locked':!x.feasible?check(x):x!==base&&!x.invest?'Deferred':'Eligible';
     const total=(x,k)=>x.rows.reduce((sum,r)=>sum+r[k],0);
     const rows=[
       ['Status',status],
@@ -912,7 +921,7 @@ if (typeof document !== 'undefined') {
       metric('Phased build',paths[2].invest?millions(paths[2].npv):'Deferred');
     label('phaseContext',(leader?leaders.map(name).join(' and ')+(leaders.length>1?' tie.':' leads.')+
       (leader!==base?' Its NPV change versus wholesale is '+signed(leader.npv-base.npv)+'.':'')+
-      (leader.npv<0?' Even the best eligible path misses the return target.':''):'No eligible path is funded.')+
+      (leader.npv<0?' Even the best eligible path misses the return target.':''):(design.fits?'No eligible path has enough cash.':'Reserved IT capacity is below design demand.'))+
       ' Ranking includes wholesale, phased and full launches for both platforms. '+
       (ramp?.campaign?'The campaign and discounts above are excluded. Only the ordinary sales ramp applies.':''));
     label('phaseCaption',(i===1?'License':'Build')+' · '+money(p.premium,2)+' per managed GPU-hour · '+
@@ -921,11 +930,11 @@ if (typeof document !== 'undefined') {
       `<tr><th scope="row">${title}</th>${pathsShown.map(x=>`<td>${format(x)}</td>`).join('')}</tr>`).join('');
     const floor=x=>x.floor===null?'No managed receipts':x.floor>100?'Above $100':money(x.floor,2);
     label('phaseThreshold','¹ Lost wholesale rent less avoided power, already reflected in the totals. '+
-      'Minimum managed rate to beat wholesale before funding and contract checks at this demand. Phased license · '+
+      'Minimum managed rate to beat wholesale before cash, reserved IT capacity and contract checks at this demand. Phased license · '+
       floor(paths[1])+' / Phased build · '+floor(paths[2])+'.');
     label('phaseCrossing',crossing?
       crossing.above+' first beats the other phased option at '+money(crossing.rate,2)+
-      ' per managed GPU-hour. This compares the two phased NPVs at fixed demand before the funding check.':
+      ' per managed GPU-hour. This compares the two phased NPVs at fixed demand before cash and reserved IT capacity checks.':
       'The two phased NPVs do not switch order within the modeled price range.');
     function inspect(){
       const r=partial.rows[phaseMonth.valueAsNumber-1];
@@ -1006,7 +1015,7 @@ if (typeof document !== 'undefined') {
     byId('override').hidden = !point;
     if (point) label('override',location+' · '+point.period+' '+point.quality+' · '+cents(energy)+' applied');
     label('powerPrice',(point ? location : 'Catalog')+' · '+cents(energy));
-    label('impact',point ? best.name+' NPV '+(change>0?'+':'')+money(change)+' vs catalog power' : 'Catalog price in use');
+    label('impact',point ? best.name+' NPV '+(change>0?'+':'')+money(change)+' vs the catalog electricity price' : 'Catalog price in use');
     label('powerNote',point ? 'All results above and below use this price. The change compares the same '+best.name.toLowerCase()+' path at '+cents(defaults.energy)+' with all other settings held fixed.' :
       'Choose a month or compare the two September 2025 estimates. The catalog benchmark stays in use until you select an observation.');
     label('vintage',point ? 'Issue dated '+point.publishedOn+'.' : 'Archived issues from '+EDITIONS[0].publishedOn+' to '+EDITIONS.at(-1).publishedOn+'.');
@@ -1020,7 +1029,7 @@ if (typeof document !== 'undefined') {
     const message = campaign ?
       'With a '+money(campaign.spend)+' sales campaign, the build opens at '+earlyShare(ramp,share,0).toFixed(1)+'% billed in month '+paths[2].launch+' versus '+ramp.opening+'% without it.' : ramp ? 'Assumed sales go from '+ramp.opening+'% to '+share+'% over '+ramp.months+' month'+(ramp.months===1?'':'s')+' after each managed launch. Wholesale stays at '+p.fill+'%.' : why;
     label('verdict',message+' The full project '+result+' the '+p.hurdle+'% annual return target.'+
-      (best.feasible ? '' : ' This path fails the cash or power check.'));
+      (best.feasible ? '' : ' '+check(best)+'.'));
     label('gapText','No license sales in month '+paths[1].launch+'. Costs continue. No wholesale fallback.');
     label('switches',curve.leaders.map(({start,best},i) =>
       paths[best].name+(i ? ' above ≈'+start.toFixed(2)+'%' : curve.leaders.length===1 ? ' leads throughout' : ' leads first')
@@ -1032,7 +1041,7 @@ if (typeof document !== 'undefined') {
       ['Platform setup',r => money(r.fee)],
       ['Platform / month',r => money(r.monthly)],
       ['Cost / billed GPU-hour',r => r.cost === null ? '—' : money(r.cost,2)],
-      ['Cash and power check',r => r.feasible ? 'Pass' : 'Fail'],
+      ['Cash and reserved IT capacity',check],
       ['NPV change vs wholesale',r => signed(r.npv-paths[0].npv)],
       ['Full project NPV',r => campaign && Math.abs(r.npv)<1e6 ? money(r.npv) : millions(r.npv)],
       [(ramp?'Launch share':'Billed share')+' for target',(r,i) => !i ? '—' : curve.targets[i] === null ? 'Unreachable' : curve.targets[i].toFixed(2)+'%']
@@ -1052,7 +1061,7 @@ if (typeof document !== 'undefined') {
       ['Revenue less cost',r => r.billed ? money(r.received/r.billed-r.cost,3) : '—'],
       ['Billed GPU-hours',r => Math.round(r.billed).toLocaleString('en-US')]
     ]);
-    label('cost','Cost per billed GPU-hour divides fleet purchases, operating costs and setup less resale by all billed hours across both service phases, before financing. '+(campaign ? 'Pre-sell includes the one-time campaign cost paid at the close of month '+decision+'.' : 'The target row shows the approximate '+(ramp?'opening':'managed')+' share needed for zero project NPV at '+money(rate,2)+' per GPU-hour. Unreachable means even '+(ramp?share:100)+'% falls short.'));
+    label('cost','This scenario reserves '+p.capacity+' kW of IT capacity for a design demand of '+design.exact+' kW. Electricity prices affect operating costs. Cost per billed GPU-hour divides fleet purchases, operating costs and setup less resale by all billed hours across both service phases, before financing. '+(campaign ? 'Pre-sell includes the one-time campaign cost paid at the close of month '+decision+'.' : 'The target row shows the approximate '+(ramp?'opening':'managed')+' share needed for zero project NPV at '+money(rate,2)+' per GPU-hour. Unreachable means even '+(ramp?share:100)+'% falls short.'));
     label('return','Net present value (NPV) includes the initial '+money(E.quote(p,fabric.value).capex)+' investment. Future monthly cash flows before financing are discounted at '+p.hurdle+'% annually. Zero earns that return. The change from wholesale isolates the value of switching.');
     label('billing','Wholesale starts at '+money(p.reserved*(1-p.haircut/100),2)+' per billed GPU-hour with '+p.fill+'% billed. Both prices fall '+p.decay+'% every 12 operating months from the first wholesale month. At managed launch the whole fleet switches from wholesale to managed sales. The billed share sets power above idle. This comparison assumes no continuing wholesale contracts or separate monthly minimums.');
     draw = campaign ? () => {} : () => chart(curve,ramp ? ramp.opening : share);
