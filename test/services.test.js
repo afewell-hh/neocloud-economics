@@ -207,3 +207,21 @@ test('billed share changes energy above idle even when the managed price is zero
       months*E.hours*p.nodes*p.power*(1-p.idle/100)*p.pue*p.energy);
   }
 });
+
+test('Services distinguishes a cash shortfall from insufficient reserved IT capacity',()=>{
+  const {serviceCheck}=require('../web/services');
+  for (const [capacity,budget,expected] of [
+    [540,25000000,'Pass'],[540,1,'Cash shortfall'],
+    [539.99,25000000,'IT capacity shortfall'],[539.99,1,'Cash and IT capacity shortfalls']
+  ]) {
+    const catalog=structuredClone(book);
+    for (const x of catalog.inputs) x.value=({capacity,budget})[x.id]??x.value;
+    const {paths,p}=compareServices(E,catalog,'sx',8,85,false);
+    const design=E.itCapacity(p);
+    assert.equal(design.exact,'540');
+    for(const path of paths) {
+      assert.equal(serviceCheck(path,design.fits),expected);
+      assert.equal(path.feasible,expected==='Pass');
+    }
+  }
+});

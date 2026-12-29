@@ -48,7 +48,17 @@ function compareRuns(left,right) {
   const balances = [...left.months,...right.months].map(r=>r.cash);
   return {positions,changes,high:Math.max(1,...balances),low:Math.min(0,...balances)};
 }
-if (typeof module!=='undefined') module.exports = {supplierRuns,compareRuns};
+// The opening deposit must be funded exactly. Month-end balances use the
+// same tolerance as procurement, including the supplier-switch path.
+function replayWarning(run,params,design) {
+  if (run.feasible) return '';
+  const issues=[];
+  const first=run.months.find(row=>row.cash < (row.m===0 ? 0 : -1e-5));
+  if (first) issues.push(first.m===0?'Cash is short at order.':'Cash first falls below zero in month '+first.m+'.');
+  if (!design.fits) issues.push('IT capacity shortfall. The '+params.capacity+' kW reservation is below design demand of '+design.exact+' kW.');
+  return issues.join(' ');
+}
+if (typeof module!=='undefined') module.exports = {supplierRuns,compareRuns,replayWarning};
 
 function displayRunPair(get,left,right,m) {
   const {positions,changes,high,low} = compareRuns(left,right);
@@ -71,10 +81,10 @@ function displayRunPair(get,left,right,m) {
       <circle cx="${x(m)}" cy="${y(a.cash)}" r="6" fill="#173fff"/>
       <rect x="${x(m)-4}" y="${y(b.cash)-4}" width="8" height="8" fill="#ad450d"/>
     </svg>`;
+  const params=E.params(B),design=E.itCapacity(params);
   const warnings = [left,right].map((run,i)=>{
-    if (run.feasible) return '';
-    const first = run.months.find(r=>r.cash< -0.00001);
-    return 'Run '+(i+1)+(first?' runs short of cash in month '+first.m+'.':' fails the cash or power check.');
+    const message=replayWarning(run,params,design);
+    return message?'Run '+(i+1)+' · '+message:'';
   }).filter(Boolean);
   get('runWarning').innerHTML = warnings.length?
     '<div class="warn">'+warnings.join(' ')+' Forecasts assume operations continue.</div>':'';
@@ -199,8 +209,9 @@ function openSupplierReplay(library,selected=0) {
       (current.depreciation?row('Depreciation',usd(-current.depreciation)):'')+
       amount('Monthly pre-tax profit',current.profit);
     const managed = run.months.find(r=>r.stage==='Managed');
-    const shortfall = run.months.find(r=>r.cash< -0.00001);
-    get('runWarning').innerHTML = run.feasible?'':`<div class="warn">${shortfall?'Cash first falls below zero in month '+shortfall.m+'.':'The cash or power check fails.'} This forecast assumes operations continue.</div>`;
+    const params=E.params(B);
+    const warning=replayWarning(run,params,E.itCapacity(params));
+    get('runWarning').innerHTML = warning?`<div class="warn">${warning} This forecast assumes operations continue.</div>`:'';
     get('runForecast').innerHTML = `
       <h3>36-month forecast</h3>
       ${amount('Minimum cash',run.lowest)+amount('End cash',run.months[E.months].cash)+amount('Pre-tax profit',run.profit)+amount('Project NPV',run.npv)}
