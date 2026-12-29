@@ -27,6 +27,35 @@ const ServiceDecisions = (() => {
     return terms;
   }
 
+  // These revisions opened representative files in formats 1–5. The saved
+  // engine identifies model.js alone, so it cannot establish the original app.
+  const readers = new Map([
+    ['5ed20dfc4dfe8343da874d6ec09cdc5b3f31359c8b874dbbe74aa59638f4c9c2',
+      'https://github.com/afewell-hh/neocloud-economics/tree/2c2e1a56f3bb8446a9ae44ce0f84d41718946c77'],
+    ['e235bc3c31c8f8baaa5f4ef6d6f24e51512d48a3f8af18717196e65294fe2180',
+      'https://github.com/afewell-hh/neocloud-economics/tree/3f78b4170d428304d31512b76b3cc4dfb703e9c3']
+  ]);
+
+  function archiveDetails({snapshot,engine,format,power}) {
+    const revision = snapshot==='2026-12-21.1' && [1,2,3,4,5].includes(format)
+      ? readers.get(engine) : undefined;
+    if (power===null) return {format,revision,electricity:'Catalog electricity price'};
+    if (!power || typeof power!=='object' || Array.isArray(power))
+      return {format,revision,electricity:'Electricity details unavailable'};
+    const {region,period,quality,issued,usdPerKWh} = power;
+    const date = typeof issued==='string' && /^\d{4}-\d{2}-\d{2}$/.test(issued) &&
+      Number.isFinite(Date.parse(issued)) && new Date(issued).toISOString().startsWith(issued);
+    const electricity = [
+      region==='nv'?'Nevada':region==='tx'?'Texas':'Region unknown',
+      typeof period==='string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(period)?period:'Month unknown',
+      ['preliminary','final'].includes(quality)?quality:'Status unknown',
+      Number.isFinite(usdPerKWh) && usdPerKWh>=0 && Number.isFinite(usdPerKWh*100)
+        ? (usdPerKWh*100).toFixed(2)+'¢/kWh' : 'Price unknown',
+      date?'issued '+issued:'Issue date unknown'
+    ].join(' · ');
+    return {format,revision,electricity};
+  }
+
   function library(E, book, engine, points) {
     const prefix = 'neocloud.services.v1.';
     const key = prefix+book.version+'.'+engine;
@@ -108,7 +137,7 @@ const ServiceDecisions = (() => {
             unreadable++;
             continue;
           }
-          archived.push({snapshot,model,fabric,rate,share,raw});
+          archived.push({snapshot,model,fabric,rate,share,raw,...archiveDetails(c)});
         } catch { unreadable++; }
       }
       return {current,archived,unreadable};

@@ -648,16 +648,31 @@ if (typeof document !== 'undefined') {
     if (saved.unreadable) note('Some saved decisions could not be read. The originals are unchanged.');
     byId('archives').hidden = !saved.archived.length;
     label('archiveCount',saved.archived.length);
-    saved.archived.forEach(({snapshot,model,fabric,rate,share,raw},i)=>{
+    saved.archived.forEach(({snapshot,model,fabric,rate,share,raw,format,electricity,revision},i)=>{
       const row = document.createElement('li');
-      row.textContent = fabric+' · '+money(rate,2)+'/GPU-hour · '+share+'% billed';
+      const observation = document.createElement('strong');
+      observation.textContent = electricity;
+      const terms = document.createElement('div');
+      terms.textContent = fabric+' · '+money(rate,2)+'/GPU-hour · '+share+'% billed · Format '+format;
       const versions = document.createElement('small');
       versions.textContent = 'Catalog '+snapshot+' · Model '+model;
       const button = document.createElement('button');
       button.textContent = 'Download original inputs';
-      button.setAttribute('aria-label',button.textContent+' for saved decision '+(i+1));
+      button.setAttribute('aria-label',button.textContent+' for saved decision '+(i+1)+' · '+electricity);
       button.onclick = () => downloadText(raw,'saved-decision-'+(i+1)+'.json');
-      row.append(versions,button);
+      row.append(observation,terms,versions,button);
+      const reader = document.createElement('small');
+      if (revision) {
+        const link = document.createElement('a');
+        link.href = revision;
+        link.target = '_blank';
+        link.rel = 'noopener noreferrer';
+        link.textContent = 'Tested source revision '+revision.split('/').pop().slice(0,7)+' on GitHub';
+        reader.append(link);
+      } else {
+        reader.textContent = 'No tested revision listed for this catalog, model and format. Keep the original file.';
+      }
+      row.append(reader);
       byId('archiveList').append(row);
     });
   } catch { note('Browser storage is unavailable. Use Download inputs to keep a copy.'); }

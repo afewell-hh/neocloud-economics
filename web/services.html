@@ -41,7 +41,17 @@
     <small id="message" role="status"></small>
     <details id="archives" hidden>
       <summary>Saved in other editions (<span id="archiveCount"></span>)</summary>
-      <p>Download the original inputs here. To reproduce a result, open the file with its original catalog, model and electricity evidence.</p>
+      <p>These details come from saved files and are unverified. Each file holds one scenario. Download both sets of inputs to keep a comparison.</p>
+      <details>
+        <summary>How to reopen inputs offline</summary>
+        <ol>
+          <li>Download the original inputs. Keep the JSON unchanged and on your device.</li>
+          <li>Follow the tested source link for that entry. On GitHub, choose <b>Code → Download ZIP</b>. Extract it to a separate folder.</li>
+          <li>With Node.js 22.13 or later, run <code>node scripts/build.js</code> in that folder. Open <code>dist/services.html</code> locally and choose <b>Open file</b>.</li>
+        </ol>
+        <p>The linked revision can recalculate compatible inputs. The file cannot identify the exact app that created it. If validation fails, keep the file and check the edition and electricity evidence.</p>
+        <p>For a price revision, open the <b>preliminary</b> file and choose <b>Replay original with updated price</b> if available. Check the issue date and price against the intended revision. The final file alone cannot restore the earlier comparison.</p>
+      </details>
       <ol id="archiveList"></ol>
     </details>
     <section id="replay" hidden aria-label="Decision comparison">
