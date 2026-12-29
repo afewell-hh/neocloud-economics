@@ -134,3 +134,44 @@ test('corrupt saves and mismatched keys cannot hide valid decisions or bypass ed
   }});
   assert.deepEqual(partial,{current:[nv],archived:[],unreadable:6});
 });
+
+const earlierEngine='5ed20dfc4dfe8343da874d6ec09cdc5b3f31359c8b874dbbe74aa59638f4c9c2';
+const correctedEngine='e235bc3c31c8f8baaa5f4ef6d6f24e51512d48a3f8af18717196e65294fe2180';
+function archived(changes) {
+  const c={...nv,engine:earlierEngine,...changes};
+  const raw=' '+JSON.stringify(c)+'\n';
+  const key='neocloud.services.v1.'+c.snapshot+'.'+c.engine+'/example';
+  const result=lib.saved({[key]:raw,getItem:id=>id===key?raw:null});
+  assert.equal(result.current.length,0);
+  assert.equal(result.archived.length,1);
+  assert.equal(result.archived[0].raw,raw);
+  assert.throws(()=>lib.read(c),/original catalog/);
+  return result.archived[0];
+}
+
+test('archive labels distinguish the original and revised electricity observations',()=>{
+  const final=lib.revision(nv).power;
+  assert.equal(archived({}).electricity,'Nevada · 2025-09 · preliminary · 9.83¢/kWh · issued 2025-11-25');
+  assert.equal(archived({power:final}).electricity,'Nevada · 2025-09 · final · 10.01¢/kWh · issued 2026-11-24');
+  assert.match(archived({power:{...final,region:'tx',usdPerKWh:0.06559999999999999}}).electricity,/Texas .*6\.56¢/);
+  assert.equal(archived({power:null}).electricity,'Catalog electricity price');
+  assert.equal(archived({power:undefined}).electricity,'Electricity details unavailable');
+  const partial=archived({power:{region:'nv',issued:'2025-02-30',period:'2025-13',quality:'<b>',usdPerKWh:'0.12'}});
+  assert.equal(partial.electricity,'Nevada · Month unknown · Status unknown · Price unknown · Issue date unknown');
+});
+
+test('only exact catalog, engine and supported format combinations suggest a tested source',()=>{
+  for (const [engine,commit] of [
+    [earlierEngine,'2c2e1a56f3bb8446a9ae44ce0f84d41718946c77'],
+    [correctedEngine,'3f78b4170d428304d31512b76b3cc4dfb703e9c3']
+  ]) {
+    for (const format of [1,2,3,4,5]) {
+      const row=archived({engine,format});
+      assert.equal(row.format,format);
+      assert.equal(row.revision,'https://github.com/afewell-hh/neocloud-economics/tree/'+commit);
+    }
+  }
+  for (const changes of [{snapshot:'unknown'},{engine:earlierEngine.slice(0,8)},
+    {engine:'constructor'},{engine:'<a href="other">'},{format:0},{format:6}])
+    assert.equal(archived(changes).revision,undefined);
+});

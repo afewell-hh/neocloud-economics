@@ -24,6 +24,23 @@ To ask when the same fleet should stay wholesale, license a managed service or b
 
 Open `dist/index.html`. Try changing reserved IT capacity from 1,000 to 600 kW. Compare the three networks on the same wholesale terms, commission a cluster and decide whether to license or build managed services after first rent. Inspect the ledger and export your scenario before resetting it.
 
+## Reopen an archived Services decision
+
+In **Services → Saved in other editions**, match the electricity region, month, publication date, status and price. These labels describe the saved inputs. Only a compatible reader can validate the file. **Download original inputs** preserves the stored text, including for editions with no listed reader.
+
+For catalog `2026-12-21.1`, the following revisions have opened representative decisions in formats 1–5. Match the complete model identifier.
+
+| Model identifier | Tested source revision |
+| --- | --- |
+| `5ed20dfc4dfe8343da874d6ec09cdc5b3f31359c8b874dbbe74aa59638f4c9c2` | [2c2e1a5](https://github.com/afewell-hh/neocloud-economics/tree/2c2e1a56f3bb8446a9ae44ce0f84d41718946c77) |
+| `e235bc3c31c8f8baaa5f4ef6d6f24e51512d48a3f8af18717196e65294fe2180` | [3f78b41](https://github.com/afewell-hh/neocloud-economics/tree/3f78b4170d428304d31512b76b3cc4dfb703e9c3) |
+
+Download the matching source ZIP and extract it in a separate folder. With Node.js 22.13 or later, run `node scripts/build.js` there. Open `dist/services.html` locally and choose **Open file**. Keep your JSON private and unchanged. If the reader rejects it, check the catalog, model, format and electricity observation before continuing.
+
+Each file contains one scenario. In a price revision comparison, **Download original** keeps the baseline and **Download inputs** keeps the current scenario. Open the preliminary file and choose **Replay original with updated price** when available. Check the publication date and price against the intended revision. The final file alone cannot recreate the pairing.
+
+A successful import recalculates a scenario. The model identifier covers only `economy/model.js`. Keep the original report, app revision and evidence for historical verification. Record temporary migration settings separately.
+
 ## Replay private market checks
 
 Use a full Git checkout, Node, GitHub CLI with Actions read access and `unzip`. Select completed runs from [Review market evidence](https://github.com/afewell-hh/neocloud-economics/actions/workflows/observe.yml), including failures. Before the 30-day archives expire, run these commands from the repository root. Replace the example IDs and dates for a later batch.
