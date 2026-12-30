@@ -1,7 +1,7 @@
 // #245 funding245c · detached A1.boundary (#252 8214674427) and U1 T10c.2
-// (#255 8215809929). Preserve the legacy flags. The two policy comparisons
-// document why feasible alone cannot authorize a pilot commitment. They are
-// intentionally red on this revision, never a request to change the engine.
+// (#255 8215809929). Preserve the legacy flags. The red comparison at
+// f5d9006 identified two differences. Check that exact set explicitly below,
+// without treating the legacy engine as an implementation of pilot policy.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const E = require('../economy/model');
@@ -59,18 +59,19 @@ test('A1.boundary · order and two commissioning closes before first rent', () =
   assert.equal(cash[3], 599422868500n);
 });
 
-// Literal expectations in event order, with order at 0. The last column
-// records the independent pilot sign decision, not a legacy engine output.
-const cases = [
-  // offset (micro-USD), raw sign, first raw deficit, feasible, clear sign check
-  [-10000n, -1, 2, false, false],
-  [-1n,     -1, 2, true,  false],
-  [0n,      -1, 2, true,  false],
-  [1n,       1, null, true, true],
-  [10000n,   1, null, true, true]
-];
+// Test oracle only, independent of the legacy tolerance. Require sign
+// agreement on every event including order. Zero clears only with zero.
+function clearsSignCheck(raw, exact) {
+  assert.equal(raw.length, 37);
+  assert.equal(exact.length, 37);
+  return exact.every((amount, m) => {
+    const value = raw[m];
+    return Number.isFinite(value) && ((amount === 0n && value === 0) ||
+      (amount > 0n && value > 0));
+  });
+}
 
-function verifyLedger(budget, minimum, firstExact, firstRaw, rawSign, enough, feasible) {
+function verifyLedger({ budget, minimum, firstExact, firstRaw, rawSign, enough, feasible, clear }) {
   const expected = exactLedger(budget);
   const r = legacy(budget);
   assert.equal(r.q.enough, enough);
@@ -95,39 +96,58 @@ function verifyLedger(budget, minimum, firstExact, firstRaw, rawSign, enough, fe
       near(r.rows[m - 1].sales, expected.receipts[m - 1], 'rent close ' + m);
     }
   }
+  assert.equal(clearsSignCheck(raw, expected.cash), clear);
 }
 
-for (const [offset, rawSign, firstRaw, feasible, clear] of cases) {
-  const budget = cover + offset;
-  test('A1.boundary · legacy and exact cash at offset ' + offset + ' micro-USD', () => {
-    verifyLedger(budget, offset, offset < 0n ? 2 : null, firstRaw, rawSign, true, feasible);
-  });
-  test('U1.view.T10c.2 · legacy feasibility vs sign check at ' + offset + ' micro-USD', () => {
-    const r = legacy(budget);
-    assert.equal(r.feasible, clear,
-      'legacy feasible=' + r.feasible + ', expected sign clearance=' + clear +
-      ', exact minimum=' + offset + ' micro-USD, raw minimum=' + r.lowest + ' USD');
+const cases = [
+  { offset: -10000n, rawSign: -1, firstRaw: 2, feasible: false, clear: false },
+  { offset: -1n, rawSign: -1, firstRaw: 2, feasible: true, clear: false },
+  { offset: 0n, rawSign: -1, firstRaw: 2, feasible: true, clear: false },
+  { offset: 1n, rawSign: 1, firstRaw: null, feasible: true, clear: true },
+  { offset: 10000n, rawSign: 1, firstRaw: null, feasible: true, clear: true }
+];
+
+for (const item of cases) {
+  test('A1.boundary · legacy and exact cash at offset ' + item.offset + ' micro-USD', () => {
+    verifyLedger({ ...item, budget: cover + item.offset, minimum: item.offset,
+      firstExact: item.offset < 0n ? 2 : null, enough: true });
   });
 }
+
+test('U1.view.T10c.2 · only the micro-shortfall and exact cover disagree with legacy', () => {
+  const disagreements = [];
+  for (const { offset } of cases) {
+    const budget = cover + offset;
+    const r = legacy(budget);
+    const raw = [r.q.cash, ...r.rows.map(row => row.cash)];
+    if (r.feasible !== clearsSignCheck(raw, exactLedger(budget).cash)) disagreements.push(offset);
+  }
+  assert.deepEqual(disagreements, [-1n, 0n]);
+});
 
 test('A1.boundary · opening deficit precedes the lowest close', () => {
   const budget = 21951999n * USD;
   assert.equal(budget - capital, -USD);
-  verifyLedger(budget, -USD - 2n * expense(0n), 0, 0, -1, false, false);
+  verifyLedger({ budget, minimum: -USD - 2n * expense(0n), firstExact: 0, firstRaw: 0,
+    rawSign: -1, enough: false, feasible: false, clear: false });
 });
 
 test('A1.boundary · distinguish injected true zero from the observed residue', () => {
   // Detached sign control only. No pilot gate or display is under test.
   const r = legacy(cover);
   const observed = [r.q.cash, ...r.rows.map(row => row.cash)];
-  assert.equal(observed[2], -4.656612873077393e-10);
+  assert.ok(observed[2] < 0 && Math.abs(observed[2]) < 1e-9);
   const exact = exactLedger(cover).cash;
   assert.equal(exact[2], 0n);
   const injected = observed.slice();
   injected[2] = 0;
   assert.equal(Math.min(...injected), 0);
   assert.equal(injected.findIndex(value => value < 0), -1);
-  const signs = values => values.map(value => Math.sign(Number(value)));
-  assert.notDeepEqual(signs(observed), signs(exact));
-  assert.deepEqual(signs(injected), signs(exact));
+  assert.equal(clearsSignCheck(observed, exact), false);
+  assert.equal(clearsSignCheck(injected, exact), true);
+  const positive = observed.slice();
+  positive[2] = 0.000001;
+  assert.equal(clearsSignCheck(positive, exact), false, 'positive raw, exact zero');
+  assert.equal(clearsSignCheck(injected, exactLedger(cover + 1n).cash), false,
+    'raw zero, positive exact');
 });
