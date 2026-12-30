@@ -76,14 +76,21 @@ const selection = edition => ({
 const edits = tuple => Object.fromEntries(names.map((name, i) => [name, tuple[i]]));
 const flag = key => '--' + (key === 'reserved' ? 'rate' : key);
 
+const metadata = ['contract', 'edition', 'profile', 'policy'];
 function submit(edition, pairs, generation = 1, literalKey = null) {
   if (pilot) return intake(edition, freeze(structuredClone(pairs)), generation);
   // Only forward metadata under test. An unknown metadata/server flag is
   // an interface limitation, never evidence for the expected failure class.
-  const metadata = ['contract', 'edition', 'profile', 'policy'];
   const argv = pairs.filter(([key]) => key === literalKey || !metadata.includes(key))
     .flatMap(([key, value]) => [flag(key), value]);
-  return intake(argv);
+  try {
+    return intake(argv);
+  } catch (error) {
+    if (['server', ...metadata].some(key => error.message === 'Unknown option --' + key)) {
+      throw new Error('[interface-absent] ' + error.message, { cause: error });
+    }
+    throw error;
+  }
 }
 
 function accept(edition, changes, expected, reverse = false, generation = 1) {
@@ -106,9 +113,21 @@ function accept(edition, changes, expected, reverse = false, generation = 1) {
 // U1.intake.<rule>.<field or all> is stable across fixtures and adapters.
 // The complete unproved tuple has no single offending field or occurrence.
 // A missing field has a name but no submitted occurrence.
-function reject(edition, pairs, rule, field = null, occurrenceIndex = null, more = []) {
+function expectedRejection(rule, field = null, occurrenceIndex = null, more = []) {
   const kind = rule === 'edition' ? 'untrusted'
     : ['unsupportedSelection', 'unsupportedTuple'].includes(rule) ? 'unsupported' : 'malformed';
+  const defects = [[rule, field, occurrenceIndex], ...more];
+  return {
+    tag: 'error', generation: 1, knownQuantities: [],
+    reasons: defects.map(([code, key]) => [
+      kind, code === 'edition' ? 254 : 255, key, null, 'U1.intake.' + code + '.' + (key ?? 'all')
+    ]),
+    occurrences: defects.map(([, field, occurrenceIndex]) => ({ field, occurrenceIndex }))
+  };
+}
+
+function reject(edition, pairs, rule, field = null, occurrenceIndex = null, more = []) {
+  const expected = expectedRejection(rule, field, occurrenceIndex, more);
   if (!pilot) {
     let result;
     try {
@@ -120,16 +139,12 @@ function reject(edition, pairs, rule, field = null, occurrenceIndex = null, more
       if (rule === 'decimal' && error.message === 'Check ' + flag(field) + ': not a number') return;
       throw error;
     }
-    assert.fail('Expected ' + kind + ', rental parser accepted ' + JSON.stringify(result));
+    if (rule === 'requiredOmit' && metadata.includes(field)) {
+      assert.fail('[adapter-only] Legacy arguments omit ' + field + ' even on valid requests');
+    }
+    assert.fail('Expected ' + expected.reasons[0][0] + ', rental parser accepted ' + JSON.stringify(result));
   }
-  const defects = [[rule, field, occurrenceIndex], ...more];
-  assert.deepEqual(submit(edition, pairs), {
-    tag: 'error', generation: 1, knownQuantities: [],
-    reasons: defects.map(([code, key]) => [
-      kind, code === 'edition' ? 254 : 255, key, null, 'U1.intake.' + code + '.' + (key ?? 'all')
-    ]),
-    occurrences: defects.map(([field, occurrenceIndex]) => ({ field, occurrenceIndex }))
-  });
+  assert.deepEqual(submit(edition, pairs), expected);
 }
 
 const base = Object.entries(selection(isolated));
@@ -215,12 +230,34 @@ for (const [i, [key, value]] of base.entries()) {
 }
 
 // Two present failures in arrival order, then omissions in selection order.
-check('requiredOmit.all.1', () => reject(isolated, [
-  ['fill', '85'], ['reserved', '+7'], ['fabric', 'sx'], ['fill', '0']
-], 'decimal', 'reserved', 1, [
+const orderedFailures = ['decimal', 'reserved', 1, [
   ['duplicate', 'fill', 3], ['requiredOmit', 'contract', null],
   ['requiredOmit', 'edition', null], ['requiredOmit', 'profile', null], ['requiredOmit', 'policy', null]
-]));
+]];
+test('U1.intake expectation control · ordered reasons and raw occurrences', () => {
+  assert.deepEqual(expectedRejection(...orderedFailures), {
+    tag: 'error', generation: 1, knownQuantities: [],
+    reasons: [
+      ['malformed', 255, 'reserved', null, 'U1.intake.decimal.reserved'],
+      ['malformed', 255, 'fill', null, 'U1.intake.duplicate.fill'],
+      ['malformed', 255, 'contract', null, 'U1.intake.requiredOmit.contract'],
+      ['malformed', 255, 'edition', null, 'U1.intake.requiredOmit.edition'],
+      ['malformed', 255, 'profile', null, 'U1.intake.requiredOmit.profile'],
+      ['malformed', 255, 'policy', null, 'U1.intake.requiredOmit.policy']
+    ],
+    occurrences: [
+      { field: 'reserved', occurrenceIndex: 1 },
+      { field: 'fill', occurrenceIndex: 3 },
+      { field: 'contract', occurrenceIndex: null },
+      { field: 'edition', occurrenceIndex: null },
+      { field: 'profile', occurrenceIndex: null },
+      { field: 'policy', occurrenceIndex: null }
+    ]
+  });
+});
+check('requiredOmit.all.1', () => reject(isolated, [
+  ['fill', '85'], ['reserved', '+7'], ['fabric', 'sx'], ['fill', '0']
+], ...orderedFailures));
 
 const wrongEdition = { ...selection(isolated), edition: replacements.edition };
 check('identityMix.all.1', () => reject(isolated,
