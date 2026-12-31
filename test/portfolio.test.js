@@ -71,3 +71,72 @@ test('reject fractional nodes, invalid rates and invalid outage terms',()=>{
     {threshold:-1},{start:366},{replace:'no'},{support:Infinity},{duration:366}])
     assert.throws(()=>portfolioMonth(v),/Check/);
 });
+
+// Exercise the selected split with the same form and slider handlers as the page.
+function explorer(){
+  const source=require('node:fs').readFileSync(require.resolve('../web/portfolio'),'utf8');
+  const root={},elements={},el=id=>elements[id]??={setAttribute(){}};
+  const inputs={rent:35040,rate:9,first:32,second:8,used:548,support:67000,
+    duration:4,threshold:0.5,credit:10,start:-1,replace:'yes'};
+  const fmt=x=>x.toLocaleString('en-US');
+  const form=el('mixForm'),slider=el('mixCount');
+  form.checkValidity=()=>inputs.used<=730;
+  const context={root,fmt,usd:x=>'$'+fmt(x),row:(k,v)=>k+' '+v,fold:()=>'',
+    document:{getElementById:el},FormData:class{*[Symbol.iterator](){yield* Object.entries(inputs);}}};
+  require('node:vm').runInNewContext(source+'\nshowPortfolio()',context);
+  const text=id=>el(id).innerHTML.replace(/<[^>]*>/g,' ').replace(/\s+/g,' ');
+  return {
+    select(n){slider.value=n;slider.oninput();return text('mixLedger');},
+    edit(changes){Object.assign(inputs,changes);form.oninput();},
+    winner:()=>text('mixWinner'),hidden:()=>el('mixMore').hidden
+  };
+}
+
+test('monthly node schedule and paid hourly threshold use node-hours',()=>{
+  const page=explorer();
+  assert.match(page.winner(),/479 paid node-hours/);
+  const ledger=page.select(24);
+  assert.match(ledger,/730 node-hours/);
+  assert.match(ledger,/5,840 billed GPU-hour equivalents/);
+  assert.match(ledger,/548 (?:scheduled )?node-hours/);
+  assert.match(ledger,/4,384 GPU-hours/);
+  assert.match(ledger,/182 (?:exclusive idle )?node-hours/);
+  assert.match(ledger,/1,456 GPU-hours/);
+  assert.doesNotMatch(ledger,/730 billed hours/);
+  page.edit({used:731});
+  assert(page.hidden());
+  page.edit({used:730});
+  assert(!page.hidden());
+  assert.doesNotMatch(page.select(32),/4,384 GPU-hours|1,456 GPU-hours/);
+  const hourly=page.select(0);
+  assert.doesNotMatch(hourly,/5,840|730 node-hours/);
+  assert.match(hourly,/all.hourly|no monthly/i);
+  assert.match(hourly,/116,800/);
+});
+
+test('the selected fleet explains billing and actual allocation independently of scheduled work',()=>{
+  const page=explorer();
+  for(const [changes,metered,billed,allocated] of [
+    [{},'46,720','186,880','151,936'],
+    [{start:0},'46,688','186,848','151,904'],
+    [{replace:'no'},'46,720','186,880','151,904']
+  ]){
+    page.edit(changes);
+    const ledger=page.select(24);
+    assert(ledger.includes('140,160')&&ledger.includes(metered)&&ledger.includes(billed));
+    assert(ledger.includes(allocated+' allocated GPU-hours'));
+    assert.match(ledger,/activity is (unknown|unmeasured)/i);
+  }
+  page.edit({used:0});
+  const idle=page.select(24);
+  assert.match(idle,/140,128/);
+  assert.match(idle,/46,720 allocated GPU-hours/);
+  assert.doesNotMatch(idle,/548 node-hours/);
+});
+
+test('the hours article distinguishes one-month contribution and project costs',()=>{
+  const article=require('node:fs').readFileSync(require('node:path').join(__dirname,'../web/blog.html'),'utf8');
+  assert.match(article,/href="index.html#portfolio">[^<]*contribution/i);
+  assert.match(article,/href="index.html#sim-portfolio">[^<]*project cost/i);
+  assert.match(article,/idle hours stay exclusive unless the contract allows reuse/);
+});
