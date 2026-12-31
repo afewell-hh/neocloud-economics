@@ -87,6 +87,12 @@ function replayDecimal(value){
   return places?'0.'+'0'.repeat(Number(places)-1)+digits.replace('.',''):digits;
 }
 
+function totalSpreadLabel(value){
+  const magnitude=Math.abs(value);
+  if(magnitude===0||magnitude>=0.5)return usd(value);
+  if(magnitude<0.01)return 'Within $0.01 of zero';
+  return value<0?'Less than $0.50 below zero':'Less than $0.50 above zero';
+}
 function render(a){
   const c=a.calendar,i=a.inputs,s=a.perServer;
   const out=[];
@@ -114,7 +120,13 @@ function render(a){
   out.push('');
   out.push('The spread is pre-financing and undiscounted: it excludes interest, principal, taxes and the time value of money. It is not a profitability or investment claim. A server-hour equivalent is eight GPU-hours, a unit conversion that does not imply how the hours were sold.'+(a.avgReceipt===null?' With no billed hours, per-hour receipts, costs and spread are unavailable.':''));
   out.push('');
-  out.push('Total receipts '+usd(a.receipts)+' − net TCO '+usd(a.tco)+' = '+usd(a.spreadTotal)+'.');
+  out.push('| '+a.months+'-month totals | USD |');
+  out.push('|---|---:|');
+  out.push('| Total receipts | '+usd(a.receipts)+' |');
+  out.push('| Net TCO | '+usd(a.tco)+' |');
+  out.push('| Total spread before financing | '+totalSpreadLabel(a.spreadTotal)+' |');
+  out.push('');
+  out.push('Total spread is receipts less net TCO. The model subtracts before rounding. Each amount is rounded separately, so subtracting the displayed figures can give a different result.');
   out.push('');
   out.push('### Service calendar (GPU-hours)');
   out.push('| Hours | GPU-hours | Server-hour equivalent |');
