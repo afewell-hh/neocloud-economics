@@ -83,3 +83,21 @@ test('boundary inputs preserve inventory or reject invalid terms',()=>{
   for(const v of [{rate:9.001},{used:731},{first:1.5},{load:-1},{rent:NaN},{outage:'bad'}])
     assert.throws(()=>project(p,'sx',v));
 });
+
+test('mixed rental terms explain payments and charges before the projection results',()=>{
+  // Capture the initial form before event handlers need a browser DOM.
+  const source=require('node:fs').readFileSync(require.resolve('../web/portfolio-simulator'),'utf8');
+  const root={},stop=new Error('form rendered');
+  const context={root,E,p,PortfolioEconomics:require('../economy/portfolio'),fmt:String,
+    fold:()=>'',document:{getElementById(){throw stop;}}};
+  assert.throws(()=>require('node:vm').runInNewContext(source+"\nPortfolioSimulator.show(p,'sx')",context),e=>e===stop);
+  const terms=root.innerHTML.split('<form')[1].split('</form>')[0];
+  const visible=terms.split('<details>')[0];
+  assert.match(visible,/monthly rent per node after concessions/i);
+  assert.match(visible,/start of each month/i);
+  assert.match(visible,/hourly .*month.end/i);
+  assert.match(visible,/\$1 per allocated GPU-hour/);
+  assert.match(terms,/modeled load/i);
+  assert.match(terms,/activity is unknown/);
+  assert.match(terms,/extra support .*\$0.*\$1/i);
+});

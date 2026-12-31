@@ -61,12 +61,15 @@ const PortfolioSimulator=(()=>{
           <div class="line"><h2>Rental mix</h2><button class="link" type="button" id="psReset">Reset</button></div>
           <label>Network<select name="fabric">${Object.entries(E.fabrics).map(([k,f])=>`<option value="${k}" ${k===fabric?'selected':''}>${f.name}</option>`).join('')}</select></label>
           ${fieldset(['reserved','used','rent','rate'])}
+          <small>Enter monthly rent per node after concessions. Monthly customers pay at the start of each month. Hourly customers pay at month-end.</small>
           <small>Unreserved nodes sell by the hour. Monthly customers run from hour one and keep idle time exclusive.</small>
+          <small>Even with extra support set to $0, you pay $1 per allocated GPU-hour in addition to electricity.</small>
           <details><summary>Demand, load and support</summary>
             <small>Nodes requested each hour in the two halves of every selling month</small>
             ${fieldset(['first','last'])}${control('load')}
-            <small>Share of the power range above idle while a GPU is assigned. Actual device activity is unknown.</small>
+            <small>Modeled load is the share of the power range above idle while a GPU is assigned. Actual device activity is unknown.</small>
             ${control('support')}
+            <small>When comparing project NPV, check job hours, modeled load and extra support.</small>
           </details>
           <label>Four-hour failure at launch<select name="outage">
             <option value="none">No failure</option><option value="replace">Replace from hourly pool</option>

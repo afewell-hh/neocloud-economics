@@ -287,3 +287,18 @@ test('monthly calculation follows the service stage and preserves historical lau
   checkMonth(s,5,[158848,7.2,1143705.6],'buy');
   checkMonth(s,6,[140160,9,1261440],'buy');
 });
+
+test('the wholesale ledger identifies collection timing and the fleet explanation links to a fresh projection',()=>{
+  const s=simulator();
+  const ledger=s.run("ledger(E.project(p(),'sx'))");
+  assert.match(ledger,/Wholesale rent is collected at the end of the month it is billed/);
+  const fold=s.page().split('How can a fully booked fleet have idle GPUs?</summary>')[1].split('</details>')[0];
+  assert.match(fold,/rent and power above idle/);
+  assert.match(fold,/href="#sim-portfolio">Simulate mixed rentals<\/a>/);
+  assert.match(fold,/fresh (forecast|projection)/i);
+  assert.match(fold,/load separately/i);
+  assert.match(fold,/after concessions/i);
+  assert.match(fold,/annual price/i);
+  assert.match(fold,/allocated GPU-hour/);
+  assert.match(fold,/extra support/i);
+});
