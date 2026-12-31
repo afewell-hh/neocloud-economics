@@ -135,7 +135,7 @@ function showPortfolio(){
       ${row('Billed equivalents',fmt(r.billed))+row('Allocated to jobs',fmt(r.allocated))+row('Exclusive idle',fmt(r.idle))+row('Free after dispatch',fmt(r.free))+row('Offline',fmt(r.down))}
       <p>${n?`Fleet billing includes ${fmt(r.billed-r.metered)} GPU-hours of monthly entitlement plus ${fmt(r.metered)} metered hourly GPU-hours.`:
         `All-hourly fleet. Only the ${fmt(r.metered)} GPU-hours served are billed.`}</p>
-      <small>Billing overlaps with allocations. Only healthy idle reservations count as exclusive idle. Hardware activity is unknown.</small></div>
+      <small>${n?'Monthly billed hours include idle time and outages. Only healthy idle reservations count as exclusive idle. ':''}Hardware activity is unknown.</small></div>
       <div class="card"><h3>Demand · GPU-hours</h3>
       ${row('Hourly requested',fmt(r.requested))+row('Hourly served',fmt(r.metered))+row('Hourly denied',fmt(r.denied))+row('Reserved moved',fmt(r.moved))+row('Reserved missed',fmt(r.missed))+row('Outage impact',cash(delta))}
       <small>Impact compares the same split without a failure. Denials reflect requests, not guaranteed sales.</small>
