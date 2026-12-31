@@ -47,7 +47,7 @@ test('the monthly walkthrough identifies the unit and separates interpolation fr
 test('the project walkthrough distinguishes inherited repricing from fresh rental terms',()=>{
   assert.match(html,/href="index.html#sim-portfolio"/);
   assert.match(forecast,/default.{0,50}10%/i);
-  assert.match(forecast,/Annual repricing decline.{0,40}0%/);
+  assert.match(forecast,/Annual repricing decline.{0,40}\b0%/);
   assert.match(forecast,/Apply to simulation.*Simulate mixed rentals/);
   assert.match(forecast,/re-enter.{0,80}\$11\.50.{0,80}547/i);
   assert.match(forecast,/36-month.*NPV/);
