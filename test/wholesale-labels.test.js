@@ -145,3 +145,145 @@ test('monthly rate wording follows the operating stage through licensing',()=>{
   assert.equal(monthlyCard(s,5,'buy'),'Wholesale Billed GPU-hours × net rate this month 158,848 × $7.20 Rent collected $1,143,706');
   assert.equal(monthlyCard(s,6,'buy'),'Managed Billed hours × rate 140,160 × $9.00 Rent collected $1,261,440');
 });
+
+// #273. Scope each check to one render root. The open review dialog and the
+// page behind it each have their own launch disclosure.
+const plain=html=>html.replace(/<[^>]+>/g,'').replace(/\s+/g,' ').trim();
+function disclosure(html,title){
+  const matches=[...html.matchAll(/<details\b([^>]*)>\s*<summary\b[^>]*>(.*?)<\/summary>/gs)]
+    .filter(m=>plain(m[2])===title);
+  assert.equal(matches.length,1,'expected one '+title);
+  const [m]=matches;
+  assert.doesNotMatch(m[1],/\bopen\b/,'initially collapsed');
+  // Trace every dollar contains a nested launch disclosure.
+  const body=html.slice(m.index+m[0].length);
+  let depth=1;
+  for(const tag of body.matchAll(/<\/?details\b[^>]*>/g)){
+    depth+=tag[0].startsWith('</')?-1:1;
+    if(!depth)return body.slice(0,tag.index);
+  }
+  assert.fail('unclosed disclosure: '+title);
+}
+
+function checkTokens(body,labels,values){
+  const list=body.match(/<dl\b[^>]*>(.*?)<\/dl>/s);
+  assert(list,'expected labeled calculation values');
+  const pairs=[...list[1].matchAll(/<dt\b[^>]*>(.*?)<\/dt>\s*<dd\b[^>]*>(.*?)<\/dd>/gs)];
+  assert.equal(pairs.length,values.length);
+  return pairs.map(([,dt,dd],i)=>{
+    for(const pattern of labels[i])assert.match(plain(dt),pattern);
+    const token=plain(dd);
+    assert.equal(token,JSON.stringify(values[i]),plain(dt));
+    return JSON.parse(token);
+  });
+}
+
+function checkLaunch(html,inputs,rate){
+  const body=disclosure(html,'Check launch rate');
+  assert.match(plain(body),/wholesale/i);
+  assert.match(plain(body),/12 operating months/i);
+  const unit=[/USD/i,/billed GPU-hour/i];
+  checkTokens(body,[[/gross/i,...unit],[/concession/i,/%/],[/net/i,...unit]],
+    [inputs.reserved,inputs.haircut,rate]);
+}
+
+test('launch summary separates rates that round alike on opposite sides of zero NPV',()=>{
+  const s=simulator({reserved:9.17163});
+  for(const [gross,sign] of [[9.17163,-1],[9.171645,1]]){
+    s.run('state.v.reserved='+gross);
+    const inputs=s.run('p()'),r=s.run("E.project(p(),'sx')");
+    assert.equal(Math.sign(r.npv),sign);
+    const html=s.page(),tile=s.card(html).find(t=>t.includes('Net wholesale rate at launch'));
+    assert.match(tile,/\$8\.25/);
+    checkLaunch(html,inputs,r.rows[r.q.delay].rate);
+    assert.match(tile,/rounded/i);
+  }
+});
+
+test('launch terms preserve a net quote entered with zero concession',()=>{
+  const s=simulator({reserved:8.26,haircut:0});
+  const inputs=s.run('p()'),r=s.run("E.project(p(),'sx')");
+  assert.equal(r.rows[r.q.delay].rate,8.26);
+  checkLaunch(s.page(),inputs,r.rows[r.q.delay].rate);
+  checkLaunch(s.run("offer('sx');modal.innerHTML"),inputs,r.rows[r.q.delay].rate);
+});
+
+for(const fabric of ['sx','ib','oc']){
+  test(fabric+' review exposes the launch terms even when zero fill blocks commitment',()=>{
+    const s=simulator({reserved:8.26,fill:0});
+    const r=s.run("E.project(p(),'"+fabric+"')");
+    assert.equal(r.feasible,false);
+    const html=s.run("offer('"+fabric+"');modal.innerHTML");
+    assert.match(html,/No GPU-hours are billed/i);
+    checkLaunch(html,s.run('p()'),r.rows[r.q.delay].rate);
+    assert.match(html,/Net wholesale rate at launch<\/span>.*?<small>[^<]*rounded/is);
+  });
+}
+
+function checkMonth(s,m,expected,kind='wholesale'){
+  s.run('Object.assign(state,'+JSON.stringify({m,f:'sx',kind,d:kind==='wholesale'?0:3})+')');
+  const snapshot=()=>s.run('JSON.stringify({state,forecast:scenario()})');
+  const before=snapshot(),html=s.page();
+  assert.equal(snapshot(),before,'render changed the scenario');
+  const {forecast}=JSON.parse(before),index=forecast.rows.findIndex(r=>r.m===m);
+  const row=forecast.rows[index],values=[row.volume,row.rate,row.sales];
+  // Decimal controls are independent of the serialization check below.
+  expected.forEach((n,i)=>assert(Math.abs(values[i]-n)<1e-8,'month '+m+' control '+i));
+  const start=html.indexOf('<h3>Month '+m+' ·');
+  assert(start>=0,'missing monthly cash flow card');
+  const card=html.slice(start).split(/<h2>|<details[^>]*>\s*<summary>Trace every dollar/)[0];
+  const title='Check month '+m+' rent';
+  const body=disclosure(card,title),text=plain(body);
+  assert.equal((html.match(/Check month \d+ rent/g)||[]).length,1);
+  assert.equal(disclosure(html,'Check launch rate'),
+    disclosure(disclosure(html,'Trace every dollar'),'Check launch rate'));
+  assert(text.includes('forecast.rows['+index+']'));
+  assert.match(text,new RegExp(row.stage,'i'));
+  assert.match(text,/12 operating months/i);
+  assert.match(text,/multipl|×/i);
+  assert.match(text,/round/i);
+  const [hours,rate,sales]=checkTokens(body,[
+    [/volume/i,/billed GPU-hours/i],[/rate/i,/USD/i,/billed GPU-hour/i],[/sales/i,/rent/i,/USD/i]
+  ],values);
+  assert.equal(hours*rate,sales);
+  const tile=s.card(html).find(t=>t.includes('Month '+m+' rent'));
+  assert.match(tile,/rounded/i);
+  assert.match(plain(card.split('<details')[0]),/rounded/i);
+  if(hours===0)assert.match(text,/no GPU-hours are billed/i);
+  if(hours>0&&rate===0)assert.match(text,/zero rate/i);
+  if(row.stage==='Managed'){
+    assert.doesNotMatch(text,/wholesale|gross|concession/i);
+    checkLaunch(html,s.run('p()'),forecast.rows[forecast.q.delay].rate);
+  }
+}
+
+for(const [name,inputs,expected] of [
+  ['sub-cent price',{reserved:8.26},[158848,7.434,1180876.032]],
+  ['no concession',{reserved:8.26,haircut:0},[158848,8.26,1312084.48]],
+  ['fractional hours',{reserved:8,fill:85.01},[158866.688,7.2,1143840.1536]],
+  ['zero hours',{reserved:8,fill:0,budget:50000000},[0,7.2,0]],
+  ['zero rate',{reserved:0,budget:50000000},[158848,0,0]],
+  ['exponent notation',{reserved:1e-8,budget:50000000},[158848,9e-9,0.001429632]]
+]){
+  test('rent uses exported numbers for '+name,()=>checkMonth(simulator(inputs),3,expected));
+}
+
+test('monthly calculation follows operating anniversaries after a commissioning delay',()=>{
+  for(const sxDelay of [2,4]){
+    const s=simulator({reserved:8,sxDelay});
+    for(const [age,rate,sales] of [[12,7.2,1143705.6],[13,6.48,1029335.04],
+      [24,6.48,1029335.04],[25,5.832,926401.536]]){
+      checkMonth(s,sxDelay+age,[158848,rate,sales]);
+    }
+  }
+});
+
+test('monthly calculation follows the service stage and preserves historical launch terms',()=>{
+  const s=simulator({reserved:8});
+  for(const m of [0,2]){
+    s.run("state.f='sx';state.m="+m);
+    assert.doesNotMatch(s.page(),/Check month \d+ rent/);
+  }
+  checkMonth(s,5,[158848,7.2,1143705.6],'buy');
+  checkMonth(s,6,[140160,9,1261440],'buy');
+});
