@@ -123,3 +123,25 @@ test('zero rate with billed hours is a $0 rate, not a price-term-only case',()=>
   assert.match(text,/85%/);
   assert.doesNotMatch(text,/price term only|no (GPU-)?hours are billed/i);
 });
+
+function monthlyCard(s,m,kind='wholesale'){
+  const state={f:'sx',m,kind,d:kind==='wholesale'?0:3};
+  s.run('Object.assign(state,'+JSON.stringify(state)+')');
+  const match=s.pageText().match(new RegExp('Month '+m+' · (.*?) Operating expenses'));
+  assert(match,'missing monthly cash flow card');
+  return match[1];
+}
+
+test('wholesale month shows the current net rate at launch and repricing',()=>{
+  const s=simulator({reserved:8});
+  for(const [m,rate,rent] of [[3,'7.20','1,143,706'],[14,'7.20','1,143,706'],[15,'6.48','1,029,335']]){
+    assert.equal(monthlyCard(s,m),'Wholesale Billed GPU-hours × net rate this month 158,848 × $'+rate+' Rent collected $'+rent);
+  }
+});
+
+test('monthly rate wording follows the operating stage through licensing',()=>{
+  const s=simulator({reserved:8});
+  assert.equal(monthlyCard(s,2),'Commissioning Billed hours × rate 0 × $0.00 Rent collected $0');
+  assert.equal(monthlyCard(s,5,'buy'),'Wholesale Billed GPU-hours × net rate this month 158,848 × $7.20 Rent collected $1,143,706');
+  assert.equal(monthlyCard(s,6,'buy'),'Managed Billed hours × rate 140,160 × $9.00 Rent collected $1,261,440');
+});
