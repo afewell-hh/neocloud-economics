@@ -246,13 +246,26 @@ function fields(first){
  const order=[...new Set(ordered.map(x=>x.group))];
  const usageHint=g=>g===byId('capacity').group
    ? '<p class="sub">Rent covers reserved IT capacity. The model checks all servers at design draw plus Other IT draw. It also bills that same Other IT draw every hour. Power usage effectiveness (PUE) converts IT energy to facility energy. It does not change reserved IT capacity.</p>'
+   : g===byId('discount').group
+   ? '<p class="sub">If your server quote already includes a discount, set the fleet purchase discount to 0%.</p>'
    : g===byId('fill').group
-   ? '<p class="sub">Use sell-through when billed hours track GPU activity. Each percentage drives both rental revenue and power above idle. A monthly minimum can raise the bill without increasing activity.</p>'
+   ? `<p class="sub" id="wholesale-help">Enter the gross rate before the wholesale concession. For a net quote, enter that rate and set the wholesale concession to 0%. The rental report requires a gross rate and cannot override its catalog concession.</p>
+      <p class="sub">Use sell-through when billed hours track GPU activity. Each percentage drives both rental revenue and power above idle. A monthly minimum can raise the bill without increasing activity.</p>`
    : '';
- const field=x=>`<label>${esc(inputLabel(x))}<input type="number" step="${['people','months'].includes(x.unit)?1:'any'}" min="${x.min}" max="${x.max}" name="${x.id}" required value="${p()[x.id]}" ${state.f?'disabled':''}><small>${esc(x.unit)} · ${x.kind}</small></label>`;
- pop(state.f?'Locked investment assumptions':'Test your assumptions',`<p>${state.f?'Inputs are fixed for this forecast. Start a new scenario to change them.':'Change the simulation without changing source data. Enter a net quote with zero extra discount.'}</p>
+ const field=x=>{
+   const gross=x.id==='reserved',concession=x.id==='haircut';
+   const label=gross?'Gross wholesale rate':concession?'Wholesale concession':inputLabel(x);
+   const unit=gross?'USD per billed GPU-hour':concession?'% of gross wholesale rate':x.unit;
+   const help=gross||concession?'aria-describedby="wholesale-help"':'';
+   return `<label>${esc(label)}<input type="number" step="${['people','months'].includes(x.unit)?1:'any'}" min="${x.min}" max="${x.max}" name="${x.id}" required value="${p()[x.id]}" ${help} ${state.f?'disabled':''}><small>${esc(unit)} · ${x.kind}${gross?'<br>Catalog source · '+esc(x.label):''}</small></label>`;
+ };
+ pop(state.f?'Locked investment assumptions':'Test your assumptions',`<p>${state.f?'Inputs are fixed for this forecast. Start a new scenario to change them.':'Change the simulation without changing source data.'}</p>
  <form id="settings">${order.map((g,i)=>`<details ${(i===0||g===item?.group)?'open':''}><summary>${g}</summary>${usageHint(g)}<div class="formgrid">${ordered.filter(x=>x.group===g).map(field).join('')}</div></details>`).join('')}
  <p role="alert" id="error"></p>${state.f?'':'<button class="wide">Apply to simulation</button>'+button('defaults','Restore reference values','link wide')}</form>`);
+}
+function wholesaleRateNote(v){
+ const billing=v.fill===0?'Price term only. No GPU-hours are billed.':v.fill+'% of online GPU-hours billed';
+ return 'Per billed GPU-hour after a '+v.haircut+'% concession. Applies while selling wholesale in the first 12 operating months. '+billing;
 }
 function numbers(r){
  const a=r.q,v=p(),all=a.capex,rate=r.rows[a.delay].rate;
@@ -262,7 +275,9 @@ function numbers(r){
  ${row('Other networks',usd(v.front))}${row('Storage and control',usd(v.storage))}${row('Freight and setup',usd(v.fit+32*v.freight))}${row('Initial capital cost',usd(all))}
  ${row('Funded with debt',usd(a.debt))}${row('Equity remaining',usd(a.cash),tone(a.cash))}
  <h3 style="margin-top:18px">36-month economics</h3>
- ${row('Wholesale launch rate',usd(rate,2)+'/GPU-h')+row('IT reservation rent per month',usd(a.rent))+row('First live month electricity',usd(r.rows[a.delay].energy))+
+ ${row('Net wholesale rate at launch',usd(rate,2))}
+ <small>${wholesaleRateNote(v)}</small>
+ ${row('IT reservation rent per month',usd(a.rent))+row('First live month electricity',usd(r.rows[a.delay].energy))+
  row('All operating expenses',usd(r.ops))+row('Platform setup',usd(r.sw.fee))+row('Server resale',usd(r.residual))+row('Total cost before financing',usd(r.tco))+
  row('Interest',usd(r.interest))+row('Revenue',usd(r.received))+row('Pre-tax result',usd(r.profit),tone(r.profit))+row('Project NPV',usd(r.npv),tone(r.npv))+
  row('Cost per billed GPU-hour',r.unitCost===null?'No sales':usd(r.unitCost,2))+
@@ -291,7 +306,7 @@ function compare(){
  return `<div class="head"><div class="label">Infrastructure planning · 36 months · USD</div><h1>GPU cluster cost and cash flow simulator</h1>
  <p>Model ${v.nodes} HGX B300 servers (${q.gpus} GPUs) with <b>${short(v.budget)}</b> in starting equity. Compare network costs and financing, then see how switching from wholesale rentals to managed services affects cash flow and profit.</p></div>
  <div class="actions">${button('edit:server','Edit prices and financing') + button('edit:capacity','Size the facility','alt') +button('edit:reserved','Set rental terms','alt')}<a class="alt" href="#procurement">Compare server offers</a>${supplierButton()+portfolioLink}</div>
- <div class="stats">${stat('Net server cost',short(q.servers),v.discount+'% purchase discount')+stat('Reserved IT capacity',v.capacity.toLocaleString('en-US',{maximumSignificantDigits:17})+' kW',capacity.exact+' kW design demand')+stat('Wholesale price',usd(v.reserved*(1-v.haircut/100),2),v.fill+'% of hours sold')+stat('Financing',v.debt+'% debt',v.apr+'% annual interest')}</div>
+ <div class="stats">${stat('Net server cost',short(q.servers),v.discount+'% purchase discount')+stat('Reserved IT capacity',v.capacity.toLocaleString('en-US',{maximumSignificantDigits:17})+' kW',capacity.exact+' kW design demand')+stat('Net wholesale rate at launch',usd(v.reserved*(1-v.haircut/100),2),wholesaleRateNote(v))+stat('Financing',v.debt+'% debt',v.apr+'% annual interest')}</div>
  ${!capacity.fits?'<div class="warn">Reserve at least '+capacity.exact+' kW of IT capacity to continue.</div>':''}
  ${fold('How does the IT reservation compare with the electricity bill?',`
  <p>At ${usd(v.colo,2)} per reserved IT kW each month, rent is ${usd(q.rent,2)} even during commissioning. The design check uses ${v.nodes} servers × ${v.power} kW plus ${v.extra} kW for storage, networking and management.</p>
