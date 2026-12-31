@@ -88,6 +88,13 @@ const PortfolioSimulator=(()=>{
       </div>
       <div id="psDetails">
         <div class="stack" id="psCash"></div>
+        <section class="card">
+          <h2>Project cost per GPU-hour</h2>
+          <div id="psCosts" role="status" aria-atomic="true"></div>
+          <p>Both figures divide the same pre-financing cost by different hour totals. That cost includes equipment, commissioning, electricity, extra support and $1 per allocated GPU-hour, less resale proceeds.</p>
+          <small>Billed equivalents count the full monthly reservation, even when idle, plus metered hourly rentals. The export uses this count for <code>result.unitCost</code>.</small>
+          <small>Allocated hours count only time assigned to jobs. Actual GPU activity is unmeasured.</small>
+        </section>
         <details class="panel"><summary>36-month ledger · GPU-hours and USD</summary>
           <small id="psUnits"></small>
           <div class="scroll" role="region" tabindex="0" aria-label="Monthly ledger, scroll for all columns">
@@ -144,6 +151,16 @@ const PortfolioSimulator=(()=>{
       el('psSummary').innerHTML=`<div class="label">${terms.reserved} monthly · ${p.nodes-terms.reserved} hourly · ${E.fabrics[network].name}</div>
         <div class="ps-values">${[['Project NPV',r.npv],['Pre-tax profit',r.profit],['Ending cash',r.cash]].map(([label,x])=>`<div>${label}<b>${usd(x)}</b></div>`).join('')}</div>
         <small>${r.feasible?'Funded':!r.q.enough?'Check capital and site capacity':'Cash shortfall'} · Minimum cash ${usd(r.lowest)} · Outage effect on NPV ${amount(r.npv-withoutFailure)}</small>`;
+      const operating=r.rows.slice(r.q.delay);
+      const allocated=operating.reduce((sum,a)=>sum+a.ledger.allocated,0);
+      el('psCosts').innerHTML=`
+        <div>Total cost over ${r.rows.length} months · <strong>${amount(r.tco)}</strong> · ${operating.length} operating months</div>
+        <div>Cost per billed GPU-hour equivalent
+          <b>${r.billed?amount(r.unitCost):'Unavailable'}</b>
+          <small>${fmt(r.billed)} billed GPU-hour equivalents</small></div>
+        <div>Cost per allocated GPU-hour
+          <b>${allocated?amount(r.tco/allocated):'Unavailable'}</b>
+          <small>${fmt(allocated)} allocated GPU-hours</small></div>`;
       el('psUnits').textContent=`Each month has ${fmt(capacity)} installed GPU-hours. ¹ Modeled load measures incremental power in full-load GPU-hour equivalents. Cash at order is ${amount(r.q.cash)}.`;
       el('psRows').innerHTML=r.rows.map(a=>{
         const l=a.ledger;
