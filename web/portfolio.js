@@ -60,7 +60,7 @@ function showPortfolio(){
   root.innerHTML=`<div id="portfolio">
     <div class="head"><div class="line"><span class="label">Illustrative month · 32 nodes × 8 GPUs</span><a href="#sim">Back to simulator →</a></div>
     <h1>Contract Portfolio Explorer</h1>
-    <p>How many nodes should you commit for the month? Compare all 33 splits after usage costs and support. Try both calendars with the same 14,600 node-hours of requests.</p></div>
+    <p>How many nodes should you commit for the month? Compare all 33 splits after usage costs and support. Monthly contribution excludes common fleet costs, so it cannot establish project profit. Try both calendars with the same 14,600 node-hours of requests.</p></div>
     <div class="mix-grid">
     <form class="card" id="mixForm">
       <div class="line"><h2>Rental terms</h2><button type="button" class="link" id="mixReset">Reset</button></div>
@@ -70,7 +70,7 @@ function showPortfolio(){
       <div class="mix-fields">${field('first')}${field('second')}</div>
       <small id="mixOrders"></small>
       <details><summary>Reserved usage &amp; support</summary>${field('used')}${field('support')}
-        <small>Each customer runs from hour one. Idle time remains exclusive. Support covers the fleet once.</small></details>
+        <small>Monthly jobs are scheduled from hour one. Idle time remains exclusive. Support covers the fleet once.</small></details>
       <details><summary>Outage &amp; service credits</summary>
         <label>One node fails<select name="start"><option value="-1">No outage</option><option value="0">Start of first half</option><option value="365">Start of second half</option></select></label>
         ${field('duration')}
@@ -106,6 +106,7 @@ function showPortfolio(){
   const el=id=>document.getElementById(id);
   const form=el('mixForm'),slider=el('mixCount');
   const cash=c=>usd(c/100,c%100?2:0);
+  const nodeHours=(hours,label)=>`${fmt(hours)} ${label} node-hour${hours===1?'':'s'}`;
   let v,scan,base,followBest=true;
   function inspect(){
     const n=Number(slider.value),r=scan.rows[n],gap=scan.best-r.net;
@@ -127,15 +128,20 @@ function showPortfolio(){
     const delta=r.net-base.rows[n].net;
     el('mixLedger').innerHTML=`<div class="card"><h3>Cash timing</h3>
       ${row('Upfront rent',cash(r.opening))+row('Hourly sales',cash(r.receipts))+row('Usage expense',cash(-100*r.allocated))+row('Shared support',cash(-100*v.support))+row('Net at close¹',cash(r.closing))+row('Next invoice credit',cash(-r.credit))}
-      <p>Per monthly node before outages, 730 billed hours cover ${fmt(v.used)} job hours and ${fmt(730-v.used)} exclusive idle hours. Usage expense is ${fmt(v.used)} × 8 GPUs × $1 = ${cash(v.used*8*100)}.</p>
-      <small>Fleet usage includes hourly jobs, counts replacement work once and excludes missed jobs. <a href="blog-hourly.html">Compare the value of the next hourly sale</a>.</small>
+      <p>Fleet usage expense covers ${fmt(r.allocated)} allocated GPU-hours at $1 each. This includes hourly jobs, counts replacement work once and excludes missed jobs.</p>
+      <small><a href="blog-hourly.html">Compare the value of the next hourly sale</a>.</small>
       <small>¹ Hourly sales less usage and support. Add upfront rent and deduct the credit for contribution.</small></div>
       <div class="card"><h3>Capacity · GPU-hours</h3>
       ${row('Billed equivalents',fmt(r.billed))+row('Allocated to jobs',fmt(r.allocated))+row('Exclusive idle',fmt(r.idle))+row('Free after dispatch',fmt(r.free))+row('Offline',fmt(r.down))}
-      <small>Billing overlaps with allocations. Only healthy idle reservations count as exclusive idle.</small></div>
+      <p>${n?`Fleet billing includes ${fmt(r.billed-r.metered)} GPU-hours of monthly entitlement plus ${fmt(r.metered)} metered hourly GPU-hours.`:
+        `All-hourly fleet. Only the ${fmt(r.metered)} GPU-hours served are billed.`}</p>
+      <small>Billing overlaps with allocations. Only healthy idle reservations count as exclusive idle. Hardware activity is unknown.</small></div>
       <div class="card"><h3>Demand · GPU-hours</h3>
       ${row('Hourly requested',fmt(r.requested))+row('Hourly served',fmt(r.metered))+row('Hourly denied',fmt(r.denied))+row('Reserved moved',fmt(r.moved))+row('Reserved missed',fmt(r.missed))+row('Outage impact',cash(delta))}
-      <small>Impact compares the same split without a failure. Denials reflect requests, not guaranteed sales.</small></div>`;
+      <small>Impact compares the same split without a failure. Denials reflect requests, not guaranteed sales.</small>
+      ${n?`<h3>One monthly node before outages</h3>
+        <p>730 node-hours × 8 GPUs = 5,840 billed GPU-hour equivalents.</p>
+        <p>${nodeHours(v.used,'scheduled')} (${fmt(v.used*8)} GPU-hours) for jobs and ${nodeHours(730-v.used,'exclusive idle')} (${fmt((730-v.used)*8)} GPU-hours). In this model, idle reservations stay with the monthly buyer.</p>`:''}</div>`;
   }
   function update(){
     const invalid=!form.checkValidity();
@@ -156,9 +162,9 @@ function showPortfolio(){
     if(margin>0 && (v.start<0 || !v.duration)){
       const target=monthly*100/(8*margin);
       sensitivity=target<0?'Even an unused hourly node beats a commitment at this price.':
-        target>730?'Even 730 paid hourly bookings on one node earn less than one commitment.':
-        Number.isInteger(target)?`At ${target} paid hours, an hourly node earns the same contribution as a monthly node.`:
-        `One hourly node needs ${Math.ceil(target)} paid hours to beat one monthly commitment.`;
+        target>730?'Even at 730 paid node-hours, an hourly node earns less than one commitment.':
+        Number.isInteger(target)?`At ${nodeHours(target,'paid')}, an hourly node earns the same contribution as a monthly node.`:
+        `One hourly node needs ${nodeHours(Math.ceil(target),'paid')} to beat one monthly commitment.`;
     }
     el('mixWinner').innerHTML=`<h2>${lead}</h2><strong>${cash(best)}</strong><p>${sensitivity}</p>`;
     el('mixTable').innerHTML=rows.map(a=>`<tr class="${a.net===best?'mix-top':''}"><td>${a.n}</td><td>${32-a.n}</td><td>${cash(a.net)}${a.net===best?' · Best':''}</td><td>${fmt(a.denied)}</td><td>${fmt(a.idle)}</td><td>${cash(a.credit)}</td></tr>`).join('');
