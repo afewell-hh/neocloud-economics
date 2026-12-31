@@ -101,3 +101,81 @@ test('mixed rental terms explain payments and charges before the projection resu
   assert.match(terms,/activity is unknown/);
   assert.match(terms,/extra support .*\$0.*\$1/i);
 });
+
+// Exercise the live form and its download without changing the projection API.
+function costPanel(){
+  const source=require('node:fs').readFileSync(require.resolve('../web/portfolio-simulator'),'utf8');
+  const root={},elements={},defaults={fabric:'sx',reserved:24,used:548,rent:35040,rate:9,
+    first:32,last:8,load:100,support:67000,outage:'none'};
+  let terms={...defaults},valid=true,exported;
+  const el=id=>elements[id]??={setAttribute(){}};
+  const form=el('psTerms');
+  form.reset=()=>{terms={...defaults};};
+  form.checkValidity=()=>valid;
+  const fmt=(v,n=0)=>v.toLocaleString('en-US',{minimumFractionDigits:n,maximumFractionDigits:n});
+  const context={root,E,p,PortfolioEconomics:require('../economy/portfolio'),fmt,
+    usd:(x,n)=>'$'+fmt(x,n),fold:()=>'',row:()=>'',tone:()=>'',document:{getElementById:el},
+    FormData:class {get(key){return terms[key];}},B:{version:'test'},ENGINE:'e',PORTFOLIO_ENGINE:'pe',
+    download:data=>{exported=JSON.parse(JSON.stringify(data));}};
+  require('node:vm').runInNewContext(source+"\nPortfolioSimulator.show(p,'sx')",context);
+  return {
+    html:root.innerHTML,el,
+    text:()=>el('psCosts').innerHTML?.replace(/<[^>]+>/g,' ').replace(/\s+/g,' ')??'',
+    edit(changes,ok=true){
+      valid=ok;Object.assign(terms,changes);
+      form.oninput({target:{name:Object.keys(changes)[0]}});
+    },
+    download(){el('psExport').onclick();return exported;}
+  };
+}
+
+test('project costs distinguish billed equivalents from allocation across the full forecast',()=>{
+  const panel=costPanel();
+  const details=panel.html.split('id="psDetails"')[1].split('id="psExport"')[0];
+  assert.match(details,/id="psCosts"/);
+  assert.match(details,/aria-live="polite"|role="status"/);
+  const text=panel.text();
+  for(const value of ['$43,758,536.73','6,353,920','$6.89','5,165,824','$8.47'])assert(text.includes(value),value);
+  const card=details+' '+text;
+  for(const term of [/billed/i,/allocated/i,/GPU-hour/i,/commissioning/i,/result\.unitCost/,/activity/i,/\$1 per allocated GPU-hour/i])assert.match(card,term);
+  panel.el('psMonth').value=1;
+  panel.el('psMonth').oninput();
+  assert.equal(panel.text(),text);
+  panel.edit({rate:0,rent:0});
+  assert.equal(panel.text(),text);
+});
+
+test('zero assigned hours and zero billing make only the corresponding costs unavailable',()=>{
+  const panel=costPanel();
+  panel.edit({first:0,last:0,used:0});
+  assert.match(panel.text(),/4,765,440/);
+  assert.match(panel.text(),/\$7\.93/);
+  assert.equal(panel.text().match(/Unavailable/g)?.length,1);
+  panel.edit({reserved:0});
+  assert.equal(panel.text().match(/Unavailable/g)?.length,2);
+  assert.match(panel.text(),/\$37,800,222\.86/);
+  assert.doesNotMatch(panel.text(),/NaN|Infinity|∞|\$0\.00/);
+});
+
+test('project costs follow network, load, outage, validity and reset without changing the export',()=>{
+  const panel=costPanel();
+  const initial=panel.text();
+  panel.edit({fabric:'oc'});
+  assert.match(panel.text(),/\$43,067,336\.73/);
+  panel.edit({fabric:'sx',load:25});
+  assert.match(panel.text(),/\$43,164,169\.33/);
+  assert.match(panel.text(),/5,165,824/);
+  for(const outage of ['miss','replace']){
+    panel.edit({load:100,outage});
+    assert.match(panel.text(),/5,165,792/);
+    assert(panel.text().includes(outage==='miss'?'6,353,920':'6,353,888'));
+    const {result,terms}=panel.download();
+    assert.deepEqual(result,JSON.parse(JSON.stringify(project(p,'sx',terms).result)));
+  }
+  panel.edit({used:731},false);
+  assert.equal(panel.el('psDetails').hidden,true);
+  panel.edit({used:0});
+  assert.equal(panel.el('psDetails').hidden,false);
+  panel.el('psReset').onclick();
+  assert.equal(panel.text(),initial);
+});
