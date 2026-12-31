@@ -87,6 +87,8 @@ function render(a){
   out.push('Snapshot '+a.version+' · 36-month wholesale model · '+a.gpus+' GPUs · USD, nominal. Read-only report: nothing in the model or site changes.');
   out.push('');
   out.push('### Inputs');
+  out.push('Only `--fabric`, `--rate`, `--fill` and `--resale` can change in this report. Other assumptions come from the catalog.');
+  out.push('');
   out.push('- Gross wholesale rate (`--rate`): **'+usd(i.rate,4)+' per billed GPU-hour, before concessions**.');
   out.push('- Catalog wholesale concession: **'+i.haircut+'%**. This report cannot override the concession. Do not enter a net rate in `--rate` or the report will apply the concession again.');
   out.push('- Net wholesale rate at launch (first 12 operating months): **'+usd(a.priceTerm,4)+' per billed GPU-hour**.'+(a.initialRate===null?' This is a price term only. No hours are billed, so no receipt is realized.':''));
