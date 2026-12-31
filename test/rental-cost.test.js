@@ -134,3 +134,92 @@ test('CLI prints Markdown and exits nonzero on bad input',()=>{
   assert.match(text,/\| \*\*Net TCO\*\*/);
   assert.throws(()=>execFileSync(process.execPath,['scripts/rental-cost.js','--fill','200'],{stdio:'pipe'}));
 });
+
+// #286. Read only the new section. Rounded values earlier in the report
+// are for display and must never become inputs to the replay.
+function replaySection(md){
+  const parts=md.split('\n\n### Reproduce this scenario\n');
+  assert.equal(parts.length,2,'expected one replay section');
+  assert(parts[0].endsWith('Operating lines accrue from order, including commissioning.'));
+  assert.doesNotMatch(parts[1],/^#+ /m,'replay must be the last section');
+  return parts[1];
+}
+
+const plainDecimal=/^-?(?:0|[1-9]\d*)(?:\.\d*[1-9])?$/;
+function replayArgs(section,a){
+  const fences=section.split('```');
+  assert.equal(fences.length,3,'expected one fenced command');
+  const [language,line,end,...extra]=fences[1].split('\n');
+  assert.equal(language,'text');
+  assert.equal(end,'');
+  assert.equal(extra.length,0);
+  const words=line.split(' ');
+  assert.deepEqual(words.slice(0,2),['node','scripts/rental-cost.js']);
+  const args=words.slice(2);
+  assert.equal(args.length,8);
+  assert.deepEqual(args.filter((_,i)=>i%2===0),['--fabric','--rate','--fill','--resale']);
+  assert.equal(args[1],a.fabric);
+  // Reject exponents, padding, grouping and trailing fractional zeroes.
+  for(const i of [3,5,7])assert.match(args[i],plainDecimal);
+  assert.deepEqual(parse(args),{fabric:a.fabric,rate:a.inputs.rate,fill:a.inputs.fill,resale:a.inputs.resale});
+  return args;
+}
+
+test('replay states where to run, the matching version, units and fixed terms',()=>{
+  const a=analyze(),section=replaySection(render(a));
+  assert(section.includes(a.version));
+  for(const words of [/repository root/i,/same source revision/i,/catalog/i,/rounded/i,
+    /gross/i,/USD per billed GPU-hour/i,/online GPU-hours/i,/net server cost/i,
+    /concession/i,/repric/i,/12 operating months/i,/model/i,/comparison/i,/runtime/i]){
+    assert.match(section,words);
+  }
+  // Both catalog percentages currently equal 10. Vary the display fixture
+  // to detect a renderer that prints one value twice or hardcodes defaults.
+  const terms=replaySection(render({...a,inputs:{...a.inputs,haircut:7,decay:12}}));
+  assert(terms.includes('7%')&&terms.includes('12%'));
+  const args=replayArgs(section,a);
+  assert.deepEqual(analyze(parse(args)),a);
+  assert.equal(render(analyze(parse(args))),render(a));
+  for(const flag of ['--rate','--fill','--resale'])assert.throws(()=>parse([flag,'1e-8']));
+});
+
+const upper=id=>String(book.inputs.find(x=>x.id===id).max);
+const smallest='0.'+'0'.repeat(323)+'5';
+const samples=[
+  ['defaults',[]],
+  ['first collision',['--rate','9.17163'],40516252.2370944],
+  ['second collision',['--rate','9.171645'],40516318.5005376],
+  ['rounded input',['--rate','9.1716'],40516119.710208],
+  ['exact cents',['--rate','8.26']],
+  ['zero fill',['--fill','0']],
+  ['zero price',['--rate','0']],
+  ['fractional terms',['--fill','85.01','--resale','12.34567']],
+  ['tiny decimals',['--rate','.00000001','--fill','.00000001','--resale','.00000001']],
+  ['repeated price',['--rate','+008.2600','--rate','7.50','--resale','-0']],
+  ['smallest positive price',['--rate',smallest]],
+  ['catalog limits',['--rate',upper('reserved'),'--fill',upper('fill'),'--resale',upper('resale')]],
+  ['long decimal',['--rate','7.00000000000000001']],
+  ['signed zero',['--rate','-0','--fill','-0']]
+];
+
+for(const fabric of ['sx','ib','oc']){
+  for(const [name,flags,sxReceipts] of samples){
+    test(fabric+' replay preserves '+name,()=>{
+      const a=analyze(parse(['--fabric',fabric,...flags]));
+      if(fabric==='sx'&&sxReceipts!==undefined)assert(Math.abs(a.receipts-sxReceipts)<=1e-6);
+      const md=render(a),section=replaySection(md);
+      const match=section.match(/^Scheduled net launch rate: (\S+) USD per billed GPU-hour/m);
+      assert(match,'missing scheduled net rate for comparison');
+      assert.match(match[1],plainDecimal);
+      assert.equal(Number(match[1]),a.priceTerm);
+      const args=replayArgs(section,a),replayed=analyze(parse(args));
+      assert.deepEqual(replayed,a);
+      assert.equal(render(replayed),md);
+      if((fabric==='sx'&&sxReceipts!==undefined) || name==='tiny decimals' || name==='signed zero'){
+        // Execute a fixed script with validated arguments, never report text as shell code.
+        const output=execFileSync(process.execPath,['scripts/rental-cost.js',...args],{encoding:'utf8'});
+        assert.equal(output,md);
+      }
+    });
+  }
+}
