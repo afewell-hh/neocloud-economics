@@ -18,6 +18,12 @@ input[type=search]{width:min(390px,100%);flex:1 1 210px;padding-left:14px}select
 .note,.warn{background:#e5edff;border-radius:10px;padding:15px 17px;margin:14px 0;color:#183970}.warn{background:#fff0d9;color:#753a13}.plot{width:100%;display:flex;gap:3px;height:12px;border-radius:10px;overflow:hidden;margin:14px 0;background:#edf1f6}
 dialog{color:var(--ink);background:white;border:0;width:min(610px,96vw);max-height:88vh;box-shadow:0 30px 100px #14264350;border-radius:17px;padding:24px}dialog::backdrop{background:#0517349b}dialog h2{max-width:78%}dialog .line{margin-bottom:12px;flex-wrap:nowrap}dialog a{overflow-wrap:anywhere}dialog .value{margin:12px 0}dialog hr{border:none;border-top:1px solid var(--rule);margin:18px 0}
 summary{cursor:pointer;font-weight:650;padding:5px 0}.wide{width:100%}.formgrid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:12px 0}.formgrid label{font-size:14px}.formgrid input{width:100%;display:block;margin:5px 0}.formgrid small{font-size:13px}
+.rent-calculation{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 16px;margin:12px 0;font-size:15px;overflow-wrap:anywhere}
+.rent-calculation dd{margin:0;text-align:right;font-weight:650;font-variant-numeric:tabular-nums}
+@media(max-width:600px){
+ .rent-calculation{grid-template-columns:minmax(0,1fr);gap:3px}
+ .rent-calculation dd{text-align:left;margin-bottom:6px}
+}
 details{margin:10px 0}details[open]>summary{margin-bottom:8px}details.panel{padding:15px 19px}summary::marker{color:var(--blue)}.scroll{overflow:auto;max-height:440px}table{border-collapse:collapse;width:100%;font-size:14px;text-align:right}th,td{padding:10px 13px;border-bottom:1px solid var(--rule);white-space:nowrap}th{position:sticky;top:0;background:#edf2fc}th:first-child,td:first-child{text-align:left}
 footer{padding:16px 0 30px;border-top:1px solid var(--rule);font-size:13px;color:var(--light)}
 .services{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;margin:-10px 0 28px;padding:20px 22px;background:#eaf0ff;border:1px solid #cfdbfa;border-radius:14px}

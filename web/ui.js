@@ -265,7 +265,32 @@ function fields(first){
 }
 function wholesaleRateNote(v){
  const billing=v.fill===0?'Price term only. No GPU-hours are billed.':v.fill+'% of online GPU-hours billed';
- return 'Per billed GPU-hour after a '+v.haircut+'% concession. Applies while selling wholesale in the first 12 operating months. '+billing;
+ return 'Rounded to cents per billed GPU-hour after a '+v.haircut+'% concession. Applies while selling wholesale in the first 12 operating months. '+billing;
+}
+// Preserve the number spelling used by the JSON export, including fractional hours.
+function calculationValues(entries){
+ return `<dl class="rent-calculation">${entries.map(([label,value])=>
+   `<dt>${label}</dt><dd>${JSON.stringify(value)}</dd>`).join('')}</dl>
+ <small>Computers store numbers in binary, so some values have extra trailing digits.</small>`;
+}
+function launchCalculation(v,rate){
+ return fold('Check launch rate',`<p>The wholesale concession reduces the gross rate by the percentage shown. The net rate applies to wholesale rentals during the first 12 operating months.</p>
+ ${calculationValues([
+   ['Gross rate (USD per billed GPU-hour)',v.reserved],
+   ['Wholesale concession (%)',v.haircut],
+   ['Net launch rate (USD per billed GPU-hour)',rate]
+ ])}`);
+}
+function rentCalculation(a){
+ const note=a.volume===0?'No GPU-hours are billed.':a.rate===0?'Hours are billed at a zero rate.':'';
+ return `<small>Hours, rate and rent above are rounded for display.</small>
+ ${fold('Check month '+a.m+' rent',`<p>${a.stage} rent equals billed GPU-hours multiplied by this month’s rate before rounding. Rates reset every 12 operating months. ${note}</p>
+ <p>Match these values to <code>forecast.rows[${a.m-1}]</code> in the exported ledger.</p>
+ ${calculationValues([
+   ['Billed GPU-hours (volume)',a.volume],
+   ['USD per billed GPU-hour (rate)',a.rate],
+   ['Rent in USD (sales)',a.sales]
+ ])}`)}`;
 }
 function numbers(r){
  const a=r.q,v=p(),all=a.capex,rate=r.rows[a.delay].rate;
@@ -277,6 +302,7 @@ function numbers(r){
  <h3 style="margin-top:18px">36-month economics</h3>
  ${row('Net wholesale rate at launch',usd(rate,2))}
  <small>${wholesaleRateNote(v)}</small>
+ ${launchCalculation(v,rate)}
  ${row('IT reservation rent per month',usd(a.rent))+row('First live month electricity',usd(r.rows[a.delay].energy))+
  row('All operating expenses',usd(r.ops))+row('Platform setup',usd(r.sw.fee))+row('Server resale',usd(r.residual))+row('Total cost before financing',usd(r.tco))+
  row('Interest',usd(r.interest))+row('Revenue',usd(r.received))+row('Pre-tax result',usd(r.profit),tone(r.profit))+row('Project NPV',usd(r.npv),tone(r.npv))+
@@ -302,11 +328,12 @@ function ledger(r){
 }
 function supplierButton(){return button('supplier','Run saved scenario','alt')+'<a class="alt" href="#stress">Stress test</a><a class="alt" href="#portfolio">Contract portfolio</a><a class="alt" href="#strategy">Service Strategy Explorer</a><a class="alt" href="#fabric">Compare Ethernet quotes</a><a class="alt" href="#capacity">Compare IT reservations</a>';}
 function compare(){
- const v=p(), sx=E.project(v,'sx'),q=sx.q,capacity=E.itCapacity(v);
+ const v=p(), sx=E.project(v,'sx'),q=sx.q,rate=sx.rows[q.delay].rate,capacity=E.itCapacity(v);
  return `<div class="head"><div class="label">Infrastructure planning · 36 months · USD</div><h1>GPU cluster cost and cash flow simulator</h1>
  <p>Model ${v.nodes} HGX B300 servers (${q.gpus} GPUs) with <b>${short(v.budget)}</b> in starting equity. Compare network costs and financing, then see how switching from wholesale rentals to managed services affects cash flow and profit.</p></div>
  <div class="actions">${button('edit:server','Edit prices and financing') + button('edit:capacity','Size the facility','alt') +button('edit:reserved','Set rental terms','alt')}<a class="alt" href="#procurement">Compare server offers</a>${supplierButton()+portfolioLink}</div>
- <div class="stats">${stat('Net server cost',short(q.servers),v.discount+'% purchase discount')+stat('Reserved IT capacity',v.capacity.toLocaleString('en-US',{maximumSignificantDigits:17})+' kW',capacity.exact+' kW design demand')+stat('Net wholesale rate at launch',usd(v.reserved*(1-v.haircut/100),2),wholesaleRateNote(v))+stat('Financing',v.debt+'% debt',v.apr+'% annual interest')}</div>
+ <div class="stats">${stat('Net server cost',short(q.servers),v.discount+'% purchase discount')+stat('Reserved IT capacity',v.capacity.toLocaleString('en-US',{maximumSignificantDigits:17})+' kW',capacity.exact+' kW design demand')+stat('Net wholesale rate at launch',usd(rate,2),wholesaleRateNote(v))+stat('Financing',v.debt+'% debt',v.apr+'% annual interest')}</div>
+ ${launchCalculation(v,rate)}
  ${!capacity.fits?'<div class="warn">Reserve at least '+capacity.exact+' kW of IT capacity to continue.</div>':''}
  ${fold('How does the IT reservation compare with the electricity bill?',`
  <p>At ${usd(v.colo,2)} per reserved IT kW each month, rent is ${usd(q.rent,2)} even during commissioning. The design check uses ${v.nodes} servers × ${v.power} kW plus ${v.extra} kW for storage, networking and management.</p>
@@ -357,11 +384,12 @@ function operate(){
    }).join('')}</div>`;
  }
  return `<div class="head"><div class="label">Cash flow forecast / Month ${m} of 36 / ${f.name}${time}</div><h1>${mode}</h1><p>${prompt}</p></div>
- <div class="stats">${stat('Projected cash balance',short(cash),'Starting equity '+short(v.budget))+stat('Month '+(m||1)+' rent',short((a||next).sales),'Forecast')+stat('Monthly pre-tax profit',short((a||next).profit),'Includes depreciation',tone((a||next).profit))+stat('36-month forecast',short(r.profit),'Pre-tax profit',tone(r.profit))}</div>
+ <div class="stats">${stat('Projected cash balance',short(cash),'Starting equity '+short(v.budget))+stat('Month '+(m||1)+' rent',short((a||next).sales),'Rounded forecast')+stat('Monthly pre-tax profit',short((a||next).profit),'Includes depreciation',tone((a||next).profit))+stat('36-month forecast',short(r.profit),'Pre-tax profit',tone(r.profit))}</div>
  <div class="actions">${end?'':button('advance:1','Next month')+button('advance:'+(m<=r.q.delay?r.q.delay+1-m:Math.min(6,36-m)),m<=r.q.delay?'View first rental month':'Advance up to six months','alt')}
  ${button('edit:server','Inputs','alt')+supplierButton()+portfolioLink+button('reset','New scenario','link')}</div>
  ${a?`<div class="card"><h3>Month ${m} · ${a.stage}</h3>
  ${row(a.stage==='Wholesale'?'Billed GPU-hours × net rate this month':'Billed hours × rate',fmt(a.volume)+' × '+usd(a.rate,2))+row('Rent collected',usd(a.sales))+row('Operating expenses',usd(a.op))+row('Debt service',usd(a.int+a.principal))+(a.fee?row('Software setup',usd(a.fee)):'')+(end?row('Resale',usd(a.sale)):'')+row('Cash change',usd(a.net),tone(a.net))}
+ ${a.stage==='Commissioning'?'':rentCalculation(a)}
  <small>${averagePower(a,v)} ${usd(a.energy)} of electricity is in operating expenses. Depreciation of ${usd(a.depreciation)} affects profit only.</small></div>`:''}
  ${plans}
  ${fold('Trace every dollar',numbers(r))+fold('36-month ledger',ledger(r))+fold('What would change the wholesale result?',sensitivity(state.f))}
