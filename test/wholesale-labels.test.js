@@ -200,6 +200,14 @@ test('launch summary separates rates that round alike on opposite sides of zero 
   }
 });
 
+test('launch terms preserve a net quote entered with zero concession',()=>{
+  const s=simulator({reserved:8.26,haircut:0});
+  const inputs=s.run('p()'),r=s.run("E.project(p(),'sx')");
+  assert.equal(r.rows[r.q.delay].rate,8.26);
+  checkLaunch(s.page(),inputs,r.rows[r.q.delay].rate);
+  checkLaunch(s.run("offer('sx');modal.innerHTML"),inputs,r.rows[r.q.delay].rate);
+});
+
 for(const fabric of ['sx','ib','oc']){
   test(fabric+' review exposes the launch terms even when zero fill blocks commitment',()=>{
     const s=simulator({reserved:8.26,fill:0});
@@ -227,6 +235,8 @@ function checkMonth(s,m,expected,kind='wholesale'){
   const title='Check month '+m+' rent';
   const body=disclosure(card,title),text=plain(body);
   assert.equal((html.match(/Check month \d+ rent/g)||[]).length,1);
+  assert.equal(disclosure(html,'Check launch rate'),
+    disclosure(disclosure(html,'Trace every dollar'),'Check launch rate'));
   assert(text.includes('forecast.rows['+index+']'));
   assert.match(text,new RegExp(row.stage,'i'));
   assert.match(text,/12 operating months/i);
@@ -243,7 +253,7 @@ function checkMonth(s,m,expected,kind='wholesale'){
   if(hours>0&&rate===0)assert.match(text,/zero rate/i);
   if(row.stage==='Managed'){
     assert.doesNotMatch(text,/wholesale|gross|concession/i);
-    checkLaunch(disclosure(html,'Trace every dollar'),s.run('p()'),forecast.rows[forecast.q.delay].rate);
+    checkLaunch(html,s.run('p()'),forecast.rows[forecast.q.delay].rate);
   }
 }
 
