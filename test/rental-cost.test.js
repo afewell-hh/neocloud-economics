@@ -145,7 +145,9 @@ function replaySection(md){
   return parts[1];
 }
 
-const plainDecimal=/^-?(?:0|[1-9]\d*)(?:\.\d*[1-9])?$/;
+// Numeric equality alone would also accept 7.00000000000000001 for 7.
+// Standard notation expands tiny values and preserves the sign of zero.
+const replayDecimal=new Intl.NumberFormat('en-US',{useGrouping:false,maximumSignificantDigits:21});
 function replayArgs(section,a){
   const fences=section.split('```');
   assert.equal(fences.length,3,'expected one fenced command');
@@ -159,8 +161,7 @@ function replayArgs(section,a){
   assert.equal(args.length,8);
   assert.deepEqual(args.filter((_,i)=>i%2===0),['--fabric','--rate','--fill','--resale']);
   assert.equal(args[1],a.fabric);
-  // Reject exponents, padding, grouping and trailing fractional zeroes.
-  for(const i of [3,5,7])assert.match(args[i],plainDecimal);
+  for(const i of [3,5,7])assert.equal(args[i],replayDecimal.format(a.inputs[args[i-1].slice(2)]));
   assert.deepEqual(parse(args),{fabric:a.fabric,rate:a.inputs.rate,fill:a.inputs.fill,resale:a.inputs.resale});
   return args;
 }
@@ -210,7 +211,7 @@ for(const fabric of ['sx','ib','oc']){
       const md=render(a),section=replaySection(md);
       const match=section.match(/^Scheduled net launch rate: (\S+) USD per billed GPU-hour/m);
       assert(match,'missing scheduled net rate for comparison');
-      assert.match(match[1],plainDecimal);
+      assert.equal(match[1],replayDecimal.format(a.priceTerm));
       assert.equal(Number(match[1]),a.priceTerm);
       const args=replayArgs(section,a),replayed=analyze(parse(args));
       assert.deepEqual(replayed,a);
