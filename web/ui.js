@@ -324,7 +324,7 @@ function sensitivity(key){
 function ledger(r){
  return `<div class="scroll"><table><thead><tr>${['Month','Mode','Rent earned','Operating costs','Software setup','Depreciation','Interest','Principal','Sale','Pre-tax profit','Cash balance'].map(s=>'<th>'+s+'</th>').join('')}</tr></thead>
  <tbody>${r.rows.map(a=>`<tr><td>${a.m}</td><td>${a.stage}</td>${[a.sales,a.op,a.fee,a.depreciation,a.int,a.principal,a.sale,a.profit,a.cash].map(n=>'<td>'+usd(n)+'</td>').join('')}</tr>`).join('')}</tbody></table></div>
- <p class="sub">Full forecast in USD. Depreciation begins at launch. Setup is expensed when committed. Sales are collected in the same month.</p>`;
+ <p class="sub">Full forecast in USD. Depreciation begins at launch. Setup is expensed when committed. Wholesale rent is collected at the end of the month it is billed. Managed service sales follow the same schedule.</p>`;
 }
 function supplierButton(){return button('supplier','Run saved scenario','alt')+'<a class="alt" href="#stress">Stress test</a><a class="alt" href="#portfolio">Contract portfolio</a><a class="alt" href="#strategy">Service Strategy Explorer</a><a class="alt" href="#fabric">Compare Ethernet quotes</a><a class="alt" href="#capacity">Compare IT reservations</a>';}
 function compare(){
@@ -342,7 +342,9 @@ function compare(){
  ${fold('How can a fully booked fleet have idle GPUs?',`<p>The simulator uses one billed share at a time to estimate both rent and power above idle. For mixed contracts, check when customers need the nodes and whether you can reassign them.</p>
  <p>Imagine 32 nodes with eight GPUs each for 730 hours. Monthly customers reserve 24 nodes exclusively and use each for the first 548 hours. Hourly customers request 32 nodes for the first 365 hours and eight for the next 365. All eight available nodes sell every hour.</p>
  ${row('Billed GPU-hours (100%)','186,880')+row('GPU-hours delivered','151,936')+row('Reserved but idle','34,944')+row('GPU-hours turned away','70,080')}
- <p>At peak demand, hourly customers need 24 more nodes than are available. The reserved nodes sit idle later, when those requests have expired. Count rejected requests as potential demand. A sale still depends on price and timing.</p>`)}
+ <p>At peak demand, hourly customers need 24 more nodes than are available. The reserved nodes sit idle later, when those requests have expired. Count rejected requests as potential demand. A sale still depends on price and timing.</p>
+ <p>Start a fresh forecast to vary modeled load separately from billing. Match prices after concessions and check your annual price changes. Monthly rent arrives at the start of each month. Costs include an additional $1 per allocated GPU-hour and any extra support.</p>
+ ${portfolioLink}`)}
  <h2>Compare compute networks</h2><p>Review capital costs and projected profit for each network under the same wholesale terms.</p>
  <p class="sub">Both reference Ethernet switch prices come from estimates by Hedgehog, the site sponsor. The simulator shares one media allowance across Ethernet options. <a href="#fabric">Test separate quotes and cabling costs →</a></p>
  <div class="stack">${Object.entries(E.fabrics).map(([k,f])=>{
