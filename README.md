@@ -22,7 +22,7 @@ To compare wholesale receipts with costs, run `node scripts/rental-cost.js --fab
 
 Use the **gross wholesale rate** in USD per billed GPU-hour for `--rate`. In this example, the catalog's 10% concession reduces $8.00 to $7.20 at launch. Entering $7.20 would apply the concession again and give $6.48.
 
-Only `--fabric`, `--rate`, `--fill` and `--resale` can change in this report. Check that the remaining catalog assumptions, including the concession and annual repricing, match your simulation. To model a net quote directly in the simulator, set **Wholesale concession** (called **Wholesale channel discount** in earlier versions) to 0%.
+Only `--fabric`, `--rate`, `--fill` and `--resale` can change in this report. Check that the remaining catalog assumptions, including the concession and annual repricing, match your simulation. To model a net quote directly in the simulator, set the wholesale concession to 0%. Look for **Wholesale channel discount** or **Wholesale concession** under Revenue.
 
 The launch rate covers the first 12 operating months. The report divides total receipts by billed GPU-hours to show the average across all operating months, including later price changes. At zero fill the report shows the scheduled rate and marks the average as unavailable.
 
