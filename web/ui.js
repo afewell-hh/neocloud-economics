@@ -361,7 +361,7 @@ function operate(){
  <div class="actions">${end?'':button('advance:1','Next month')+button('advance:'+(m<=r.q.delay?r.q.delay+1-m:Math.min(6,36-m)),m<=r.q.delay?'View first rental month':'Advance up to six months','alt')}
  ${button('edit:server','Inputs','alt')+supplierButton()+portfolioLink+button('reset','New scenario','link')}</div>
  ${a?`<div class="card"><h3>Month ${m} · ${a.stage}</h3>
- ${row('Billed hours × rate',fmt(a.volume)+' × '+usd(a.rate,2))+row('Rent collected',usd(a.sales))+row('Operating expenses',usd(a.op))+row('Debt service',usd(a.int+a.principal))+(a.fee?row('Software setup',usd(a.fee)):'')+(end?row('Resale',usd(a.sale)):'')+row('Cash change',usd(a.net),tone(a.net))}
+ ${row(a.stage==='Wholesale'?'Billed GPU-hours × net rate this month':'Billed hours × rate',fmt(a.volume)+' × '+usd(a.rate,2))+row('Rent collected',usd(a.sales))+row('Operating expenses',usd(a.op))+row('Debt service',usd(a.int+a.principal))+(a.fee?row('Software setup',usd(a.fee)):'')+(end?row('Resale',usd(a.sale)):'')+row('Cash change',usd(a.net),tone(a.net))}
  <small>${averagePower(a,v)} ${usd(a.energy)} of electricity is in operating expenses. Depreciation of ${usd(a.depreciation)} affects profit only.</small></div>`:''}
  ${plans}
  ${fold('Trace every dollar',numbers(r))+fold('36-month ledger',ledger(r))+fold('What would change the wholesale result?',sensitivity(state.f))}
