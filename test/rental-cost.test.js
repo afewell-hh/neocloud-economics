@@ -224,3 +224,112 @@ for(const fabric of ['sx','ib','oc']){
     });
   }
 }
+
+// #279. A spread can disagree with subtraction of the two displayed totals.
+// Check the whole block separately from the four-decimal per-hour table.
+function checkTotals(a,receipts,cost,spread){
+  const before=structuredClone(a);
+  const md=render(a);
+  assert.deepEqual(a,before,'render mutated the analysis');
+  const heading='| '+a.months+'-month totals | USD |';
+  assert.equal(md.split(heading).length,2,'expected one forecast totals table');
+  const caveat=md.indexOf('The spread is pre-financing and undiscounted');
+  const start=md.indexOf('\n\n',caveat);
+  const end=md.indexOf('\n\n### Service calendar (GPU-hours)');
+  assert(caveat>=0&&start>caveat&&end>start);
+  assert.equal(md.slice(start+2,end),[
+    heading,
+    '|---|---:|',
+    '| Total receipts | '+receipts+' |',
+    '| Net TCO | '+cost+' |',
+    '| Total spread before financing | '+spread+' |',
+    '',
+    'Total spread is receipts less net TCO. The model subtracts before rounding. Each amount is rounded separately, so subtracting the displayed figures can give a different result.'
+  ].join('\n'));
+  assert.doesNotMatch(md,/^Total receipts .*?[=≈]/m);
+  return md;
+}
+
+const sxTotals=[
+  // Gross, receipts, spread, displayed receipts, displayed spread, mismatch in cents.
+  [7.01,30967115.7888,-5383649.5522,'$30,967,116','−$5,383,650',0],
+  [8.25,36444893.7600,94128.4190,'$36,444,894','$94,128',0],
+  [7.04,31099642.6752,-5251122.6658,'$31,099,643','−$5,251,123',1],
+  [8.29,36621596.2752,270830.9342,'$36,621,596','$270,831',1]
+];
+for(const [rate,receipts,spread,shownReceipts,shownSpread,centGap] of sxTotals){
+  test('independently rounded wholesale totals at $'+rate+' gross',()=>{
+    const a=analyze({fabric:'sx',rate,fill:85,resale:0});
+    assert(Math.abs(a.receipts-receipts)<=1e-6);
+    assert(Math.abs(a.tco-36350765.341)<=1e-6);
+    assert(Math.abs(a.spreadTotal-spread)<=1e-6);
+    // Even rounding to cents first would give the wrong answer in two cases.
+    const cents=v=>Math.sign(v)*Math.round(Math.abs(v)*100);
+    assert.equal(cents(a.receipts)-cents(a.tco)-cents(a.spreadTotal),centGap);
+    checkTotals(a,shownReceipts,'$36,350,765',shownSpread);
+  });
+}
+
+for(const [fabric,cost,spread] of [
+  ['sx','$36,350,765','−$5,383,650'],
+  ['ib','$36,243,515','−$5,276,400'],
+  ['oc','$35,659,565','−$4,692,450']
+]){
+  test(fabric+' CLI totals preserve the replay command and forecast',()=>{
+    const args=['--fabric',fabric,'--rate','7.01','--fill','85','--resale','0'];
+    const a=analyze(parse(args));
+    const md=checkTotals(a,'$30,967,116',cost,spread);
+    const run=flags=>execFileSync(process.execPath,['scripts/rental-cost.js',...flags],{encoding:'utf8'});
+    assert.equal(run(args),md);
+    assert.equal(run(replayArgs(replaySection(md),a)),md);
+  });
+}
+
+test('zero fill retains whole-project costs without a per-hour spread',()=>{
+  const a=analyze({rate:7.01,fill:0});
+  assert.equal(a.spread,null);
+  assert(Math.abs(a.spreadTotal+35522222.86)<=1e-6);
+  checkTotals(a,'$0','$35,522,223','−$35,522,223');
+});
+
+test('zero rate with billed hours retains the operating electricity cost',()=>{
+  const a=analyze({rate:0,fill:85});
+  assert.equal(a.avgReceipt,0);
+  assert.equal(a.calendar.billed,5400832);
+  checkTotals(a,'$0','$36,350,765','−$36,350,765');
+});
+
+const subCent='Within $0.01 of zero';
+const below='Less than $0.50 below zero',above='Less than $0.50 above zero';
+for(const [rate,receipts,spread] of [
+  [8.2286922,'$36,350,765',below],
+  [8.2286923,'$36,350,766',above],
+  [8.228692228824595,'$36,350,765',subCent]
+]){
+  test('near-zero forecast total at $'+rate+' gross',()=>{
+    checkTotals(analyze({rate,fill:85}),receipts,'$36,350,765',spread);
+  });
+}
+
+// Synthetic display fixtures deliberately leave receipts and cost inconsistent
+// with spreadTotal. Only the stored spread determines the third row.
+for(const [magnitude,positive,negative] of [
+  [0,'$0','$0'],
+  [0.0049,subCent,subCent],[0.005,subCent,subCent],[0.0051,subCent,subCent],
+  [0.009999,subCent,subCent],[0.01,above,below],[0.010001,above,below],
+  [0.499999,above,below],[0.5,'$1','−$1'],[0.500001,'$1','−$1'],
+  [12.75,'$13','−$13']
+]){
+  for(const [spreadTotal,label] of [[magnitude,positive],[-magnitude,negative]]){
+    const name=Object.is(spreadTotal,-0)?'-0':String(spreadTotal);
+    test('stored spread of '+name+' USD controls the total spread row',()=>{
+      const a=analyze({rate:7.01,fill:85});
+      checkTotals({...a,spreadTotal},'$30,967,116','$36,350,765',label);
+    });
+  }
+}
+
+test('totals heading reads the forecast duration from the report',()=>{
+  const a=analyze({rate:7.01,fill:85});
+  checkTotals({...a,months:24},'$30,967,116','$36,350,765','−$5,383,650');
+});
