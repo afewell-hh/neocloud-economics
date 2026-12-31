@@ -492,3 +492,17 @@ for(const fabric of ['sx','ib','oc']){
     }
   });
 }
+
+test('billed spread warning applies whether project NPV is positive or negative',()=>{
+  const warning='A positive spread can still leave project net present value (NPV) below zero.';
+  for(const fabric of ['sx','ib','oc']){
+    const a=analyze({fabric,rate:7.666666666666667,fill:100,resale:0});
+    const r=E.project(E.params(book,{reserved:a.inputs.rate,fill:100,resale:0}),fabric);
+    close(a.priceTerm,6.90);
+    assert(a.spread>0);
+    assert.equal(Math.sign(r.npv),fabric==='oc'?1:-1);
+    const caveat=render(a).split('\n').find(line=>line.startsWith('The spread is pre-financing'));
+    assert(caveat.includes(warning));
+    assert(!render(analyze({fabric,fill:0})).includes(warning));
+  }
+});
