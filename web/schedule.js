@@ -29,6 +29,13 @@ const cases = {
   empty:     [0, 1, 0, 730, false, 0]
 };
 
+// Expected row counts from the S1 acceptance ledgers, in offer order.
+const intervals = {
+  tight:[3,3], deadline:[3,4], short:[4,5], reuse:[3,4], late:[4,4],
+  immediate:[3,3], clear:[2,2], wide:[3,2],
+  steady:[1,1,1,1], burst:[2,2,2,2], empty:[1,1,1,1]
+};
+
 function ensure(condition) {
   if (!condition) throw Error(unavailable);
 }
@@ -79,7 +86,8 @@ function validate(data, id) {
       }
     }
     const ticks = sorted(boundaries);
-    array(ledger, ticks.length - 1);
+    array(ledger, intervals[id][index]);
+    ensure(ticks.length === ledger.length + 1);
     ledger.forEach((row,i) => {
       fields(row, 'startHour endHour fabrics');
       ensure(row.startHour === ticks[i] && row.endHour === ticks[i+1]);
@@ -137,7 +145,8 @@ function headline(data) {
   if (data.offers.length === 4) {
     return `${fits[0].fabrics[0].installedHosts} hosts is the smallest listed fit for immediate service.`;
   }
-  const goal = data.waitAllowed ? 'finish by hour ' + data.deadlineHours : 'start immediately';
+  const jobs = data.offers[0].orders.length === 1 ? 'the job' : 'both jobs';
+  const goal = data.waitAllowed ? 'finish '+jobs+' by hour '+data.deadlineHours : 'start both jobs immediately';
   if (!fits.length) return `Neither layout can start both jobs ${data.waitAllowed ? 'in time.' : 'immediately.'}`;
   if (fits.length === 1) return `Only ${name(fits[0])} can ${goal}.`;
   const [early,late] = fits.sort((a,b) => b.slackHours - a.slackHours);
@@ -158,7 +167,10 @@ function overview(data,offer) {
   const {orders, completedCount, slackHours, fit} = offer;
   const percent = h => 100 * h / data.horizonHours + '%';
   const lane = (label,start,end,style,text) => `<div class="lane"><span>${label}</span>
-    <div class="track"><i class="${style}" style="left:${percent(start)};width:${percent(end-start)}"></i></div><span>${text}</span></div>`;
+    <div class="track">
+      ${start ? `<i class="wait" style="width:${percent(start)}"></i>` : ''}
+      <i class="${style}" style="left:${percent(start)};width:${percent(end-start)}"></i>
+    </div><span>${text}</span></div>`;
   const lanes = groups(offer);
   const bars = lanes.map(({order:o,ids}) => {
     const label = `${o.fabric || '–'} · #${ids}`;
@@ -177,8 +189,8 @@ function overview(data,offer) {
     o.status === 'served' ? o.startHour+'–'+o.finishHour : o.status+' at '+o.decisionHour]);
   const first = orders[0];
   const opening = first && first.status === 'served'
-    ? `At hour 0, ${offer.ledger[0].fabrics.map(f => f.id+' has '+(f.free+f.occupied)+' free').join(' and ')}. ${orders.length <= 2 ? 'Job 1 starts on '+first.fabric+'.' : completedCount+' start immediately.'}`
-    : first ? 'No single fabric has enough hosts for this job.' : 'No hosts assigned.';
+    ? `At hour 0, ${offer.ledger[0].fabrics.map(f => f.id+' has '+(f.free+f.occupied)+' free').join(' and ')}. ${orders.length <= 2 ? 'Job 1 starts on '+first.fabric+' at '+first.startHour+'.' : completedCount+' start immediately.'}`
+    : first ? 'No single fabric has enough hosts for this job.' : name(offer)+' has no hosts assigned.';
   const maintenance = data.releaseHour ? lane('A · Hold',0,data.releaseHour,'hold','0–'+data.releaseHour) : '';
   return `<article class="card ${fit}">
     <div class="between"><h3>${name(offer)}</h3><span class="pill">${outcome}</span></div>
@@ -188,7 +200,7 @@ function overview(data,offer) {
     <div class="chart" aria-hidden="true">
       <div class="axis"><span>Hour</span><div><span>0</span><span>365</span><span>730</span></div></div>
       <div class="lanes"><div class="marks">${marks}</div>${maintenance}${bars || lane('Idle',0,0,'','No orders')}</div>
-      <div class="legend">${times} · Hours 0–730</div>
+      <div class="legend">${times} · Hours 0–730${orders.some(o=>o.decisionHour>0) ? ' · Stripes show waiting' : ''}</div>
     </div>
     </article>`;
 }
@@ -197,8 +209,8 @@ function illustration(offer,{order:o,ids,count},data) {
   if (o.status === 'served') return '';
   const later = offer.ledger.find(row => row.startHour > o.latestStartHour && row.fabrics.some(f => f.free >= o.hosts));
   const reason = `<strong>${name(offer)} · ${count === 1 ? 'Job' : 'Jobs'} ${ids} · ${count} ${o.status}</strong>
-    <p>Shortfall at latest start (hour ${o.decisionHour}) was ${o.shortfallHosts} ${o.shortfallHosts === 1 ? 'host' : 'hosts'} per order.
-    Each order needs ${o.hosts} on one fabric. The largest free group has ${o.largestFreeHosts}.</p>`;
+    <p>Shortfall at latest start (hour ${o.decisionHour}) was ${o.shortfallHosts} ${o.shortfallHosts === 1 ? 'host' : 'hosts'}${count > 1 ? ' per order' : ''}.
+    ${count === 1 ? 'This job' : 'Each order'} needs ${o.hosts} on one fabric. The largest free group has ${o.largestFreeHosts}.</p>`;
   if (!later) return `<article>${reason}<p>No later qualifying snapshot in this period.</p></article>`;
   const end = later.startHour + o.durationHours;
   const diff = end - data.deadlineHours;
