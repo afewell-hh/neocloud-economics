@@ -44,6 +44,7 @@ button[aria-disabled=true] { background:#f0f2f6; color:#576579; cursor:default }
 .assumptions span { display:block; color:var(--muted) }
 .heading span { font-size:.85rem }
 h2 { color:#173dcc }
+#comparison { scroll-margin-top:12px }
 .verdict { font-weight:710; font-size:clamp(1.25rem,3vw,1.8rem); letter-spacing:-.03em; color:var(--ink); margin:4px 0 16px }
 .grid { display:grid; gap:16px; grid-template-columns:repeat(2,minmax(0,1fr)) }
 .card,section {
