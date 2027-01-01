@@ -7,11 +7,27 @@ const TOLERANCE=1e-6; // USD, relative to the larger magnitude, for float reconc
 const sum=a=>a.reduce((x,y)=>x+y,0);
 const ratio=(a,b)=>b>0?a/b:null; // null means unavailable
 const hourlyError='Check --fill: billed hours are too small to calculate hourly costs';
+const optionNames=new Set(['fabric','rate','fill','resale']);
+
+function reportOptions(options){
+  if(!options||typeof options!=='object'||Array.isArray(options)||
+    ![Object.prototype,null].includes(Object.getPrototypeOf(options)))
+    throw Error('Expected a plain object of rental options');
+  const data=Object.create(null);
+  for(const key of Reflect.ownKeys(options)){
+    if(!optionNames.has(key))throw Error('Unknown option '+String(key));
+    const field=Object.getOwnPropertyDescriptor(options,key);
+    if(!Object.hasOwn(field,'value'))throw Error('Expected a data property for '+key);
+    data[key]=field.value;
+  }
+  return data;
+}
 
 // rate: gross wholesale USD per GPU-hour BEFORE the model's haircut concession (input "reserved").
 // fill: billed % of online capacity hours. resale: % of net server cost recovered at month 36.
 function analyze(options={}){
-  const {fabric='sx',rate,fill,resale}=options;
+  const {fabric='sx',rate,fill,resale}=reportOptions(options);
+  if(typeof fabric!=='string')throw Error('Expected a string for fabric');
   if(!Object.hasOwn(E.fabrics,fabric))throw Error('Unknown fabric '+fabric+'. Use '+Object.keys(E.fabrics).join(', '));
   const changes={};
   for(const [id,v] of [['reserved',rate],['fill',fill],['resale',resale]])if(v!==undefined)changes[id]=v;
@@ -189,18 +205,20 @@ function render(a){
   return out.join('\n')+'\n';
 }
 
-const flags={'--fabric':'fabric','--rate':'rate','--fill':'fill','--resale':'resale'};
 function parse(argv){
+  if(!Array.isArray(argv))throw Error('Expected an array of command-line arguments');
   const o={};
   let fillToken;
   for(let k=0;k<argv.length;k+=2){
-    const key=flags[argv[k]];
-    if(!key)throw Error('Unknown option '+argv[k]);
-    const v=argv[k+1];
-    if(v===undefined||v.startsWith('--'))throw Error('Missing value for '+argv[k]);
+    const flag=Object.getOwnPropertyDescriptor(argv,k)?.value;
+    if(typeof flag!=='string')throw Error('Expected a string option');
+    const key=flag.slice(2);
+    if(!flag.startsWith('--')||!optionNames.has(key))throw Error('Unknown option '+flag);
+    const v=Object.getOwnPropertyDescriptor(argv,k+1)?.value;
+    if(typeof v!=='string'||v.startsWith('--'))throw Error('Missing value for '+flag);
     if(key==='fabric')o.fabric=v;
     else{
-      if(!/^[+-]?(\d+\.?\d*|\.\d+)$/.test(v.trim()))throw Error('Check '+argv[k]+': not a number');
+      if(!/^[+-]?(\d+\.?\d*|\.\d+)$/.test(v.trim()))throw Error('Check '+flag+': not a number');
       o[key]=Number(v);
       if(key==='fill')fillToken=v;
     }
