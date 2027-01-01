@@ -145,7 +145,10 @@ function render(a){
     out.push('The model subtracts unit cost from average receipt before rounding each figure. A spread of $0.0000 per hour can hide a small positive or negative difference. Check the total spread below.');
     out.push('');
   }
-  out.push('The spread is pre-financing and undiscounted: it excludes interest, principal, taxes and the time value of money. It is not a profitability or investment claim. A server-hour equivalent is eight GPU-hours, a unit conversion that does not imply how the hours were sold.'+(a.avgReceipt===null?' With no billed hours, per-hour receipts, costs and spread are unavailable.':''));
+  const spreadNote=a.avgReceipt===null
+    ?'With no billed hours, per-hour receipts, costs and spread are unavailable.'
+    :'A positive spread can still leave project net present value (NPV) below zero.';
+  out.push('The spread is pre-financing and undiscounted: it excludes interest, principal, taxes and the time value of money. It is not a profitability or investment claim. A server-hour equivalent is eight GPU-hours, a unit conversion that does not imply how the hours were sold. '+spreadNote);
   out.push('');
   out.push('| '+a.months+'-month totals | USD |');
   out.push('|---|---:|');
