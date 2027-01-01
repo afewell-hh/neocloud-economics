@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Workload placement · NeoCloud Economics</title>
+<style>/*styles*/</style>
+</head>
+<body>
+<header><div class="wrap bar">
+  <div class="brand"><svg width="32" height="32" viewBox="0 0 34 34" aria-hidden="true"><rect width="34" height="34" rx="8" fill="#173fff"/><path d="M6 23L13 11L20 23L27 11" stroke="white" fill="none" stroke-width="4"/></svg>NeoCloud <span>Economics</span></div>
+  <span class="edition">Research preview</span>
+</div></header>
+<main class="wrap">
+  <h1>Workload placement</h1>
+  <p class="intro">Compare how many orders each layout can finish on time. Step through the hours that change the answer.</p>
+  <div class="chooser">
+    <label for="scenario">Scenario</label>
+    <select id="scenario">
+      <optgroup label="Finish deadlines">
+        <option value="tight">Finish by 365</option>
+        <option value="deadline" selected>Finish by 366</option>
+        <option value="short">Finish by 729</option>
+        <option value="reuse">Finish by 730</option>
+      </optgroup>
+      <optgroup label="Service rules">
+        <option value="late">Maintenance ends at 2</option>
+        <option value="immediate">Start now with maintenance</option>
+        <option value="clear">Start now without maintenance</option>
+      </optgroup>
+      <optgroup label="Order size"><option value="wide">One 80-host job</option></optgroup>
+      <optgroup label="Independent one-host rentals">
+        <option value="steady">50 for 730 hours</option>
+        <option value="burst">100 for 365 hours</option>
+        <option value="empty">No orders</option>
+      </optgroup>
+    </select>
+    <button id="show">Show comparison</button>
+    <button id="reset" class="secondary">Reset</button>
+    <a id="jump" href="#comparison" hidden>Jump to results ↓</a>
+  </div>
+  <p id="instruction" hidden>Show comparison to run this example.</p>
+  <noscript>Enable JavaScript to run the comparison locally.</noscript>
+  <p id="status" role="status" aria-live="polite" aria-atomic="true"></p>
+  <div id="results"></div>
+</main>
+<footer class="wrap">
+  <strong>About these examples</strong>
+  <p>These hypothetical schedules assume interchangeable hosts within each fabric, no competing reservations and no handover delay. Confirm the release time, network eligibility and service window before comparing prices. No performance or financial ranking is implied.</p>
+  <p>NeoCloud Economics · S1 · 1 January 2027 · <a href="https://github.com/afewell-hh/neocloud-economics/issues/311#issuecomment-8270004293">Hardware assumptions</a> · <a href="https://github.com/afewell-hh/neocloud-economics/issues/312#issuecomment-8278961885">Scheduling method</a></p>
+  <p>Hedgehog sponsors the site and supplies some inputs. The same rules apply to every supplier.</p>
+</footer>
+<script id="s1">
+(() => {
+const module = {exports: {}};
+// BEGIN S1
+/*source*/// END S1
+window.compareSchedule = module.exports.compareSchedule;
+})();
+</script>
+<script>/*reader*/</script>
+</body>
+</html>

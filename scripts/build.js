@@ -1,7 +1,23 @@
 const fs=require('node:fs');
+const read=x=>fs.readFileSync(x,'utf8');
+
+// Local review only. Nothing from this path goes into the Pages build.
+if (process.argv[2] === '--schedule-preview') {
+  const source = fs.readFileSync('lib/explorer/schedule.js');
+  const hash = require('node:crypto').createHash('sha256').update(source).digest('hex');
+  if (hash !== 'd0f0c7ced3f7247ae34e7cae625d9f22b3fa86a5df7ac497cd3d23cbf3dc89ba') {
+    throw new Error('Schedule source changed. Review browser compatibility before rebuilding.');
+  }
+  const html = read('web/schedule.html')
+    .replace('/*styles*/', () => read('web/schedule.css'))
+    .replace('/*source*/', () => source.toString())
+    .replace('/*reader*/', () => read('web/schedule.js'));
+  process.stdout.write(html);
+  return;
+}
+
 const {book,validateAll}=require('./catalog');
 validateAll();
-const read=x=>fs.readFileSync(x,'utf8');
 const catalog=JSON.stringify(book).replaceAll('<','\\u003c');
 const engine=require('node:crypto').createHash('sha256').update(read('economy/model.js')).digest('hex');
 const core='const ENGINE='+JSON.stringify(engine)+';const CATALOG='+catalog+';\n'+read('economy/model.js')+'\n';
