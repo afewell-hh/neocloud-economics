@@ -383,7 +383,12 @@ scenario.onchange = () => {
 };
 byId('show').onclick = show;
 byId('reset').onclick = () => {
-  scenario.value = 'deadline';
+  if (scenario.value !== 'deadline') {
+    // A live selection change during Reset interrupts the verdict in Firefox/Orca.
+    // Restore the options together while keeping the original control and focus.
+    scenario.replaceChildren(...scenario.cloneNode(true).children);
+    scenario.value = 'deadline';
+  }
   show();
 };
 scenario.value = 'deadline';
