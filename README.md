@@ -24,6 +24,10 @@ Use the **gross wholesale rate** in USD per billed GPU-hour for `--rate`. In thi
 
 Only `--fabric`, `--rate`, `--fill` and `--resale` can change in this report. Check that the remaining catalog assumptions, including the concession and annual repricing, match your simulation. To model a net quote directly in the simulator, set the wholesale concession to 0%. Look for **Wholesale channel discount** or **Wholesale concession** under Revenue.
 
+If you repeat a flag, the last value applies. The CLI reads plain decimals at JavaScript `Number` precision, so distinct decimal strings can produce the same input.
+
+In Node.js, call `require('./scripts/rental-cost').analyze({fabric:'sx', rate:8, fill:85})`. Pass a plain object with only the fields `fabric`, `rate`, `fill` and `resale`. Use a string for the fabric and numbers for the other fields. Omitted or `undefined` fields use defaults. Both interfaces reject unknown options. The report cannot load a deployment profile or change the server count or price.
+
 The launch rate covers the first 12 operating months. The report divides total receipts by billed GPU-hours to show the average across all operating months, including later price changes. At zero fill the report shows the scheduled rate and marks the average as unavailable.
 
 To repeat a rental forecast, copy the command under **Reproduce this scenario**. It includes all four inputs at model precision. Retyping a rounded rate can change receipts. Save the source revision (`git rev-parse HEAD`) and Node.js version (`node --version`) with the report. Run the command from the repository root using the same revision, runtime and catalog version. The command uses the active catalog and cannot select a historical version.
