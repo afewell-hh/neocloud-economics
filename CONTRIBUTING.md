@@ -33,6 +33,16 @@ Last evidence = URL or reproducible check     Next = one action + owner
 - **Review** links the exact commit, evidence and remaining uncertainty. A reviewer reconstructs the result first, then checks the explanation against [the standard](STANDARD.md). Record discrepancies, corrections and reruns. Refresh checks if the base or result changes. Serialize integration where assets interact.
 - **Blocked** names the missing evidence or dependency, who can clear it and the next check. **Done** records the accepted result or explicit decision to stop, evidence and any follow-up. Update the parent order and release the claim. A merged collector does not establish recurring data quality. Only the owner authorizes release and publication.
 
+## When a finding may affect published content
+
+As soon as a finding could change how an operator interprets another page, calculator, study or recommendation, open a review issue even if the implication is uncertain. Search open and closed work first. Update an existing open issue when it covers the same decision.
+
+- Link the source issue and evidence revision. Explain what changed, which assumptions matter and what decision a reader might make differently. Distinguish illustrative results from observations.
+- List the affected pages or outputs and the checks needed to decide whether each should change. Link back from the source issue and register the review on the parent backlog for sprint planning.
+- Prioritize confirmed errors in published conclusions. For each affected item, record the correction, clarification, cross-link or reason to retain it. Link evidence and any remaining work before closing the review.
+
+For example, the [phased launch study](https://github.com/afewell-hh/neocloud-economics/issues/157) prompted a [review of full-fleet switching guidance](https://github.com/afewell-hh/neocloud-economics/issues/167). A follow-up ticket preserves the question without expanding the current release.
+
 ## Keep the queue small
 
 At triage and handoff, scan **all** open issues for missing state, off-form requests, blocked dependencies and orphan PRs. At each milestone or material new fact, review the parent with a second reader. Reorder, narrow or stop work against the success test. Record what changed and why. Use time targets to trigger a check-in. Preserve explicit budgets and holds.
