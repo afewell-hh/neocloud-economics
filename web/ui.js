@@ -369,7 +369,7 @@ function operate(){
  const mode=end?'36-month financial results':!m?'Initial investment':a.stage==='Commissioning'?'Commissioning costs':m===r.q.delay+1?'First rental month':'Monthly operating forecast';
  let prompt;
  if(end)prompt='Projected pre-tax result: '+usd(r.profit)+'. Ending cash: '+usd(r.cash)+'. The final month includes any modeled resale.';
- else if(m<=r.q.delay)prompt=(r.q.delay?'Facility and staffing costs accrue during commissioning. ':'')+'Rental revenue starts in month '+(r.q.delay+1)+'.';
+ else if(m<=r.q.delay)prompt=(r.q.delay?'Facility and staffing costs accrue during commissioning. ':'')+'Wholesale rentals can begin in month '+(r.q.delay+1)+'.';
  else if(state.kind==='wholesale')prompt='Compare projected profit under wholesale and managed service pricing. Rental rates reset every twelve operating months.';
  else prompt=m<=state.d+r.sw.lead?'Wholesale rentals continue until managed services start in month '+(state.d+r.sw.lead+1)+'.':'The forecast applies managed service pricing and operating costs to the full fleet.';
  let plans='';
