@@ -508,21 +508,31 @@ test('billed spread warning applies whether project NPV is positive or negative'
 });
 
 test('unsupported report options never silently return a reference fleet',()=>{
-  for(const [key,value] of Object.entries({nodes:31,months:48,perNode:4,platform:'other',server:610000,reserved:7,extra:undefined})){
+  for(const [key,value] of [
+    ['nodes',31],['nodes',64],['months',48],['perNode',4],['platform','other'],
+    ['server',610000],['reserved',7],['nodes',undefined]
+  ]){
     for(const valid of [{},{rate:8.26},{fill:0}]){
       assert.throws(()=>analyze({...valid,[key]:value}),new RegExp(key));
     }
   }
   assert.throws(()=>analyze(Object.defineProperty({},'nodes',{value:64})),/nodes/);
   assert.throws(()=>analyze({[Symbol('profile')]:true}));
+  assert.throws(()=>analyze(Object.defineProperty({},Symbol(),{value:1})));
+  assert.throws(()=>analyze(JSON.parse('{"__proto__":1}')),/__proto__/);
+  assert.throws(()=>analyze({rate:NaN,server:610000}),e=>/server/.test(e.message)&&!e.message.includes('610000'));
 });
 
 test('report options must be plain data and fabric must be a string',()=>{
-  for(const invalid of [null,0,false,'sx',[],new Map(),Object.create({rate:8}),{fabric:['sx']},{fabric:null}])
-    assert.throws(()=>analyze(invalid));
+  for(const invalid of [null,0,false,'sx',[],()=>{},new Map(),new (class {})(),Object.create({rate:8}),
+    {fabric:['sx']},{fabric:null},{fabric:{toString:()=>'sx'}}])
+    assert.throws(()=>analyze(invalid),e=>e instanceof Error && !(e instanceof TypeError));
   let reads=0;
   assert.throws(()=>analyze({get rate(){reads++;return 8;}}));
+  assert.throws(()=>analyze({get nodes(){reads++;return 64;}}),/nodes/);
   assert.equal(reads,0);
+  for(const invalid of [{rate:null},{rate:'8'},{fill:true},{resale:[]}])
+    assert.throws(()=>analyze(invalid),/Check/);
 });
 
 test('plain records preserve defaults, zeroes and effective command-line values',()=>{
@@ -533,17 +543,31 @@ test('plain records preserve defaults, zeroes and effective command-line values'
   assert.deepEqual(analyze(record),analyze(terms));
   for(const [a,b] of [['8.26','0'],['0','8.26']])
     assert.deepEqual(parse(['--rate',a,'--rate',b]),{rate:Number(b)});
-  assert.deepEqual(parse(['--rate','8.26000000000000001']),{rate:8.26});
+  for(const token of ['8.2600','8.26','8.26000000000000001'])
+    assert.deepEqual(parse(['--rate',token]),{rate:8.26});
+  assert.deepEqual(analyze(parse(['--fabric','ib','--fabric','oc'])),analyze({fabric:'oc'}));
+  for(const i of [0,2,4]){
+    const args=['--rate','7','--rate','8.26'];
+    args.splice(i,0,'--nodes','64');
+    assert.throws(()=>parse(args),/Unknown option/);
+  }
 });
 
 test('command-line parser rejects malformed arguments and inherited flag names',()=>{
-  for(const input of [{},'',['--rate',1],[['--rate'],'1'],['constructor','1'],['toString','1'],['__proto__','1']])
-    assert.throws(()=>parse(input));
+  for(const input of [{},'',null,['--rate',1],[['--rate'],'1'],['constructor','1'],['toString','1'],['__proto__','1']])
+    assert.throws(()=>parse(input),e=>e instanceof Error && !(e instanceof TypeError));
 });
 
 test('invalid CLI options exit without a partial rental report',()=>{
-  for(const args of [['--nodes','64'],['--rate','8.26','--server','610000'],['--fill','0','constructor','1']]){
-    assert.throws(()=>execFileSync(process.execPath,['scripts/rental-cost.js',...args],{stdio:'pipe'}),
-      error=>error.status===1 && error.stdout.length===0 && /Unknown option/.test(error.stderr));
+  const {spawnSync}=require('node:child_process');
+  const run=args=>spawnSync(process.execPath,['scripts/rental-cost.js',...args],{encoding:'utf8'});
+  for(const args of [['--nodes','64'],['--rate','8.26','--server','610000'],['--fill','0','--nodes','64'],
+    ['constructor','1'],['--rate'],['--fill','200']]){
+    const {status,stdout,stderr}=run(args);
+    assert.equal(status,1);
+    assert.equal(stdout,'');
+    assert.match(stderr,/^Error: /);
+    if(args.includes('--nodes'))assert.match(stderr,/--nodes/);
   }
+  assert.equal(run([]).stdout,render(analyze()));
 });
