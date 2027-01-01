@@ -409,3 +409,86 @@ for(const [fabric,nearRate,negative,positive] of [
     }
   });
 }
+
+// #288. These are synthetic precision probes, not a supported minimum fill.
+const smallHours='Above 0 and below 1';
+const smallReceipts='Above $0 and below $0.50';
+const fillTokenError='Check --fill: value is too small to represent';
+const hourlyError='Check --fill: billed hours are too small to calculate hourly costs';
+const decimalFill=(n,digits='1')=>'0.'+'0'.repeat(n-1)+digits;
+
+test('T1–T2 calendar and receipt thresholds use stored values before rounding',()=>{
+  const a=analyze();
+  for(const [value,hours,receipts] of [[0,'0','$0'],[0.49999,smallHours,smallReceipts],[0.5,'1','$1']]){
+    const md=render({...a,receipts:value,calendar:{...a.calendar,billed:value}});
+    assert(md.includes('| Billed | '+hours+' | '+(value?smallHours:'0')+' |'));
+    assert(md.includes('| Total receipts | '+receipts+' |'));
+  }
+});
+
+test('T3 detect signed decimal underflow only on the effective fill',()=>{
+  const tiny=decimalFill(324);
+  for(const token of [tiny,'-'+tiny,'+'+decimalFill(400)]){
+    assert.throws(()=>parse(['--fill','85','--fill',token]),{message:fillTokenError});
+    assert.equal(parse(['--fill',token,'--fill','85']).fill,85);
+  }
+  assert(Object.is(parse(['--fill','-0.000']).fill,-0));
+  assert.throws(()=>parse(['--fill','bad','--fill','85']),/not a number/);
+  assert.deepEqual(parse(['--rate',tiny,'--resale',tiny]),{rate:0,resale:0});
+});
+
+for(const fabric of ['sx','ib','oc']){
+  test('T1 '+fabric+' distinguishes small billed and unbilled hours in each unit',()=>{
+    for(const [fill,label,gpu,server] of [
+      [0,'Billed','0','0'],[-0,'Billed','0','0'],[100,'Unbilled (online minus billed)','0','0'],
+      [0.000001,'Billed',smallHours,smallHours],[0.00001,'Billed','1',smallHours],
+      [99.999999,'Unbilled (online minus billed)',smallHours,smallHours],
+      [99.99999,'Unbilled (online minus billed)','1',smallHours],
+      [85.01,'Billed','5,401,467','675,183']
+    ]){
+      const md=render(analyze({fabric,fill}));
+      assert(md.includes('| '+label+' | '+gpu+' | '+server+' |'),'fill '+fill);
+    }
+  });
+
+  test('T2 '+fabric+' distinguishes small positive receipts from zero price and no sales',()=>{
+    const a=analyze({fabric,fill:0.000001,rate:7});
+    assert(Math.abs(a.calendar.billed-0.0635392)<1e-15);
+    assert(Math.abs(a.receipts-0.363799296)<1e-14);
+    assert(Math.abs(a.avgReceipt-5.725588235294118)<1e-12);
+    const md=render(a);
+    assert(md.includes('| Average receipt weighted by billed GPU-hours | $5.7256 | $45.8047 |'));
+    assert(md.includes('| Total receipts | '+smallReceipts+' |'));
+    for(const [fill,rate,avg] of [[0.000001,0,0],[0,7,null]]){
+      const zero=analyze({fabric,fill,rate});
+      assert.equal(zero.avgReceipt,avg);
+      assert(render(zero).includes('| Total receipts | $0 |'));
+    }
+  });
+
+  test('T4 '+fabric+' rejects ledger underflow, unit overflow and line-only overflow',()=>{
+    for(const [fill,resale] of [[1e-305,0],[1e-306,0],[1e-322,0],[Number.MIN_VALUE,0],[1.2e-305,100]]){
+      assert.throws(()=>analyze({fabric,fill,resale}),{message:hourlyError});
+    }
+  });
+
+  test('T3–T4 '+fabric+' CLI fails without a partial report',()=>{
+    const {spawnSync}=require('node:child_process');
+    for(const [fill,message] of [[decimalFill(324),fillTokenError],[decimalFill(305,'12'),hourlyError]]){
+      const r=spawnSync(process.execPath,['scripts/rental-cost.js','--fabric',fabric,'--fill',fill,'--resale','100'],{encoding:'utf8'});
+      assert.equal(r.status,1);
+      assert.equal(r.stdout,'');
+      assert.equal(r.stderr,'Error: '+message+'\n');
+    }
+  });
+
+  test('T5 '+fabric+' keeps finite extreme volumes and replays them exactly',()=>{
+    for(const [fill,resale] of [[1e-304,0],[1.4e-305,100],[0.000001,0],[-0,0]]){
+      const a=analyze({fabric,fill,resale}),md=render(a);
+      assert.doesNotMatch(md,/NaN|Infinity|∞/);
+      const replay=analyze(parse(replayArgs(replaySection(md),a)));
+      assert.deepEqual(replay,a);
+      assert.equal(render(replay),md);
+    }
+  });
+}

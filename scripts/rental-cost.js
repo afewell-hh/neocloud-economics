@@ -5,7 +5,8 @@ const {book,validateAll}=require('./catalog');
 
 const TOLERANCE=1e-6; // USD, relative to the larger magnitude, for float reconciliation
 const sum=a=>a.reduce((x,y)=>x+y,0);
-const ratio=(a,b)=>b>0?a/b:null; // null means unavailable, never NaN or Infinity
+const ratio=(a,b)=>b>0?a/b:null; // null means unavailable
+const hourlyError='Check --fill: billed hours are too small to calculate hourly costs';
 
 // rate: gross wholesale USD per GPU-hour BEFORE the model's haircut concession (input "reserved").
 // fill: billed % of online capacity hours. resale: % of net server cost recovered at month 36.
@@ -23,6 +24,8 @@ function analyze(options={}){
   const installed=q.gpus*E.hours*months;
   const online=q.gpus*E.hours*onlineMonths;
   const billed=online*p.fill/100;
+  if(p.fill>0 && (![billed,r.billed].every(x=>Number.isFinite(x)&&x>0) || !Number.isFinite(r.unitCost)))
+    throw Error(hourlyError);
   if(Math.abs(billed-r.billed)>TOLERANCE*Math.max(1,billed))throw Error('Billed hours do not reconcile with ledger');
 
   // Cost lines. Operating lines accrue every month from order, including commissioning.
@@ -55,13 +58,25 @@ function analyze(options={}){
     l.perServerHour=l.perGpuHour===null?null:l.perGpuHour*perNode;
   }
   const unitCost=ratio(total,billed); // equals r.unitCost
-  if(billed>0&&!near(unitCost,r.unitCost))throw Error('Unit cost does not reconcile');
 
   const online1=r.rows.find(x=>x.stage==='Wholesale');
   const priceTerm=online1.rate; // scheduled year-1 rate after concession; a receipt only when hours are billed
   const initial=billed>0?priceTerm:null;
   const avg=ratio(r.received,billed);
   const spread=avg===null?null:avg-unitCost;
+  const perServer={
+    initial:initial===null?null:initial*perNode,
+    avg:avg===null?null:avg*perNode,
+    unitCost:unitCost===null?null:unitCost*perNode,
+    spread:spread===null?null:spread*perNode
+  };
+  if(billed>0){
+    // A resale credit can keep net cost finite even when individual lines overflow.
+    const hourly=[initial,avg,unitCost,spread,...Object.values(perServer),
+      ...lines.flatMap(l=>[l.perGpuHour,l.perServerHour])];
+    if(!hourly.every(Number.isFinite))throw Error(hourlyError);
+    if(!near(unitCost,r.unitCost))throw Error('Unit cost does not reconcile');
+  }
   return {
     fabric,name:E.fabrics[fabric].name,version:book.version,perNode,gpus:q.gpus,months,delay,
     inputs:{rate:p.reserved,haircut:p.haircut,fill:p.fill,decay:p.decay,resale:p.resale},
@@ -70,14 +85,18 @@ function analyze(options={}){
     calendar:{installed,online,billed,unbilled:online-billed,commissioningHours:installed-online},
     receipts:r.received,tco:total,lines,unitCost,
     avgReceipt:avg,spread,spreadTotal:r.received-total,
-    perServer:{initial:initial===null?null:initial*perNode,avg:avg===null?null:avg*perNode,unitCost:unitCost===null?null:unitCost*perNode,spread:spread===null?null:spread*perNode}
+    perServer
   };
 }
 
 const NA='n/a';
 const usd=(x,d=0)=>x===null?NA:(x<0?'−':'')+'$'+Math.abs(x).toLocaleString('en-US',{minimumFractionDigits:d,maximumFractionDigits:d});
 const pct=x=>x===null?NA:(x*100).toFixed(1)+'%';
-const num=x=>Math.round(x).toLocaleString('en-US');
+function hoursLabel(x){
+  if(x===0)return '0';
+  if(x>0&&x<0.5)return 'Above 0 and below 1';
+  return Math.round(x).toLocaleString('en-US');
+}
 
 // The CLI accepts plain decimals only. In the 0–100 input range only tiny
 // values need their exponent expanded. Preserve every digit and signed zero.
@@ -130,7 +149,8 @@ function render(a){
   out.push('');
   out.push('| '+a.months+'-month totals | USD |');
   out.push('|---|---:|');
-  out.push('| Total receipts | '+usd(a.receipts)+' |');
+  const receipts=a.receipts>0&&a.receipts<0.5?'Above $0 and below $0.50':usd(a.receipts);
+  out.push('| Total receipts | '+receipts+' |');
   out.push('| Net TCO | '+usd(a.tco)+' |');
   out.push('| Total spread before financing | '+totalSpreadLabel(a.spreadTotal)+' |');
   out.push('');
@@ -140,7 +160,7 @@ function render(a){
   out.push('| Hours | GPU-hours | Server-hour equivalent |');
   out.push('|---|---:|---:|');
   for(const [n,v] of [['Installed (36 months from order)',c.installed],['Online ('+(a.months-a.delay)+' months after '+a.delay+'-month commissioning)',c.online],['Billed',c.billed],['Unbilled (online minus billed)',c.unbilled]])
-    out.push('| '+n+' | '+num(v)+' | '+num(v/a.perNode)+' |');
+    out.push('| '+n+' | '+hoursLabel(v)+' | '+hoursLabel(v/a.perNode)+' |');
   out.push('');
   out.push('Unbilled hours are online hours that were not billed. A billed reservation can sit idle, so neither physical GPU use nor billed idle time is known. Fill is only a load proxy: the model uses it to scale electricity (idle share of power plus the remainder scaled by fill), not as measured utilization.');
   out.push('');
@@ -169,6 +189,7 @@ function render(a){
 const flags={'--fabric':'fabric','--rate':'rate','--fill':'fill','--resale':'resale'};
 function parse(argv){
   const o={};
+  let fillToken;
   for(let k=0;k<argv.length;k+=2){
     const key=flags[argv[k]];
     if(!key)throw Error('Unknown option '+argv[k]);
@@ -178,8 +199,11 @@ function parse(argv){
     else{
       if(!/^[+-]?(\d+\.?\d*|\.\d+)$/.test(v.trim()))throw Error('Check '+argv[k]+': not a number');
       o[key]=Number(v);
+      if(key==='fill')fillToken=v;
     }
   }
+  // Only the last fill applies. Preserve literal signed zero for replay.
+  if(o.fill===0&&/[1-9]/.test(fillToken))throw Error('Check --fill: value is too small to represent');
   return o;
 }
 
