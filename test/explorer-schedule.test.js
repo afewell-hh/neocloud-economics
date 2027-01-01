@@ -276,13 +276,29 @@ test('S1-10 and S1-11 negative controls detect corrupt fixtures independently of
   detects('empty', o => o.billedGpuHours++, /billing/);
 });
 
+// Cloning drops symbol and non-enumerable properties. Check own keys in the
+// original realm first, including nested arrays, independent of key order.
+function checkKeys(actual, expected) {
+  if (expected === null || typeof expected !== 'object') return;
+  const keys = Reflect.ownKeys(expected);
+  assert.deepEqual(new Set(Reflect.ownKeys(actual)), new Set(keys));
+  for (const key of keys) checkKeys(actual[key], expected[key]);
+}
+
+function checkResult(actual, expected, message) {
+  checkKeys(actual, expected);
+  const value = structuredClone(actual);
+  assert.deepEqual(value, expected, message);
+  if (expected.offers) reconcile(value);
+}
+
 // Run the real CommonJS source in a fresh realm. Trap even caught attempts,
 // including at module load. No storage, model, timer or network is supplied.
 function isolatedReceiver(filename) {
   const source = fs.readFileSync(filename, 'utf8');
   assert.doesNotMatch(source, /\bimport\s*\(/, 'dynamic import');
   const attempts = [];
-  const context = vm.createContext({}, {codeGeneration: {strings: false, wasm: false}});
+  const context = vm.createContext({structuredClone}, {codeGeneration: {strings: false, wasm: false}});
   for (const name of ['require', 'process', 'fetch', 'console', 'localStorage', 'sessionStorage',
     'indexedDB', 'WebSocket', 'XMLHttpRequest', 'setTimeout', 'setInterval', 'setImmediate']) {
     const forbidden = () => {
@@ -311,9 +327,7 @@ function isolatedReceiver(filename) {
     assert.deepEqual(structuredClone(input), before, 'request changed');
     // Normalize realm prototypes for strict comparison, retaining undefined
     // properties and numeric types. Never stringify receiver output.
-    const value = structuredClone(result);
-    assert.deepEqual(value, expected, expression);
-    if (expected.offers) reconcile(value);
+    checkResult(result, expected, expression);
     return result;
   };
 }
@@ -354,7 +368,7 @@ test('S1-01 through S1-12 require the actual isolated schedule receiver', async 
         Reflect.set(offer.ledger[0].fabrics[0], 'free', 999);
         if (offer.orders.length) Reflect.set(offer.orders[0], 'status', 'edited');
       }
-      assert.deepEqual(structuredClone(again), fixture);
+      checkResult(again, fixture);
       check(request(fixture.caseId), fixture);
     });
   }
@@ -362,7 +376,8 @@ test('S1-01 through S1-12 require the actual isolated schedule receiver', async 
   await t.test('S1-08 deadline → late → deadline preserves earlier results', () => {
     const first = check('({caseId:"deadline", version:"S1"})', pairs[0]);
     check(request('late'), pairs[1]);
+    checkResult(first, pairs[0]);
     check(request('deadline'), pairs[0]);
-    assert.deepEqual(structuredClone(first), pairs[0]);
+    checkResult(first, pairs[0]);
   });
 });
