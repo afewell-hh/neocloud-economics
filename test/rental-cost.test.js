@@ -506,3 +506,44 @@ test('billed spread warning applies whether project NPV is positive or negative'
     assert(!render(analyze({fabric,fill:0})).includes(warning));
   }
 });
+
+test('unsupported report options never silently return a reference fleet',()=>{
+  for(const [key,value] of Object.entries({nodes:31,months:48,perNode:4,platform:'other',server:610000,reserved:7,extra:undefined})){
+    for(const valid of [{},{rate:8.26},{fill:0}]){
+      assert.throws(()=>analyze({...valid,[key]:value}),new RegExp(key));
+    }
+  }
+  assert.throws(()=>analyze(Object.defineProperty({},'nodes',{value:64})),/nodes/);
+  assert.throws(()=>analyze({[Symbol('profile')]:true}));
+});
+
+test('report options must be plain data and fabric must be a string',()=>{
+  for(const invalid of [null,0,false,'sx',[],new Map(),Object.create({rate:8}),{fabric:['sx']},{fabric:null}])
+    assert.throws(()=>analyze(invalid));
+  let reads=0;
+  assert.throws(()=>analyze({get rate(){reads++;return 8;}}));
+  assert.equal(reads,0);
+});
+
+test('plain records preserve defaults, zeroes and effective command-line values',()=>{
+  const empty={fabric:undefined,rate:undefined,fill:undefined,resale:undefined};
+  assert.deepEqual(analyze(Object.freeze(empty)),analyze());
+  const terms={fabric:'ib',rate:0,fill:0,resale:0};
+  const record=Object.freeze(Object.assign(Object.create(null),terms));
+  assert.deepEqual(analyze(record),analyze(terms));
+  for(const [a,b] of [['8.26','0'],['0','8.26']])
+    assert.deepEqual(parse(['--rate',a,'--rate',b]),{rate:Number(b)});
+  assert.deepEqual(parse(['--rate','8.26000000000000001']),{rate:8.26});
+});
+
+test('command-line parser rejects malformed arguments and inherited flag names',()=>{
+  for(const input of [{},'',['--rate',1],[['--rate'],'1'],['constructor','1'],['toString','1'],['__proto__','1']])
+    assert.throws(()=>parse(input));
+});
+
+test('invalid CLI options exit without a partial rental report',()=>{
+  for(const args of [['--nodes','64'],['--rate','8.26','--server','610000'],['--fill','0','constructor','1']]){
+    assert.throws(()=>execFileSync(process.execPath,['scripts/rental-cost.js',...args],{stdio:'pipe'}),
+      error=>error.status===1 && error.stdout.length===0 && /Unknown option/.test(error.stderr));
+  }
+});
