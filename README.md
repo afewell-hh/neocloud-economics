@@ -18,7 +18,13 @@ node scripts/build.js
 node scripts/impact.js
 ```
 
-To compare a wholesale rate with each cost per billed hour, run `node scripts/rental-cost.js --fabric sx --rate 6 --fill 60` from the repository root. It prints a read-only Markdown report. `--fabric` takes `sx` (default), `ib` or `oc`. `--rate` is USD per GPU-hour before concessions. `--fill` and optional `--resale` are percentages.
+To compare wholesale receipts with costs, run `node scripts/rental-cost.js --fabric sx --rate 8 --fill 85` from the repository root. It prints a read-only Markdown report. `--fabric` takes `sx` (default), `ib` or `oc`. `--fill` is the percentage of online GPU-hours billed. Optional `--resale` is the percentage of net server cost recovered at the end of the forecast.
+
+Use the **gross wholesale rate** in USD per billed GPU-hour for `--rate`. In this example, the catalog's 10% concession reduces $8.00 to $7.20 at launch. Entering $7.20 would apply the concession again and give $6.48.
+
+Only `--fabric`, `--rate`, `--fill` and `--resale` can change in this report. Check that the remaining catalog assumptions, including the concession and annual repricing, match your simulation. To model a net quote directly in the simulator, set the wholesale concession to 0%. Look for **Wholesale channel discount** or **Wholesale concession** under Revenue.
+
+The launch rate covers the first 12 operating months. The report divides total receipts by billed GPU-hours to show the average across all operating months, including later price changes. At zero fill the report shows the scheduled rate and marks the average as unavailable.
 
 To ask when the same fleet should stay wholesale, license a managed service or build one, run `node scripts/service-choice.js --fabric sx --rate 9 --fill 75`. It is read-only and defaults to Spectrum-X with the decision at the close of the first selling month. `--rate` is the managed base USD per billed GPU-hour before operating-age decay and `--fill` is the managed share billed, in percent. The report shows each path's launch month, fees, project NPV and incremental NPV, and the rate or fill at which a managed path matches wholesale or reaches zero project NPV. It is a comparison, not an investment recommendation.
 

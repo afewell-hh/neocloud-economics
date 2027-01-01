@@ -64,6 +64,26 @@ test('zero fill gives unavailable rates, not NaN or Infinity',()=>{
   assert.doesNotMatch(md,/NaN|Infinity/);
 });
 
+test('report separates gross input, net launch terms and the billed-hour average',()=>{
+  const md=render(analyze({rate:8,fill:85}));
+  assert(md.includes('Gross wholesale rate (`--rate`): **$8.0000 per billed GPU-hour, before concessions**'));
+  assert(md.includes('Catalog wholesale concession: **10%**'));
+  assert.match(md,/cannot override the concession/i);
+  assert.match(md,/do not enter a net rate/i);
+  assert(md.includes('Net wholesale rate at launch (first 12 operating months): **$7.2000 per billed GPU-hour**'));
+  assert(md.includes('| Measure | Per billed GPU-hour | Per billed server-hour equivalent |'));
+  assert(md.includes('| Initial realized receipt (first 12 operating months) | $7.2000 | $57.6000 |'));
+  assert(md.includes('| Average receipt weighted by billed GPU-hours | $6.5435 | $52.3482 |'));
+  assert.match(md,/36-month forecast includes 2 commissioning months and 34 operating months/);
+});
+
+test('billed hours at zero price still have measurable receipts',()=>{
+  const md=render(analyze({rate:0,fill:85}));
+  assert(md.includes('| Initial realized receipt (first 12 operating months) | $0.0000 | $0.0000 |'));
+  assert(md.includes('| Average receipt weighted by billed GPU-hours | $0.0000 | $0.0000 |'));
+  assert.doesNotMatch(md,/price term only|no hours are billed/i);
+});
+
 test('zero billed volume keeps the quoted input as a price term and shows no realized receipt',()=>{
   for(const [opts,quoted,term] of [[{fill:0},'$7.0000','$6.3000'],[{fill:0,rate:5},'$5.0000','$4.5000']]){
     const a=analyze(opts);
@@ -73,16 +93,17 @@ test('zero billed volume keeps the quoted input as a price term and shows no rea
     assert.equal(a.avgReceipt,null);assert.equal(a.perServer.avg,null);
     assert.equal(a.spread,null);assert.equal(a.perServer.spread,null);
     const md=render(a);
-    assert(md.includes('Entered wholesale rate: **'+quoted+' per GPU-hour, before concessions**'),md);
-    assert(md.includes('scheduled year-1 rate is **'+term+'** (a price term only: no hours are billed, so nothing is realized)'),md);
-    assert.doesNotMatch(md,/initial realized rate is/);
-    for(const label of ['Initial realized receipt (year 1)','Volume-weighted average receipt (36 months)','Net TCO unit cost','Spread: average receipt − unit cost'])
+    assert(md.includes('Gross wholesale rate (`--rate`): **'+quoted+' per billed GPU-hour, before concessions**'));
+    assert(md.includes('Net wholesale rate at launch (first 12 operating months): **'+term+' per billed GPU-hour**'));
+    assert.match(md,/price term only\. No hours are billed, so no receipt is realized/i);
+    assert.doesNotMatch(md,/initial realized rate is/i);
+    for(const label of ['Initial realized receipt (first 12 operating months)','Average receipt weighted by billed GPU-hours','Net TCO unit cost','Spread: average receipt − unit cost'])
       assert(md.includes('| '+label+' | n/a | n/a |'),label);
     assert.doesNotMatch(md,/NaN|Infinity|undefined/);
   }
   const billed=analyze();
   assert.equal(billed.initialRate,billed.priceTerm);
-  assert.match(render(billed),/initial realized rate is \*\*\$6\.3000\*\*/);
+  assert(render(billed).includes('| Initial realized receipt (first 12 operating months) | $6.3000 | $50.4000 |'));
 });
 
 test('all three fabrics reconcile and differ',()=>{
