@@ -87,6 +87,10 @@ function replayDecimal(value){
   return places?'0.'+'0'.repeat(Number(places)-1)+digits.replace('.',''):digits;
 }
 
+function unitSpreadLabel(value){
+  const label=usd(value,4);
+  return label==='−$0.0000'?'$0.0000':label;
+}
 function totalSpreadLabel(value){
   const magnitude=Math.abs(value);
   if(magnitude===0||magnitude>=0.5)return usd(value);
@@ -116,8 +120,12 @@ function render(a){
   out.push('| Initial realized receipt (first 12 operating months) | '+usd(a.initialRate,4)+' | '+usd(s.initial,4)+' |');
   out.push('| Average receipt weighted by billed GPU-hours | '+usd(a.avgReceipt,4)+' | '+usd(s.avg,4)+' |');
   out.push('| Net TCO unit cost | '+usd(a.unitCost,4)+' | '+usd(s.unitCost,4)+' |');
-  out.push('| Spread: average receipt − unit cost | '+usd(a.spread,4)+' | '+usd(s.spread,4)+' |');
+  out.push('| Spread: average receipt − unit cost | '+unitSpreadLabel(a.spread)+' | '+unitSpreadLabel(s.spread)+' |');
   out.push('');
+  if(a.avgReceipt!==null){
+    out.push('The model subtracts unit cost from average receipt before rounding each figure. A spread of $0.0000 per hour can hide a small positive or negative difference. Check the total spread below.');
+    out.push('');
+  }
   out.push('The spread is pre-financing and undiscounted: it excludes interest, principal, taxes and the time value of money. It is not a profitability or investment claim. A server-hour equivalent is eight GPU-hours, a unit conversion that does not imply how the hours were sold.'+(a.avgReceipt===null?' With no billed hours, per-hour receipts, costs and spread are unavailable.':''));
   out.push('');
   out.push('| '+a.months+'-month totals | USD |');
@@ -142,7 +150,7 @@ function render(a){
   for(const l of a.lines)out.push('| '+[l.name,usd(l.usd),pct(l.share),usd(l.perGpuHour,4),usd(l.perServerHour,4)].join(' | ')+' |');
   out.push('| **Net TCO** | **'+usd(a.tco)+'** | **'+pct(a.tco>0?1:null)+'** | **'+usd(a.unitCost,4)+'** | **'+usd(s.unitCost,4)+'** |');
   out.push('');
-  out.push('Resale is a negative credit. Lines sum to the model TCO and the operating lines to the ledger total. Depreciation, interest and principal are excluded, so no cost is counted twice. Operating lines accrue from order, including commissioning.');
+  out.push('Before rounding, the cost lines sum to net TCO and the operating lines sum to the ledger total. The resale credit reduces net TCO once. Rounding each line separately can make displayed dollar amounts, percentages and per-hour costs add up to a different figure. Depreciation, interest and principal are excluded, so no cost is counted twice. Operating lines accrue from order, including commissioning.');
   out.push('');
   out.push('### Reproduce this scenario');
   out.push('');

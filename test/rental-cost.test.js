@@ -333,3 +333,79 @@ test('totals heading reads the forecast duration from the report',()=>{
   const a=analyze({rate:7.01,fill:85});
   checkTotals({...a,months:24},'$30,967,116','$36,350,765','−$5,383,650');
 });
+
+// #290. Read the printed columns independently of the report formatters.
+function spreadRow(md){
+  return md.split('\n').find(line=>line.startsWith('| Spread: average receipt − unit cost |'));
+}
+const unitNote='The model subtracts unit cost from average receipt before rounding each figure. A spread of $0.0000 per hour can hide a small positive or negative difference. Check the total spread below.';
+const costNote='Before rounding, the cost lines sum to net TCO and the operating lines sum to the ledger total. The resale credit reduces net TCO once. Rounding each line separately can make displayed dollar amounts, percentages and per-hour costs add up to a different figure.';
+
+test('T1 each stored spread loses its minus only when its own display rounds to zero',()=>{
+  const a=analyze();
+  const pairs=[[0,'$0.0000'],[-0,'$0.0000'],[null,'n/a']];
+  for(const sign of [-1,1]){
+    const visible=sign<0?'−$0.0001':'$0.0001';
+    pairs.push([sign*0.00004999,'$0.0000'],[sign*0.00005,visible],[sign*0.00005001,visible]);
+  }
+  for(const [gpu,g] of pairs)for(const [server,s] of pairs){
+    const md=render({...a,spread:gpu,perServer:{...a.perServer,spread:server}});
+    assert.equal(spreadRow(md),'| Spread: average receipt − unit cost | '+g+' | '+s+' |');
+  }
+});
+
+test('T1 a zero GPU-hour spread can accompany a visible server-hour loss',()=>{
+  const md=render(analyze({rate:8.22868}));
+  assert.equal(spreadRow(md),'| Spread: average receipt − unit cost | $0.0000 | −$0.0001 |');
+  assert(md.includes('| Total spread before financing | −$54 |'));
+  const tiny=render(analyze({rate:8.2286922}));
+  assert.equal(spreadRow(tiny),'| Spread: average receipt − unit cost | $0.0000 | $0.0000 |');
+  assert(tiny.includes('| Total spread before financing | Less than $0.50 below zero |'));
+});
+
+test('T2 zero price still has a spread, zero volume does not',()=>{
+  const md=render(analyze({rate:0}));
+  assert(md.includes(spreadRow(md)+'\n\n'+unitNote+'\n\nThe spread is pre-financing'));
+  assert.equal(md.split(unitNote).length,2);
+  assert(!render(analyze({fill:0})).includes(unitNote));
+});
+
+test('T3 independent rounding preserves cost components and the signed resale credit',()=>{
+  for(const resale of [0,1.000003]){
+    const md=render(analyze({rate:7.02,resale}));
+    const table=md.split('### Cost lines\n')[1].split('\n\n')[0].split('\n');
+    const lines=table.slice(2,-1);
+    assert.equal(lines.length,14);
+    const printedSum=i=>sum(lines.map(row=>Number(row.split('|')[i].replace(/[,$% ]/g,'').replace('−','-'))));
+    if(resale){
+      assert.equal(lines.at(-1),'| Resale credit | −$192,001 | -0.5% | −$0.0356 | −$0.2844 |');
+      assert.equal(printedSum(2),36158764);
+      assert(table.at(-1).includes('**$36,158,765**'));
+    }else{
+      assert.equal(printedSum(3).toFixed(1),'100.1');
+      assert.equal(printedSum(4).toFixed(4),'6.7307');
+      assert.equal(printedSum(5).toFixed(4),'53.8448');
+      assert.equal(table.at(-1),'| **Net TCO** | **$36,350,765** | **100.0%** | **$6.7306** | **$53.8447** |');
+      assert(md.includes('| Total spread before financing | −$5,339,474 |'));
+    }
+    assert(md.includes(table.at(-1)+'\n\n'+costNote+' Depreciation, interest and principal are excluded'));
+  }
+});
+
+for(const [fabric,nearRate,negative,positive] of [
+  ['sx',8.2286922,'−$0.9886 | −$7.9091','$0.6309 | $5.0471'],
+  ['ib',8.2044141,'−$0.9688 | −$7.7502','$0.6507 | $5.2059'],
+  ['oc',8.0722258,'−$0.8607 | −$6.8853','$0.7589 | $6.0709']
+]){
+  test('T4 '+fabric+' keeps both spread units and explains rounded values',()=>{
+    for(const [rate,fill,cells] of [[7.02,85,negative],[9,85,positive],[7.02,0,'n/a | n/a'],
+      [nearRate,85,'$0.0000 | $0.0000'],[nearRate+0.0000001,85,'$0.0000 | $0.0000']]){
+      const a=analyze({fabric,rate,fill}),md=render(a);
+      if(rate===nearRate)assert(a.spread<0);
+      if(rate===nearRate+0.0000001)assert(a.spread>0);
+      assert.equal(spreadRow(md),'| Spread: average receipt − unit cost | '+cells+' |');
+      assert.equal(md.includes(unitNote),fill>0);
+      assert(md.includes(costNote));
+    }
+  });
+}
