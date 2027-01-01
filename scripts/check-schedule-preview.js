@@ -48,13 +48,13 @@ async function run(url, child) {
     if (exceptionDetails) throw new Error(result.description || exceptionDetails.text);
     return result.value;
   };
-  async function press(id, key, code) {
+  async function press(id, key, code, expectedFocus = id) {
     await evaluate('document.getElementById("' + id + '").focus()');
     for (const type of ['keyDown', 'keyUp']) {
       await call('Input.dispatchKeyEvent', {type, key, code: key === ' ' ? 'Space' : key,
         windowsVirtualKeyCode: code, text: type === 'keyDown' ? ({Enter:'\r',' ':' '})[key] : undefined});
     }
-    assert.equal(await evaluate('document.activeElement.id'), id, 'focus after ' + key);
+    assert.equal(await evaluate('document.activeElement.id'), expectedFocus, 'focus after ' + key);
   }
   await call('Page.enable');
   await call('Page.addScriptToEvaluateOnNewDocument', {source: '(' + instrument + ')()'});
@@ -73,6 +73,12 @@ async function run(url, child) {
   assert.equal(initial.id, 'deadline');
   assert.equal(initial.hour, 1);
   assert.ok(initial.jump, 'link to Schedule comparison');
+
+  await call('Emulation.setDeviceMetricsOverride', {width:320, height:640, deviceScaleFactor:1, mobile:false});
+  await press('jump', 'Enter', 13, 'comparison');
+  assert.deepEqual((await read()).calls, calls);
+  await evaluate('(' + checkJumpFocus + ')()');
+  await call('Emulation.clearDeviceMetricsOverride');
 
   for (const [index, [id, label, hours]] of scenarios.entries()) {
     // Chrome on macOS opens a popup on ArrowDown. Native type-ahead works
@@ -194,6 +200,19 @@ function checkEvent({events, hour}, {offers}) {
 }
 
 // The following probes execute in the page. Keep the built HTML unchanged.
+function checkJumpFocus() {
+  const heading = document.activeElement;
+  if (innerWidth !== 320 || !heading.matches('h2#comparison:focus-visible')) throw new Error('Jump focus at 320px');
+  const style = getComputedStyle(heading);
+  const width = parseFloat(style.outlineWidth);
+  if (!(width > 0) || style.outlineColor === 'rgba(0, 0, 0, 0)') throw new Error('Missing heading outline');
+  const extent = width + parseFloat(style.outlineOffset);
+  const {top, left, bottom, right} = heading.getBoundingClientRect();
+  const clearance = Math.min(top, left, document.documentElement.clientHeight - bottom,
+    document.documentElement.clientWidth - right);
+  if (!(clearance >= extent)) throw new Error('Jump outline needs ' + extent + 'px, available ' + clearance + 'px');
+}
+
 function instrument() {
   const probe = window.probe = {calls: [], forbidden: []};
   for (const name of ['localStorage','sessionStorage','indexedDB','fetch','WebSocket','XMLHttpRequest','open']) {
