@@ -75,6 +75,9 @@ function contractThreshold(engine,book,fabric,point,axis){
 
 if(typeof module!=='undefined')module.exports={stressGrid,stressThreshold,contractCase,contractGrid,contractThreshold};
 
+const billedShare=fill=>fill+'% of online GPU-hours billed';
+const netLaunchRate=rate=>usd(rate,2)+' net launch rate per billed GPU-hour';
+
 function stressCheck(point){
  return point.feasible?'Cash and IT capacity pass':'Cash or IT capacity shortfall';
 }
@@ -121,7 +124,7 @@ function showStress(contracts=false,carry={}){
  <label>Rent / node-month<select name="rent">${options(contractAxes.rent,v=>usd(v))}</select></label>
  <label>Reserved use<select name="used">${options(contractAxes.used,v=>v+' h / node')}</select></label>`:'';
  const intro=contracts?'Compare 30 illustrative splits and prices at the selected costs. Demand shows the nodes requested each hour in the first and second halves of the month. Counts do not predict likelihood.':
-   'Which rental rates cover costs and earn the target return? Explore 750 illustrative combinations per network. Counts depend on the prices and utilization tested here. They don’t predict likelihood.';
+   'Which rental rates cover costs and earn the target return? Explore 750 illustrative combinations per network. Counts depend on the prices and billed shares tested here. They don’t predict likelihood.';
  const method=contracts?fold('How to read the contract comparison',`<p>Six allocations × five hourly prices at one hardware and power price. Each row assumes enough monthly buyers. For the two 365-hour periods, hourly customers request either 32 then eight nodes or a steady twenty. Unfilled orders expire. Reserved nodes stay exclusive even when idle.</p>
  <p>Use the <a href="#sim-portfolio">36-month rental simulator</a> assumptions with no outage. Collect monthly rent upfront and hourly sales at close. Both prices fall 10% every twelve operating months. Model full load on assigned GPUs and idle power elsewhere. Pay $1 per allocated GPU-hour plus $67,000 monthly support during operations, in addition to fleet costs and electricity.</p>
  <p>Discount unlevered cash at 12% effective annual. Thresholds use whole monthly dollars or hourly cents. A $0 threshold means the other product already covers the hurdle. Costs continue through funding gaps. Rejected requests are potential demand. Your scenario stays unchanged.</p>`):null;
@@ -138,13 +141,13 @@ function showStress(contracts=false,carry={}){
  ${extra}<button type="button" class="alt">Reset reference</button></form>
  <div id="stressTotals" class="stats"></div>
  <div class="stress-layout"><section class="card"><h2 id="stressTitle"></h2>
- <p class="sub">Each row uses the same percentage for billed hours and power above idle. Each column sets net launch rent per billed GPU-hour. A monthly average can hide peak demand and idle reservations.</p>
+ <p class="sub">Rows show the share of online GPU-hours billed (fill). The model uses this share to estimate power above idle. Columns show the net launch rate per billed GPU-hour. A monthly average can hide peak demand and idle reservations.</p>
  <p class="sub">Choose a cell for details, or use arrow keys and Enter.</p>
  <table id="stressMap" role="grid" aria-labelledby="stressTitle"></table>
  <small>Green indicates zero or above. Orange indicates a loss or deficit. Striped cells with ! flag insufficient cash or reserved IT capacity. Values are rounded.</small></section>
  <section id="stressDetail" class="card"></section><span id="stressStatus" role="status"></span></div>
- ${method??fold('How to read the stress test',`<p>Each network has 6 utilization levels × 5 rents × 5 server prices × 5 power prices. The map shows 30 of those cases. Profit and NPV counts include cases that fail the cash or IT capacity check. The final count requires passing both checks and nonnegative project NPV.</p>
- <p>We use the <a href="#method">catalog model</a> with 32 servers, 256 GPUs, 730 hours per month and $25M equity. Rent starts in month 3 and falls 10% every 12 operating months. Utilization affects billing and electricity. Net prices already include concessions. Freight is separate. Annual parts cost is 1.5% of the net fleet price.</p>
+ ${method??fold('How to read the stress test',`<p>Each network has 6 billed shares × 5 launch rates × 5 server prices × 5 power prices. The map shows 30 of those cases. Profit and NPV counts include cases that fail the cash or IT capacity check. The final count requires passing both checks and nonnegative project NPV.</p>
+ <p>We use the <a href="#method">catalog model</a> with 32 servers, 256 GPUs, 730 hours per month and $25M equity. Rent starts in month 3 and falls 10% every 12 operating months. Net prices already include concessions. Freight is separate. Annual parts cost is 1.5% of the net fleet price.</p>
  <p>Project net present value (NPV) discounts month-end operating flows at 12% effective annual and deducts initial capital. No debt or resale. Minimum cash includes the order and each month-end. A shortfall assumes operations continue for comparison. These scenarios use illustrative inputs and leave your simulation unchanged.</p>`)}`;
  const form=root.querySelector('#stressFilters'), map=root.querySelector('#stressMap');
  if(contracts){
@@ -179,7 +182,7 @@ function showStress(contracts=false,carry={}){
   }
   const slice=grid.filter(c=>c.server===Number(server)&&c.energy===Number(energy));
   root.querySelector('#stressTitle').textContent=metrics[metric]+' · USD millions';
-  map.innerHTML='<thead><tr><th scope="col">'+(contracts?'Nodes':'Use')+'</th>'+rates.map(r=>`<th scope="col">${usd(r,contracts?0:2)}</th>`).join('')+'</tr></thead>';
+  map.innerHTML='<thead><tr><th scope="col">'+(contracts?'Nodes':'Fill')+'</th>'+rates.map(r=>`<th scope="col">${usd(r,contracts?0:2)}</th>`).join('')+'</tr></thead>';
   const body=map.createTBody();
   let line;
   for(const point of slice){
@@ -191,7 +194,9 @@ function showStress(contracts=false,carry={}){
    const cell=document.createElement('button'), value=point[metric];
    cell.className=tone(value)+(point.feasible?'':' shortfall');
    cell.textContent=(value<0?'−':'')+fmt(Math.abs(value)/1e6,1);
-   cell.setAttribute('aria-label',`${rowValue}${contracts?' monthly nodes':'% utilization'}, ${usd(point.rate,2)} per GPU-hour, ${metrics[metric]} ${usd(value)}, ${stressCheck(point)}`);
+   const terms=contracts?`${rowValue} monthly nodes, ${usd(point.rate,2)} per GPU-hour`:
+     billedShare(rowValue)+', '+netLaunchRate(point.rate);
+   cell.setAttribute('aria-label',`${terms}, ${metrics[metric]} ${usd(value)}, ${stressCheck(point)}`);
    cell.setAttribute('aria-pressed','false');
    cell.onclick=()=>select(point,cell);
    cell.tabIndex=-1;
@@ -214,14 +219,17 @@ function showStress(contracts=false,carry={}){
     return v===null?'Above model range':usd(v,2);
    };
    root.querySelector('#stressDetail').innerHTML=`<div class="label">Selected case · ${E.fabrics[fabric].name}</div>
-   <h2>${selectedRow}% at ${usd(rate,2)} / GPU-hour</h2>
+   <h2>${netLaunchRate(rate)}</h2>
+   <div>${billedShare(selectedRow)}</div>
    <small>${usd(point.server)} per server · ${usd(point.energy,4)} / kWh</small>
    <p class="${point.feasible?'up':'down'}">${stressCheck(point)} · ${point.npv>=0?'Clears':'Below'} 12% hurdle</p>
    ${Object.entries(metrics).map(([k,label])=>row(label,usd(point[k]),tone(point[k]))).join('')}
    ${row('Ending cash',usd(point.cash),tone(point.cash))}
-   <h3>Minimum launch rent</h3><small>Per GPU-hour at these costs and utilization, before checking funding.</small>
+   <h3>Minimum net launch rate per billed GPU-hour</h3>
+   <small>These thresholds hold costs and fill fixed. Check funding separately.</small>
    ${row('Break even before tax',threshold('profit'))}
-   ${row('Meet the 12% hurdle',threshold('npv'))}`;
+   ${row('Meet the 12% hurdle',threshold('npv'))}
+   <small>These rates already include any concession. To test a rate in the <a href="#sim">simulator</a>, match the network, costs and billed share, enter the rate and set the wholesale concession to 0%. The rental report cannot override its catalog concession and requires a gross rate.</small>`;
   }
  }
  map.onkeydown=e=>{
