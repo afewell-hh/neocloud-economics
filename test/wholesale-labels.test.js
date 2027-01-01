@@ -257,6 +257,30 @@ function checkMonth(s,m,expected,kind='wholesale'){
   }
 }
 
+for(const [delay,launch] of [[0,1],[2,3],[5,6]]){
+  test('month '+launch+' marks wholesale availability even without payment',()=>{
+    for(const [terms,expected] of [
+      [{},[158848,7.2,1143705.60]],
+      [{fill:0},[0,7.2,0]],
+      [{reserved:0},[158848,0,0]],
+      [{haircut:100},[158848,0,0]]
+    ]){
+      const s=simulator({budget:50000000,sxDelay:delay,reserved:8,...terms});
+      for(let m=0;m<=delay;m++){
+        s.run("Object.assign(state,{f:'sx',m:"+m+"})");
+        const html=s.page(),head=html.split('<div class="stats">')[0];
+        assert(plain(head).includes('Wholesale rentals can begin in month '+launch+'.'));
+        assert.doesNotMatch(head,/rental revenue starts/i);
+        assert.equal(head.includes('Facility and staffing costs accrue'),delay>0);
+        assert.match(html,new RegExp('data-do="advance:'+(launch-m)+'"[^>]*>View first rental month'));
+      }
+      checkMonth(s,launch,expected);
+      assert.match(s.page(),/<h1>First rental month<\/h1>/);
+      assert.doesNotMatch(s.page(),/Wholesale rentals can begin/);
+    }
+  });
+}
+
 for(const [name,inputs,expected] of [
   ['sub-cent price',{reserved:8.26},[158848,7.434,1180876.032]],
   ['no concession',{reserved:8.26,haircut:0},[158848,8.26,1312084.48]],
