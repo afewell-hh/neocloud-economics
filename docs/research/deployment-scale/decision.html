@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>NeoCloud Economics | The value of a managed service</title>
+<style>
+:root{--ink:#132e34;--muted:#50666a;--light:#d5ded9;--teal:#006557;--rust:#9d3b17;--bg:#f4f5ef}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}main,header{margin:auto;max-width:1160px;padding:18px 28px}header,.line,.control,nav{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px}header{border-bottom:1px solid #a3b5b0}header b{font-size:19px}header b:before{content:"";display:inline-block;width:11px;height:11px;border:4px solid var(--teal);vertical-align:-2px;margin-right:9px}
+section,details{background:white;border:1px solid var(--light);padding:20px 24px;border-radius:10px;margin:15px 0}h1,h2,h3,p{margin:0 0 8px}h1{font:normal clamp(32px,4vw,52px)/1.14 Georgia;letter-spacing:-.03em}h2{font:normal 29px Georgia}h3{font-size:17px}small,.meta{color:var(--muted);font-size:14px}.tag{font:600 12px/1.5 ui-monospace,monospace;color:var(--teal);letter-spacing:1.15px;text-transform:uppercase;margin:7px 0}
+button,input,select{font:inherit;color:inherit;accent-color:var(--teal)}button,select,input[type=search]{background:white;border:1px solid #bbc9c5;border-radius:6px;padding:7px 12px;max-width:100%}button,summary,select{cursor:pointer}button:hover,button:focus-visible{background:#e6f4ed}a,button.link{color:var(--teal);text-decoration:underline;text-underline-offset:3px}button.link{border:0;padding:0;font-weight:600}nav{justify-content:flex-start;margin-top:14px;font-size:14px}nav button:first-child{background:var(--ink);color:white}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:25px}.focus{background:var(--ink);padding:21px;color:white;border-radius:7px}.focus small{color:#d4e4df}.money{font:500 clamp(32px,4.2vw,49px)/1.25 Georgia;letter-spacing:-1px}.up{color:#94edd3}.down{color:#ffc6a5}input[type=range]{width:100%;margin:8px 0 14px}.control b,td,.num{font-variant-numeric:tabular-nums}table{border-collapse:collapse;width:100%;font-size:14px;white-space:nowrap}td,th{text-align:right;padding:10px;border-bottom:1px solid var(--light)}th{font-size:13px;color:var(--muted)}td:first-child,th:first-child{text-align:left}.scroll{overflow:auto;max-height:390px;margin:10px 0}th{position:sticky;top:0;background:white}.best,.on{background:#edf6f0}.warn{color:var(--rust)}summary{font-weight:650}details p{margin:14px 0 4px}article{background:#f2f6f3;border-radius:6px;padding:17px;overflow-wrap:anywhere}article p{font-size:15px}hr{border:none;border-top:1px solid #c9d6d0;margin:14px 0}.list{max-height:365px;overflow:auto;margin-top:10px}.list button{width:100%;border-radius:0;border:0;border-bottom:1px solid var(--light);padding:10px 6px;text-align:left;font-size:14px}.list button.on{box-shadow:inset 3px 0 var(--teal);padding-left:10px}.filters{display:flex;gap:6px}.filters input{width:100%;min-width:40px}footer{font-size:13px;color:var(--muted);margin:18px 0 30px}
+@media(max-width:760px){.grid{grid-template-columns:1fr;gap:14px}main,header{padding:14px}section,details{padding:14px}.list{max-height:170px}.focus{padding:16px}.filters{flex-wrap:wrap}.meta,small{font-size:13px}}
+</style></head><body>
+<header><b>NeoCloud Economics</b><span class="meta">Research preview &nbsp; / &nbsp; 21 Dec 2026 &nbsp; / &nbsp; <a href="compare.html">Compare sizes</a></span></header>
+<main><div class="tag">Service economics &nbsp; / &nbsp; 32 × HGX B300 &nbsp; / &nbsp; Spectrum-X</div>
+<h1>Is it worth building a managed service?</h1>
+<p>Keep 256 GPUs on wholesale contracts, license a platform, or build your own. Compare the same fleet over 36 months.</p>
+<section><div class="grid"><div><div class="control"><button class="link" data-id="managedFill">Managed capacity sold</button><b id="pct"></b></div>
+<input id="fill" aria-label="Managed capacity sold in percent" type="range" min="0" max="100" value="75">
+<div class="control"><button class="link" data-id="premium">Initial managed rate per GPU-hour</button><b id="price"></b></div>
+<input id="rate" aria-label="Managed price in US dollars per GPU-hour" type="range" min="0" max="20" value="9" step="0.25">
+<small>Both inputs are assumptions. Wholesale starts at $6.30 per GPU-hour with 85% sold. Rates fall 10% per operating year.</small>
+<nav><button id="base">Reset to 75% · $9</button><button id="stress">Try 65% · $9</button></nav></div>
+<div class="focus" aria-live="polite"><small>Build minus wholesale · project NPV</small><div id="delta" class="money"></div><p id="verdict"></p><small id="cross"></small></div></div>
+<div class="scroll"><table><thead><tr><th>Service</th><th>First managed month</th><th>Lowest cash</th><th>Ending cash</th><th>Pre-tax profit</th><th>Project NPV</th></tr></thead><tbody id="cases"></tbody></table></div>
+<p class="meta" id="caution"></p><small>Starting equity $25M · Capex $21.952M · No debt · 12% hurdle · Commit after month 3. The current model ties physical load to the share sold. It cannot price unused reservations independently.</small></section>
+<details id="math"><summary>Reconstruct the difference month by month</summary>
+<p>Build minus wholesale, in USD. Identical upfront capex and resale cancel. Discount each month's extra sales less extra operating costs and setup by 1.12<sup>month / 12</sup>. The sum uses full precision.</p>
+<p>From month 10, billed hours equal 256 × 730 × share sold. Running the service adds <button class="link" data-id="runTeam">4 staff</button> × <button class="link" data-id="wage">$135,980</button> × <button class="link" data-id="burden">1.6</button> ÷ 12 per month. Setup pays for <button class="link" data-id="buildTeam">10 staff</button> for <button class="link" data-id="buildTime">6 months</button> upfront.</p>
+<div class="scroll"><table><thead><tr><th>Month</th><th>Build path</th><th>Δ Sales</th><th>Δ Energy</th><th>Δ Software &amp; staff</th><th>Δ Setup</th><th>Δ Present value</th></tr></thead><tbody id="months"></tbody></table></div>
+</details>
+<section id="audit"><div class="tag">Evidence explorer &nbsp; / &nbsp; release 2026-12-21.1</div><h2>What supports each number?</h2>
+<p class="meta">57 catalog inputs · 36 assumptions · 20 source records. A source can provide context without proving a price. Some inputs apply only to other scenarios.</p>
+<nav><button data-id="managedFill">Demand</button><button data-id="premium">Selling price</button><button data-id="server">Servers</button><button data-id="energy">Electricity</button><button data-id="wage">Staffing</button></nav><hr>
+<div class="grid"><div><div class="filters"><input id="query" type="search" placeholder="Search inputs or sources" aria-label="Search inputs or sources"><select id="kind" aria-label="Evidence type"><option value="">All kinds</option></select></div>
+<div class="list" id="items"></div><small id="count"></small></div><article id="record" aria-live="polite"></article></div></section>
+<footer>Review prototype · No verified fleet purchase or wholesale transaction. Token prices alone cannot establish endpoint revenue. Changes stay in this tab. External links open original references. &nbsp; <a id="booklink">Snapshot</a> · <a id="modellink">Model</a></footer>
+</main><script>
+/* engine */
+/* inputs */
+
+const $=id=>document.getElementById(id)
+const cash=n=>n.toLocaleString('en-US',{style:'currency',currency:'USD',maximumFractionDigits:0})
+const escapeText=t=>String(t).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
+const inputs=book.inputs, source=book.sources
+const origin="https://github.com/afewell-hh/neocloud-economics/blob/92202cd5c2e5fc4c6c5b70b99ad0fbe3719cfae9/economy/"
+$('booklink').href=origin+'releases/'+book.version+'.json'
+$('modellink').href=origin+'model.js'
+let selected='managedFill',p
+for(const kind of new Set(inputs.map(x=>x.kind))) $('kind').add(new Option(kind,kind))
+function inspect(){
+ const x=inputs.find(x=>x.id===selected)
+ if(!x){$('record').textContent='No matches. Clear search or select a different kind.';return}
+ let html='<div class="tag">'+escapeText(x.kind+' / '+x.group)+'</div><h3>'+escapeText(x.label)+'</h3><p class="num">'+escapeText(x.value.toLocaleString('en-US')+' '+x.unit)+' · <code>'+escapeText(x.id)+'</code></p>'
+ if(p[x.id]!==x.value)html+='<p class="warn">In this scenario only · '+escapeText(p[x.id]+' '+x.unit)+'</p>'
+ html+='<p>'+escapeText(x.method)+'</p>'
+ if(x.contextOnly)html+='<p>Context only. Excluded from the cash flow.</p>'
+ if(!x.sources.length)html+='<hr><b>No linked source</b>'
+ if(x.id==='managedFill')html+='<p>Ask for sold hours and available capacity by month, with comparable contract terms and ramp time. Track payment separately from measured use.</p>'
+ for(const id of x.sources){
+  const s=source[id],day=new Date(s.checked+'T00:00:00Z')
+  day.setUTCDate(day.getUTCDate()+s.reviewDays)
+  html+='<hr><a target="_blank" rel="noopener noreferrer" href="'+escapeText(s.url)+'">'+escapeText(s.label)+'</a><p>'+escapeText(s.observation)+'</p><small>Source checked '+escapeText(s.checked)+' · review every '+s.reviewDays+' days · next due from this snapshot '+day.toISOString().slice(0,10)+'</small>'
+ }
+ $('record').innerHTML=html
+}
+function list(){
+ const q=$('query').value.toLowerCase().trim(),kind=$('kind').value
+ const hits=inputs.filter(x=>(!kind||x.kind===kind)&&[x.label,x.group,x.id,x.unit,x.method,...x.sources.map(k=>source[k].label)].join(' ').toLowerCase().includes(q))
+ if(!hits.some(x=>x.id===selected))selected=hits[0]?.id
+ $('items').innerHTML=hits.map(x=>'<button aria-pressed="'+(x.id===selected)+'" class="line '+(x.id===selected?'on':'')+'" data-row="'+escapeText(x.id)+'"><b>'+escapeText(x.label)+'</b><span>'+escapeText(x.kind)+'</span></button>').join('')
+ $('count').textContent=hits.length+' of '+inputs.length+' inputs'
+ inspect()
+}
+document.addEventListener('click',e=>{
+ const el=e.target.closest('button')
+ if(el?.dataset.id){
+  selected=el.dataset.id;$('query').value='';$('kind').value='';list()
+  const row=$('items').querySelector('.on')
+  $('items').scrollTop=row.getBoundingClientRect().top-$('items').getBoundingClientRect().top+$('items').scrollTop
+  $('audit').scrollIntoView()
+ }else if(el?.dataset.row){
+  selected=el.dataset.row
+  for(const row of $('items').children){const on=row===el;row.classList.toggle('on',on);row.setAttribute('aria-pressed',String(on))}
+  inspect()
+ }
+})
+$('query').oninput=$('kind').onchange=list
+function update(){
+ p=Economics.params(book,{managedFill:+$('fill').value,premium:+$('rate').value})
+ $('pct').textContent=p.managedFill+'%';$('price').textContent='$'+p.premium.toFixed(2)
+ const paths=['wholesale','buy','build'].map(k=>Economics.project(p,'sx',k,3))
+ const [w,l,b]=paths,d=b.npv-w.npv
+ $('delta').textContent=(d>0?'+':'')+cash(d);$('delta').className='money '+(d>=0?'up':'down')
+ $('verdict').textContent=Math.abs(d)<0.5?'Both paths have the same NPV to the nearest dollar.':'Building '+(d>0?'adds ':'loses ')+cash(Math.abs(d))+' in present value versus staying wholesale.'
+ const edge=fill=>Economics.project({...p,managedFill:fill},'sx','build',3).npv-w.npv
+ const low=edge(0),high=edge(100)
+ $('cross').textContent=high<0?'At this rate, even 100% sold falls short of wholesale.':low>=0?'Build matches or beats wholesale at all fill levels.':'At this rate, build matches wholesale at '+(-100*low/(high-low)).toFixed(1)+'% sold. That threshold only compares these two paths.'
+ const best=Math.max(...paths.map(a=>a.npv))
+ $('cases').innerHTML=paths.map((a,i)=>'<tr class="'+(a.npv===best?'best':'')+'"><td>'+['Wholesale','License','Build'][i]+'</td><td>'+(a.rows.find(r=>r.stage==='Managed')?.m||'—')+'</td>'+[a.lowest,a.cash,a.profit,a.npv].map(n=>'<td>'+cash(n)+'</td>').join('')+'</tr>').join('')
+ $('caution').textContent='Shading marks the highest NPV. '+(best<0?'All three paths fall short of the return target. ':'')+(paths.some(a=>!a.feasible)?'A negative cash balance means additional funding is required.':'All three stay within the modeled cash and capacity limits.')
+ $('months').innerHTML=b.rows.map((r,i)=>{
+  const t=w.rows[i],sales=r.sales-t.sales,en=r.energy-t.energy,sw=r.software-t.software,fee=r.fee-t.fee
+  return '<tr><td>'+r.m+'</td><td>'+r.stage+'</td>'+[sales,en,sw,fee,(sales-en-sw-fee)/1.12**(r.m/12)].map(n=>'<td>'+cash(n)+'</td>').join('')+'</tr>'
+ }).join('')
+ inspect()
+}
+$('fill').oninput=$('rate').oninput=update
+function preset(n){$('fill').value=n;$('rate').value=9;update()}
+$('base').onclick=()=>preset(75);$('stress').onclick=()=>preset(65)
+update();list()
+</script></body></html>
