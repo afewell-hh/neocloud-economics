@@ -26,6 +26,8 @@ Only `--fabric`, `--rate`, `--fill` and `--resale` can change in this report. Ch
 
 The launch rate covers the first 12 operating months. The report divides total receipts by billed GPU-hours to show the average across all operating months, including later price changes. At zero fill the report shows the scheduled rate and marks the average as unavailable.
 
+To repeat a rental forecast, copy the command under **Reproduce this scenario**. It includes all four inputs at model precision. Retyping a rounded rate can change receipts. Save the source revision (`git rev-parse HEAD`) and Node.js version (`node --version`) with the report. Run the command from the repository root using the same revision, runtime and catalog version. The command uses the active catalog and cannot select a historical version.
+
 To ask when the same fleet should stay wholesale, license a managed service or build one, run `node scripts/service-choice.js --fabric sx --rate 9 --fill 75`. It is read-only and defaults to Spectrum-X with the decision at the close of the first selling month. `--rate` is the managed base USD per billed GPU-hour before operating-age decay and `--fill` is the managed share billed, in percent. The report shows each path's launch month, fees, project NPV and incremental NPV, and the rate or fill at which a managed path matches wholesale or reaches zero project NPV. It is a comparison, not an investment recommendation.
 
 Open `dist/index.html`. Try changing reserved IT capacity from 1,000 to 600 kW. Compare the three networks on the same wholesale terms, commission a cluster and decide whether to license or build managed services after first rent. Inspect the ledger and export your scenario before resetting it.

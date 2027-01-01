@@ -79,6 +79,14 @@ const usd=(x,d=0)=>x===null?NA:(x<0?'−':'')+'$'+Math.abs(x).toLocaleString('en
 const pct=x=>x===null?NA:(x*100).toFixed(1)+'%';
 const num=x=>Math.round(x).toLocaleString('en-US');
 
+// The CLI accepts plain decimals only. In the 0–100 input range only tiny
+// values need their exponent expanded. Preserve every digit and signed zero.
+function replayDecimal(value){
+  if(Object.is(value,-0))return '-0';
+  const [digits,places]=String(value).split('e-');
+  return places?'0.'+'0'.repeat(Number(places)-1)+digits.replace('.',''):digits;
+}
+
 function render(a){
   const c=a.calendar,i=a.inputs,s=a.perServer;
   const out=[];
@@ -123,6 +131,18 @@ function render(a){
   out.push('| **Net TCO** | **'+usd(a.tco)+'** | **'+pct(a.tco>0?1:null)+'** | **'+usd(a.unitCost,4)+'** | **'+usd(s.unitCost,4)+'** |');
   out.push('');
   out.push('Resale is a negative credit. Lines sum to the model TCO and the operating lines to the ledger total. Depreciation, interest and principal are excluded, so no cost is counted twice. Operating lines accrue from order, including commissioning.');
+  out.push('');
+  out.push('### Reproduce this scenario');
+  out.push('');
+  out.push('The rates above are rounded. Copy this command to replay the model inputs, including defaults. Save the source revision with this report. Run from the repository root with the same source revision, Node.js runtime and catalog version '+a.version+'.');
+  out.push('');
+  out.push('```text');
+  out.push('node scripts/rental-cost.js --fabric '+a.fabric+' --rate '+replayDecimal(i.rate)+' --fill '+replayDecimal(i.fill)+' --resale '+replayDecimal(i.resale));
+  out.push('```');
+  out.push('');
+  out.push('`--rate` is the gross price in USD per billed GPU-hour. `--fill` is the percentage of online GPU-hours billed. `--resale` is the percentage of net server cost recovered. The catalog applies a '+i.haircut+'% concession at launch and reprices the rate downward by '+i.decay+'% every 12 operating months.');
+  out.push('');
+  out.push('Scheduled net launch rate: '+replayDecimal(a.priceTerm)+' USD per billed GPU-hour. This model value is for comparison only. Floating-point arithmetic can add trailing digits.');
   return out.join('\n')+'\n';
 }
 
