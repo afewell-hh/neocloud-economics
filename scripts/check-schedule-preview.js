@@ -74,6 +74,31 @@ async function run(url, child) {
   assert.equal(initial.hour, 1);
   assert.ok(initial.jump, 'link to Schedule comparison');
 
+  async function checkSplit(before, start) {
+    assert.equal(await evaluate('document.querySelector("details#split-check")?.open'), false, 'closed split check');
+    await evaluate('document.querySelector("#split-check > summary").click()');
+    await evaluate('(' + verifyRange + ')(' + start + ')');
+    async function checkFit(large) {
+      const small = 120 - large;
+      // Both jobs overlap at hour 1. Try each assignment to separate fabrics.
+      const fits = (a, b) => (large <= a && small <= b) || (large <= b && small <= a);
+      const verdict = fits(95,31) ? 'Only 95 + 31' : fits(63,63) ? 'Only 63 + 63' : 'Neither layout';
+      const text = await evaluate('document.getElementById("split-result").innerText');
+      assert.ok(text.replace(/\s+/g, ' ').includes(
+        `${large} + ${small} hosts. ${verdict} can finish both jobs by hour 366.`), text);
+    }
+    await checkFit(start);
+    await press('larger-job', 'Home', 36);
+    for (let large = 60; large <= 119; large++) {
+      if (large > 60) await press('larger-job', 'ArrowRight', 39);
+      await checkFit(large);
+    }
+    const after = await read();
+    for (const key of ['id','calls','status','hour','hours','billing','ledger','orders','events']) {
+      assert.deepEqual(after[key], before[key], 'split changed ' + key);
+    }
+  }
+
   await call('Emulation.setDeviceMetricsOverride', {width:320, height:640, deviceScaleFactor:1, mobile:false});
   await press('jump', 'Enter', 13, 'comparison');
   assert.deepEqual((await read()).calls, calls);
@@ -102,6 +127,11 @@ async function run(url, child) {
     const fixture = fixtures[index];
     assert.equal(result.hour, fixture.offers[0].orders[0]?.latestStartHour ?? 0);
     checkView(result, fixture, label);
+    if (id === 'deadline' || id === 'wide') {
+      await call('Emulation.setDeviceMetricsOverride', {width:320, height:640, deviceScaleFactor:1, mobile:false});
+      await checkSplit(result, id === 'deadline' ? 60 : 80);
+      await call('Emulation.clearDeviceMetricsOverride');
+    } else assert.equal(await evaluate('document.querySelector("#split-check")'), null);
     for (let i = hours.indexOf(result.hour); i > 0; i--) await press('previous', 'Enter', 13);
     await press('previous', ' ', 32);
     for (const hour of hours) {
@@ -121,6 +151,12 @@ async function run(url, child) {
   await press('reset', ' ', 32);
   calls.push('deadline');
   assert.deepEqual((await read()).calls, calls);
+  await evaluate('document.querySelector("#split-check > summary").click()');
+  await press('larger-job', 'End', 35);
+  assert.equal(await evaluate('document.getElementById("larger-job").value'), '119');
+  await press('reset', ' ', 32);
+  assert.equal(await evaluate('document.getElementById("split-check").open'), false);
+  assert.equal(await evaluate('document.getElementById("larger-job").value'), '60');
   await evaluate('(' + faults + ')()');
   assert.deepEqual(await evaluate('probe.forbidden'), []);
 }
@@ -200,6 +236,16 @@ function checkEvent({events, hour}, {offers}) {
 }
 
 // The following probes execute in the page. Keep the built HTML unchanged.
+function verifyRange(start) {
+  const slider = document.querySelector('#split-check input#larger-job[type=range]');
+  const result = document.querySelector('#split-check #split-result');
+  if (!slider?.labels.length || slider.min !== '60' || slider.max !== '119' ||
+      (slider.step || '1') !== '1' || slider.valueAsNumber !== start) throw new Error('split range');
+  if (!result?.getClientRects().length || result.getAttribute('aria-atomic') !== 'true' ||
+      !(result.role === 'status' || result.getAttribute('aria-live') === 'polite')) throw new Error('split feedback');
+  if (document.documentElement.scrollWidth > innerWidth) throw new Error('split overflow');
+}
+
 function checkJumpFocus() {
   const heading = document.activeElement;
   if (innerWidth !== 320 || !heading.matches('h2#comparison:focus-visible')) throw new Error('Jump focus at 320px');
