@@ -407,6 +407,7 @@ update();
 // Keep the handback example independent of the editable fleet and order history.
 const holdLayout = document.getElementById('hold-layout');
 const holdWidth = document.getElementById('hold-width');
+const holdPriority = document.getElementById('hold-priority');
 const heldField = document.getElementById('held');
 const holdButtons = document.getElementById('hold-buttons');
 for (const n of [0, 1, 32, 33, 80]) {
@@ -421,6 +422,44 @@ for (const n of [0, 1, 32, 33, 80]) {
   holdButtons.append(button);
 }
 
+function showWindow(width, held, layout, status, results) {
+  const fixed = compareWindow(width, held, 'fixed');
+  const queued = compareWindow(width, held, holdPriority.value);
+
+  function effect(rule) {
+    const {wide, next} = queued[rule][layout];
+    if (wide.start === 3) return next.start ? 'Both requests start on time.'
+      : `The ${width}-host request starts on time. The 64-host request is declined.`;
+    if (!wide.start) return `The ${width}-host customer waits an hour and is still declined. The 64-host request fits.`;
+    if (next.start) return 'Waiting recovers one more booking. Both customers start at hour 4.';
+    return `The ${width}-host customer gets the slot instead of the 64-host customer. The booking count stays the same.`;
+  }
+
+  function decision(customer) {
+    const start = customer.start ? `Hour ${customer.start} · fabric ${customer.fabric}` : 'Declined';
+    return customer.wait ? `Waited 1 h · ${start}` : start;
+  }
+
+  function card(rule, name) {
+    const row = queued[rule][layout];
+    const base = fixed[rule][layout];
+    return `<article><h3>${name}</h3>
+      <div class="metric"><strong>${fmt(row.served)} GPU-hours</strong> · ${row.accepted} of 5 booked</div>
+      <p>Fixed starts with the same hold would book ${fmt(base.served)} GPU-hours across ${base.accepted} of 5 requests.</p>
+      <dl>
+        <div><dt>${width} hosts · requested hour 3</dt><dd>${decision(row.wide)}</dd></div>
+        <div><dt>64 hosts · requested hour 4</dt><dd>${decision(row.next)}</dd></div>
+      </dl></article>`;
+  }
+  const best = effect('best');
+  const timing = effect('expiry');
+  status.textContent = layout === 1
+    ? 'Each fabric has only 64 hosts. The opening and hour 3 requests are declined immediately. No hosts are held and nobody waits.'
+    : best === timing ? `Both rules serve the same customers. ${best}`
+      : `Best fit — ${best} Release timing — ${timing}`;
+  results.innerHTML = card('best', 'Best fit') + card('expiry', 'Release timing');
+}
+
 function showTurnaround() {
   const layout = Number(holdLayout.value);
   const width = Number(holdWidth.value);
@@ -428,6 +467,10 @@ function showTurnaround() {
   const held = declined ? 0 : heldField.valueAsNumber;
   const status = document.getElementById('hold-status');
   const results = document.getElementById('hold-results');
+  const flexible = holdPriority.value !== 'fixed';
+  document.getElementById('queue-terms').textContent = flexible
+    ? 'If the hour 3 request fails, the customer allows a retry at hour 4 for a full 24 hours through hour 28. The new 64-host request has no prior reservation and cannot wait. Queue order decides who tries first. Placement decides which fabric to use.'
+    : 'Fixed starts allow no waiting. Change the queue to let the hour 3 customer try again at hour 4 if the first attempt fails.';
   document.getElementById('held-label').hidden = holdButtons.hidden = declined;
   const invalid = !declined && !heldField.validity.valid;
   heldField.setAttribute('aria-invalid', invalid);
@@ -441,6 +484,7 @@ function showTurnaround() {
     return;
   }
 
+  if (flexible) return showWindow(width, held, layout, status, results);
   const run = compareTurnaround(width, held);
   const control = held ? compareTurnaround(width, 0) : run;
   const row = (rule, hour) => run[rule][hour - 1].multiFirst[layout];
@@ -472,5 +516,5 @@ function showTurnaround() {
     + card('expiry', 'Release timing', 'Adds the fewest hours until a fabric clears.');
 }
 
-holdLayout.onchange = holdWidth.onchange = heldField.oninput = showTurnaround;
+holdPriority.onchange = holdLayout.onchange = holdWidth.onchange = heldField.oninput = showTurnaround;
 showTurnaround();

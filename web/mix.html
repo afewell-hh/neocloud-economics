@@ -127,15 +127,22 @@
         <option value="96">96 hosts</option><option value="128">128 hosts</option>
       </select></label>
       <label id="held-label">Hosts still in turnaround<input id="held" type="number" min="0" max="80" required value="0" aria-describedby="hold-error"></label>
+      <label>Hour 4 queue<select id="hold-priority" aria-describedby="queue-terms">
+        <option value="fixed">Fixed starts</option>
+        <option value="waiting">Waiting request first</option>
+        <option value="new">New arrival first</option>
+      </select></label>
     </div>
     <div class="row" id="hold-buttons" role="group" aria-label="Set hosts still in turnaround"><span>Hold back</span></div>
     <p id="hold-error" role="alert"></p>
     <p>If accepted, the opening booking ends at hour 3. Only then do we learn how many hosts need an extra hour before reuse.
-      They return before the 64-host request at hour 4. The requests at hours 3 and 4 each need 24 hours on one fabric and cannot wait or retry.</p>
+      They return before the 64-host request at hour 4. Both requests need 24 hours on one fabric.</p>
+    <p id="queue-terms"></p>
     <div id="hold-status" role="status" aria-atomic="true"></div>
     <div id="hold-results" class="cards"></div>
     <p>Totals count the full duration of all accepted bookings. Turnaround is unbilled in this example.
-      <a href="https://github.com/afewell-hh/neocloud-economics/issues/344#issuecomment-8302880934">Check the arithmetic</a>.</p>
+      Check the arithmetic for <a href="https://github.com/afewell-hh/neocloud-economics/issues/344#issuecomment-8302880934">fixed starts</a>
+      and <a href="https://github.com/afewell-hh/neocloud-economics/issues/347#issuecomment-8303569659">one hour of flexibility</a>.</p>
   </details>
   <section class="method">
     <h2>How to read the comparison</h2>

@@ -663,3 +663,75 @@ test('T3: validate turnaround inputs and isolate repeated runs', () => {
   run.expiry[2].spread[0].added[0] = null;
   assert.deepEqual(compareTurnaround(96, 1), expected);
 });
+
+const {compareWindow} = require('../lib/explorer/mix');
+
+test('Q1: a one-hour retry can recover a booking, replace the new arrival or fail', () => {
+  for (const width of [96, 128]) {
+    for (let held = 0; held <= 80; held++) {
+      for (const priority of ['fixed', 'waiting', 'new']) {
+        const {best, expiry} = compareWindow(width, held, priority);
+        for (const rows of [best, expiry]) {
+          const timing = rows === expiry;
+          const immediate = width <= (timing ? 128 : 96) - held;
+          const wait = !immediate && priority !== 'fixed' ? 1 : 0;
+          // After release, best fit leaves 96 and 64 free. Timing leaves 128 and 32.
+          const retryWins = wait && (timing ? priority === 'waiting' : width === 96);
+          const start = immediate ? 3 : retryWins ? 4 : null;
+          assert.deepEqual(rows[0].wide, {start, fabric: start ? 1 : null, wait});
+          const fabric = timing ? (start ? null : 1) : 2;
+          assert.deepEqual(rows[0].next, {start: fabric ? 4 : null, fabric, wait: 0});
+        }
+      }
+    }
+  }
+});
+
+test('Q2: count each order once, preserve fixed starts and never queue across 64-host fabrics', () => {
+  for (const width of [96, 128]) {
+    const requested = 10112 + (width + 64) * 24 * 8;
+    for (let held = 0; held <= 80; held++) {
+      const control = compareTurnaround(width, held);
+      for (const priority of ['fixed', 'waiting', 'new']) {
+        const result = compareWindow(width, held, priority);
+        for (const rule of ['best', 'expiry']) {
+          const [large, small] = result[rule];
+          const {wide, next} = large;
+          const served = 10112 + ((wide.start ? width : 0) + (next.start ? 64 : 0)) * 24 * 8;
+          assert.deepEqual(large, {wide, next, accepted: 3 + Boolean(wide.start) + Boolean(next.start),
+            requested, served, denied: requested - served});
+          assert.deepEqual(small, {
+            wide: {start: null, fabric: null, wait: 0}, next: {start: 4, fabric: 3, wait: 0},
+            accepted: 3, requested, served: 20480, denied: requested - 20480
+          });
+          if (priority === 'fixed') {
+            for (const [i, row] of result[rule].entries()) {
+              assert.equal(row.wide.fabric, control[rule][2].multiFirst[i].fabric);
+              const final = control[rule][3].multiFirst[i];
+              assert.equal(row.next.fabric, final.fabric);
+              assert.equal(row.served, final.served);
+              assert.equal(row.denied, final.denied);
+            }
+          }
+        }
+      }
+    }
+  }
+});
+
+test('Q3: require an explicit queue policy and valid turnaround inputs, isolate runs', () => {
+  for (const width of [undefined, null, '96', 95, 96.5, 127, 129, NaN]) {
+    assert.throws(() => compareWindow(width, 0, 'fixed'), RangeError);
+  }
+  for (const held of [undefined, null, false, '1', -1, 0.5, 81, NaN, Infinity]) {
+    assert.throws(() => compareWindow(96, held, 'waiting'), RangeError);
+  }
+  for (const priority of [undefined, null, false, 0, '', 'Fixed', 'new ', ['waiting'], 'unknown']) {
+    assert.throws(() => compareWindow(96, 1, priority), RangeError);
+  }
+  const run = compareWindow(96, 33, 'new');
+  const expected = structuredClone(run);
+  run.best[0].wide.start = null;
+  run.expiry[1].next.fabric = null;
+  assert.deepEqual(compareWindow(96, 33, 'new'), expected);
+});
