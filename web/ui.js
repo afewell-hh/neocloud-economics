@@ -209,6 +209,12 @@ function market(){
    <p>Two layouts have 1,008 GPUs each. Each job needs 60 servers on a single fabric. See how maintenance and deadlines affect which jobs fit.</p></div>
    <a class="primary" href="schedule.html">Explore workload placement</a>
  </section>
+ <section class="services" aria-labelledby="mix-title">
+   <div><div class="label">Workload mix · Hypothetical fleet</div>
+   <h2 id="mix-title">How much demand can you serve?</h2>
+   <p>Change order sizes and durations to see how two fabric layouts compare on orders and GPU-hours served.</p></div>
+   <a class="primary" href="mix.html">Compare workload mixes</a>
+ </section>
  <div class="line"><h2>Reference catalog</h2><span class="sub">${inputs.length} inputs · ${Object.keys(source).length} sources · ${inputs.filter(x=>x.kind==='Assumption').length} assumptions</span></div>
  <p class="sub">Select a row for its source, derivation and review date. This snapshot stays fixed when you change the simulator.</p>
  ${capacityGuide()}

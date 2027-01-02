@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Workload mix · NeoCloud Economics</title>
+<style>/*styles*/</style>
+</head>
+<body>
+<header><div class="wrap row">
+  <div class="brand"><svg width="32" height="32" viewBox="0 0 34 34" aria-hidden="true"><rect width="34" height="34" rx="8" fill="#173fff"/><path d="M6 23L13 11L20 23L27 11" stroke="white" fill="none" stroke-width="4"/></svg>NeoCloud <span>Economics</span></div>
+  <a href="index.html#market">← Market data</a>
+</div></header>
+<main class="wrap">
+  <p class="tag">Capacity planning · Hypothetical example</p>
+  <h1>Workload mix</h1>
+  <p class="intro">How much work can you accept? Divide the same fleet into isolated fabrics and compare orders with GPU-hours served.</p>
+  <noscript>Enable JavaScript to compare layouts locally.</noscript>
+  <div class="workspace">
+    <form id="mix" autocomplete="off">
+      <div class="row"><h2>Fleet and orders</h2><button type="reset">Reset</button></div>
+      <label>Total hosts · 8 GPUs each<select name="hosts"></select></label>
+      <div class="pair">
+        <label>Fabrics in A<select name="groupsA"></select></label>
+        <label>Fabrics in B<select name="groupsB"></select></label>
+      </div>
+      <fieldset><legend>Single-host orders</legend>
+        <div class="pair">
+          <label>Orders<input type="number" name="singles" value="99" required></label>
+          <label>Hours each<input type="number" name="singleHours" value="365" required></label>
+        </div>
+      </fieldset>
+      <fieldset><legend>Multi-host orders</legend>
+        <div class="pair">
+          <label>Orders<input type="number" name="multi" value="1" required></label>
+          <label>Hours each<input type="number" name="multiHours" value="365" required></label>
+        </div>
+        <label>Hosts per order<input type="number" name="width" value="128" required></label>
+      </fieldset>
+      <p id="error" role="alert"></p>
+      <button id="short" type="button">Try a one-hour priority order</button>
+      <p class="note">This example replaces all inputs. Reset restores the original mix.</p>
+      <a class="jump" href="#comparison">Jump to comparison ↓</a>
+    </form>
+    <div>
+      <h2 id="comparison" tabindex="-1">Demand coverage</h2>
+      <p class="rule">All orders must start now. Each needs whole hosts on one fabric. Multi-host orders go first, then singles. Declined orders cannot wait for hosts to free up.</p>
+      <div id="status" aria-live="polite" aria-atomic="true"></div>
+      <div id="results"></div>
+    </div>
+  </div>
+  <section class="method">
+    <h2>How to read the comparison</h2>
+    <p>For each order, multiply hosts by 8 GPUs and by hours requested. The bars show shares of all orders and all requested GPU-hours in this batch. A short priority order can displace several longer orders.</p>
+    <p>Idle GPU-hours equal installed GPU-hours minus served GPU-hours through the longest requested duration, even if that request was declined. Idle time includes hours after shorter orders finish. There are no other arrivals, reservations or outages.</p>
+    <p>These examples illustrate scheduling assumptions. They do not estimate customer demand, physical network performance or revenue. Inputs stay in this page. <a href="https://github.com/afewell-hh/neocloud-economics/issues/331#issuecomment-8297570577">Review the worked example</a>.</p>
+  </section>
+</main>
+<footer class="wrap">Hedgehog sponsors NeoCloud Economics and supplies some inputs. The same rules apply to every supplier.</footer>
+<script>/*code*/</script>
+</body>
+</html>
