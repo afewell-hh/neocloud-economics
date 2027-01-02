@@ -121,6 +121,12 @@ const laterResults = document.getElementById('arrival-results');
 const laterStatus = document.getElementById('arrival-status');
 const laterError = document.getElementById('arrival-error');
 let initial;
+const steps = document.getElementById('steps');
+const appendOrder = document.getElementById('append');
+const removeOrder = document.getElementById('remove');
+const defaultOrder = () => Object.fromEntries(laterFields.map(({key, field}) => [key, Number(field.defaultValue)]));
+let orders = [defaultOrder()];
+let selected = 0;
 
 const policyNames = {multiFirst: 'Multi-host first', packed: 'Pack singles', spread: 'Spread singles'};
 
@@ -132,7 +138,7 @@ function arrivalCard(data, index) {
       <div class="row"><strong>${name}</strong><span class="${result.fabric ? 'fits' : 'declined'}">${decision}</span></div>
       <p>Free hosts by fabric</p>
       <div class="inventory">${result.free.map(n => `<span>${fmt(n)}</span>`).join(' ')}</div>
-      <div class="row"><span>Total GPU-hours served</span><strong>${fmt(result.served)}</strong></div>
+      <div class="row"><span>GPU-hours accepted to date</span><strong>${fmt(result.served)}</strong></div>
     </div>`;
   }
   return `<article><div class="tag">Layout ${index ? 'B' : 'A'}</div>
@@ -140,52 +146,114 @@ function arrivalCard(data, index) {
     ${Object.entries(policyNames).map(([key,name]) => row(name, data[key][index])).join('')}</article>`;
 }
 
-function updateArrival() {
-  const order = {};
-  let message = '';
+function selectOrder(index) {
+  selected = index;
   for (const {key, field} of laterFields) {
-    if (field.validity.valid) field.removeAttribute('aria-invalid');
-    else {
-      field.setAttribute('aria-invalid', 'true');
-      message ||= field.labels[0].textContent + ' needs a whole number from 1 to ' + field.max + '.';
-    }
-    order[key] = field.valueAsNumber;
+    const value = orders[index][key];
+    field.value = Number.isFinite(value) ? value : '';
   }
+  updateArrival();
+}
+
+function showSteps() {
+  while (steps.childElementCount > orders.length) steps.lastElementChild.remove();
+  orders.forEach((order, i) => {
+    let button = steps.children[i];
+    if (!button) {
+      button = document.createElement('button');
+      button.type = 'button';
+      button.onclick = () => selectOrder(i);
+      steps.append(button);
+    }
+    button.setAttribute('aria-pressed', String(i === selected));
+    button.textContent = `Order ${i+1} · ${Number.isFinite(order.at) ? 'Hour '+order.at : 'Set hour'}`;
+  });
+  document.getElementById('order-title').textContent = `Later order ${selected+1} of ${orders.length}`;
+  removeOrder.disabled = orders.length === 1;
+}
+
+appendOrder.onclick = () => {
+  const last = orders.at(-1);
+  orders.push({...last, at: Math.min(last.at + 1, arrivalLimits.at)});
+  selectOrder(orders.length - 1);
+  steps.lastElementChild.focus();
+};
+removeOrder.onclick = () => {
+  orders.pop();
+  selectOrder(orders.length - 1);
+  steps.lastElementChild.focus();
+};
+
+function updateArrival() {
+  const order = orders[selected];
+  for (const {key, field} of laterFields) order[key] = field.valueAsNumber;
+  showSteps();
+  showBoundaries();
+  let message = '';
+  orders.forEach((item, i) => {
+    for (const {key, field} of laterFields) {
+      const value = item[key];
+      const outOfOrder = key === 'at' && i > 0 && value < orders[i-1].at;
+      const invalid = !Number.isInteger(value) || value < 1 || value > arrivalLimits[key];
+      if (i === selected) {
+        if (invalid || outOfOrder) field.setAttribute('aria-invalid', 'true');
+        else field.removeAttribute('aria-invalid');
+      }
+      if (invalid) message ||= `Order ${i+1} · ${field.labels[0].textContent} needs a whole number from 1 to ${field.max}.`;
+      else if (outOfOrder) message ||= `Order ${i+1} must arrive at hour ${orders[i-1].at} or later.`;
+    }
+  });
+  appendOrder.disabled = !!message || orders.length === maxArrivals;
   laterError.textContent = initial ? message : 'Correct the fleet and orders above to test a later reservation.';
   if (!initial || message) {
     laterResults.replaceChildren();
     laterStatus.textContent = '';
     return;
   }
-  const data = compareArrival(initial, order);
+  const data = compareArrivals(initial, orders)[selected];
   const verdicts = ['A','B'].map((label, i) => {
     const fits = Object.keys(policyNames).filter(key => data[key][i].fabric !== null);
     const rules = fits.length === 3 ? 'all three policies' : fits.map(key => policyNames[key]).join(' and ');
     return 'Layout ' + label + (fits.length ? ' fits the order under ' + rules : ' declines under all three policies');
   });
-  laterStatus.textContent = `Hour ${order.at} · ${verdicts.join('. ')}. Both batches request ${fmt(data.requested)} GPU-hours in total.`;
+  laterStatus.textContent = `Order ${selected+1} at hour ${order.at} · ${verdicts.join('. ')}. Requests through this step total ${fmt(data.requested)} GPU-hours.`;
   laterResults.innerHTML = arrivalCard(data, 0) + arrivalCard(data, 1);
+}
+
+function showBoundaries() {
+  const times = new Set();
+  const first = orders[selected - 1]?.at ?? 1;
+  const last = orders[selected + 1]?.at ?? arrivalLimits.at;
+  function addEnd(end) {
+    for (const hour of [end - 1, end]) {
+      if (Number.isInteger(hour) && hour >= first && hour <= last && hour >= 1 && hour <= arrivalLimits.at) {
+        times.add(hour);
+      }
+    }
+  }
+  if (initial) {
+    if (initial.singles) addEnd(initial.singleHours);
+    if (initial.multi) addEnd(initial.multiHours);
+    for (const prior of orders.slice(0, selected)) addEnd(prior.at + prior.hours);
+  }
+  // Keep focus on a shortcut when it changes the selected arrival time.
+  const sorted = [...times].sort((a,b) => a - b);
+  if (boundaries.dataset.times === sorted.join()) return;
+  boundaries.dataset.times = sorted.join();
+  boundaries.replaceChildren();
+  for (const hour of sorted) {
+    const button = document.createElement('button');
+    button.textContent = 'Hour ' + hour;
+    button.onclick = () => {
+      document.getElementById('arrival-at').value = hour;
+      updateArrival();
+    };
+    boundaries.append(button);
+  }
 }
 
 function setInitial(input) {
   initial = input;
-  boundaries.replaceChildren();
-  if (input) {
-    const times = new Set();
-    for (const hours of [input.singles && input.singleHours, input.multi && input.multiHours]) {
-      if (hours > 1) times.add(hours - 1);
-      if (hours) times.add(hours);
-    }
-    for (const hour of [...times].sort((a,b) => a - b)) {
-      const button = document.createElement('button');
-      button.textContent = 'Hour ' + hour;
-      button.onclick = () => {
-        document.getElementById('arrival-at').value = hour;
-        updateArrival();
-      };
-      boundaries.append(button);
-    }
-  }
   updateArrival();
 }
 
@@ -227,17 +295,24 @@ function update() {
 form.oninput = update;
 form.onsubmit = event => event.preventDefault();
 form.onreset = () => {
+  orders = [defaultOrder()];
+  selected = 0;
   for (const {field} of laterFields) field.value = field.defaultValue;
   setTimeout(update, 0);
 };
 document.getElementById('arrival-link').onclick = () => { arrival.open = true; };
-document.getElementById('release-example').onclick = () => {
+function releaseExample() {
   form.reset();
   form.elements.singles.value = 96;
   form.elements.singleHours.value = 12;
   form.elements.multi.value = 2;
   form.elements.width.value = 80;
   form.elements.multiHours.value = 48;
+}
+document.getElementById('release-example').onclick = releaseExample;
+document.getElementById('sequence-example').onclick = () => {
+  releaseExample();
+  for (const at of [48, 49, 60]) orders.push({at, width: 128, hours: 24});
 };
 document.getElementById('short').onclick = () => {
   form.reset();

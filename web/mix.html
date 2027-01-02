@@ -46,7 +46,7 @@
     <div>
       <h2 id="comparison" tabindex="-1">Hour 0 · Multi-host first</h2>
       <p class="rule">All initial orders must start together. Each needs whole hosts on one fabric. These cards give multi-host orders priority. Declined orders cannot wait for hosts to free up.</p>
-      <a class="jump" href="#arrival-title" id="arrival-link">Test a later reservation ↓</a>
+      <a class="jump" href="#arrival-title" id="arrival-link">Replay later reservations ↓</a>
       <div id="status" aria-live="polite" aria-atomic="true"></div>
       <div id="results"></div>
     </div>
@@ -58,14 +58,22 @@
     <div id="policy-results" class="cards"></div>
   </section>
   <details class="method" id="arrival">
-    <summary id="arrival-title">Can you take a later reservation?</summary>
-    <p>Add one order to the initial batch above. Change its arrival time to see when enough hosts become free on a single fabric. The original bookings stay in place.</p>
+    <summary id="arrival-title">Which later reservations can you accept?</summary>
+    <p>Start with the batch above. Each new order gets the first fabric with enough free hosts.
+      Earlier decisions stay fixed when you edit a later order. Requests arriving together run in the order listed.</p>
     <div class="example">
       <button id="release-example" type="button">Try the hour 12 example</button>
-      <p>Replaces all inputs. At hour 0, 96 singles request 12 hours and two 80-host orders request 48 hours. Try arriving just before the singles finish, then at their release.</p>
+      <button id="sequence-example" type="button">Try four arrivals</button>
+      <p>Both examples replace all inputs. At hour 0, 96 singles request 12 hours and two 80-host orders request 48 hours. In the four-order example, change the last arrival from hour 60 to 59.</p>
     </div>
+    <div id="steps" role="group" aria-label="Select a reservation to edit and inspect"></div>
+    <div class="row" id="sequence-controls">
+      <button id="append" type="button">Add order</button>
+      <button id="remove" type="button">Remove last</button>
+    </div>
+    <p class="note">Add up to eight orders. Each new order copies the last one and starts one hour later, up to hour 730.</p>
     <fieldset>
-      <legend>Later order</legend>
+      <legend id="order-title">Later order</legend>
       <div class="later-inputs">
         <label>Arrival hour<input id="arrival-at" type="number" value="12" required></label>
         <label>Hosts needed<input id="arrival-width" type="number" value="128" required></label>
@@ -76,12 +84,14 @@
     <p id="arrival-error" role="alert"></p>
     <div id="arrival-status" aria-live="polite" aria-atomic="true"></div>
     <div id="arrival-results" class="cards"></div>
-    <p>Each row shows free hosts just before the new order and total service across both batches. Orders ending at the arrival hour release their hosts first. Packing and multi-host placement start at fabric 1 and use the first fabric with space. Spreading rotates from fabric 1. The new order must start on arrival. No orders move or retry.</p>
+    <p>Free hosts are counted just before the selected order. Orders ending at that hour release their hosts first.
+      Totals include the full duration of bookings accepted through this step, including the initial batch.
+      Packing starts at fabric 1. Spreading rotates from fabric 1. No orders wait, move or retry.</p>
   </details>
   <section class="method">
     <h2>How to read the comparison</h2>
     <p>For each order, multiply hosts by 8 GPUs and by hours requested. The bars show shares of all orders and all requested GPU-hours in this batch. A short priority order can displace several longer orders.</p>
-    <p>Idle GPU-hours in the initial comparison run through the longest requested duration, even if that request was declined. They include time after shorter orders finish. The separate later reservation check counts full durations for both batches. Neither comparison includes outages.</p>
+    <p>Idle GPU-hours in the initial comparison run through the longest requested duration, even if that request was declined. They include time after shorter orders finish. Neither comparison includes outages.</p>
     <p>These examples illustrate scheduling assumptions. They do not estimate customer demand, physical network performance or revenue. Inputs stay in this page. <a href="https://github.com/afewell-hh/neocloud-economics/issues/331#issuecomment-8297570577">Review the worked example</a>.</p>
   </section>
 </main>
