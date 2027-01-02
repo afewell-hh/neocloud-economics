@@ -46,6 +46,20 @@ test('schedule preview writes one standalone document to stdout with the reviewe
   assert.deepEqual(Buffer.from(embedded[1]), bytes);
 });
 
+test('preview starts with a generic live region outside the replaceable results', t => {
+  const run = preview(sandbox(t));
+  assert.equal(run.status, 0, run.stderr.toString());
+  const [markup] = run.stdout.toString().split(/<script\b/i);
+  assert.match(markup, /<div id="results">\s*<\/div>/);
+  const regions = markup.match(/<[^>]+\sid="status"[^>]*>/g) || [];
+  assert.equal(regions.length, 1);
+  const [status] = regions;
+  assert.doesNotMatch(status, /\srole\s*=/i);
+  assert.match(status, /^<div\s/);
+  assert.match(status, /\saria-live="polite"/);
+  assert.match(status, /\saria-atomic="true"/);
+});
+
 test('preview refuses even comment-only S1 drift before emitting anything', t => {
   const cwd = sandbox(t);
   fs.appendFileSync(path.join(cwd, source), '// drift\n');
