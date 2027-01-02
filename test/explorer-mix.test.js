@@ -842,3 +842,86 @@ test('P3: conserve hosts and GPU-hours across all pod policies, isolate runs and
     assert.throws(() => comparePods(bad, true, false), RangeError);
   }
 });
+
+const {compareTraffic} = require('../lib/explorer/mix');
+const rankOrders = {
+  local: ['0'.repeat(96), '1'.repeat(64)],
+  aFirst: ['0'.repeat(95) + '1', '0' + '1'.repeat(63)],
+  bFirst: ['0'.repeat(32) + '1'.repeat(64), '0'.repeat(64)]
+};
+
+test('R1: each rank sends 5985 KiB to its successor, including last to first', () => {
+  for (const pattern of ['grouped', 'alternating']) {
+    const run = compareTraffic(pattern, true);
+    for (const [key, [wide, next]] of Object.entries(rankOrders)) {
+      const first = pattern === 'alternating' && key !== 'local'
+        ? key === 'aFirst' ? '01' + '0'.repeat(94) : '01'.repeat(32) + '1'.repeat(32)
+        : wide;
+      for (const [customer, order] of [[run[key].wide, first], [run[key].next, next]]) {
+        const pods = Array.from(order, Number);
+        const cross = [0, 0];
+        pods.forEach((pod, i) => {
+          if (pod !== pods[(i + 1) % pods.length]) cross[pod] += 5985;
+        });
+        assert.deepEqual(customer, {pods, cross, maxSend: cross[0] ? 5985 : 0});
+      }
+    }
+    assert.equal(run.bFirst.total[0], pattern === 'grouped' ? 5985 : 191520);
+  }
+});
+
+test('R2: equal exchange can concentrate more remote send on one endpoint despite less total traffic', () => {
+  const run = compareTraffic('equal', true);
+  for (const [key, [wide, next]] of Object.entries(rankOrders)) {
+    for (const [customer, order] of [[run[key].wide, wide], [run[key].next, next]]) {
+      const pods = Array.from(order, Number);
+      const share = 5985 / (pods.length - 1);
+      const sends = pods.map(pod => share * pods.filter(peer => peer !== pod).length);
+      const cross = [0, 0];
+      pods.forEach((pod, i) => { cross[pod] += sends[i]; });
+      assert.deepEqual(customer, {pods, cross, maxSend: Math.max(...sends)});
+    }
+  }
+  assert.deepEqual(run.aFirst.total, [11970, 11970]);
+  assert.deepEqual(run.bFirst.total, [129024, 129024]);
+  assert.equal(run.aFirst.maxSend, 5985);
+  assert.equal(run.bFirst.maxSend, 4032);
+});
+
+test('R3: overlapping one-second sends change peak KiB/s independently of payload and booked hours', () => {
+  const placements = comparePods('best', true, true);
+  const seen = new Set();
+  function fresh(value) {
+    if (!value || typeof value !== 'object') return;
+    assert.ok(!seen.has(value));
+    seen.add(value);
+    Object.values(value).forEach(fresh);
+  }
+  for (const pattern of ['grouped', 'alternating', 'equal']) {
+    const control = compareTraffic(pattern, true);
+    fresh(control);
+    for (const together of [false, true]) {
+      const run = compareTraffic(pattern, together);
+      fresh(run);
+      assert.deepEqual(Object.keys(run).sort(), ['aFirst', 'bFirst', 'local']);
+      for (const key of Object.keys(rankOrders)) {
+        const {wide, next} = control[key];
+        const {accepted, served} = placements[key];
+        assert.deepEqual([accepted, served], [5, 40832]);
+        for (const booking of ['wide', 'next']) {
+          assert.deepEqual([0, 1].map(p => control[key][booking].pods.filter(x => x === p).length),
+            placements[key][booking].hosts);
+        }
+        const total = wide.cross.map((n, d) => n + next.cross[d]);
+        const peak = together ? total : wide.cross.map((n, d) => Math.max(n, next.cross[d]));
+        assert.deepEqual(run[key], {wide, next, total, peak, maxSend: Math.max(wide.maxSend, next.maxSend)});
+      }
+    }
+  }
+  for (const bad of [undefined, null, false, 0, 'Grouped', 'equal ', ['alternating'], 'unknown']) {
+    assert.throws(() => compareTraffic(bad, true), RangeError);
+  }
+  for (const bad of [undefined, null, 0, 1, 'true', 'false', [], {}]) {
+    assert.throws(() => compareTraffic('grouped', bad), RangeError);
+  }
+});
