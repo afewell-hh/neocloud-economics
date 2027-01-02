@@ -203,6 +203,12 @@ function market(){
    <p>Compare costs per billed GPU-hour and see what it takes to earn your target return.</p></div>
    <div class="actions"><a class="primary" href="#strategy">Service Strategy Explorer</a><a class="alt" href="#portfolio">Contract Portfolio Explorer</a><a class="alt" href="#fabric">Compare Ethernet quotes</a><a class="alt" href="#capacity">Compare IT reservations</a><a class="alt" href="services.html#threshold">Test a contract</a><a class="alt" href="services.html#ramp">Try a sales ramp</a><a class="alt" href="services.html#revision">Replay a price revision</a></div>
  </section>
+ <section class="services" aria-labelledby="placement-title">
+   <div><div class="label">Workload placement · DGX B200</div>
+   <h2 id="placement-title">Can both jobs finish on time?</h2>
+   <p>Two layouts have 1,008 GPUs each. Each job needs 60 servers on a single fabric. See how maintenance and deadlines affect which jobs fit.</p></div>
+   <a class="primary" href="schedule.html">Explore workload placement</a>
+ </section>
  <div class="line"><h2>Reference catalog</h2><span class="sub">${inputs.length} inputs · ${Object.keys(source).length} sources · ${inputs.filter(x=>x.kind==='Assumption').length} assumptions</span></div>
  <p class="sub">Select a row for its source, derivation and review date. This snapshot stays fixed when you change the simulator.</p>
  ${capacityGuide()}

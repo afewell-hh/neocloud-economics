@@ -68,3 +68,45 @@ test('preview refuses even comment-only S1 drift before emitting anything', t =>
   assert.equal(run.stdout.length, 0);
   assert.equal(fs.existsSync(path.join(cwd, 'dist')), false);
 });
+
+function buildSite(cwd) {
+  const run = spawnSync(process.execPath, ['scripts/build.js'], {cwd});
+  if (run.error) throw run.error;
+  assert.equal(run.signal, null);
+  return run;
+}
+
+test('Market data links to the schedule between Services and the catalog', t => {
+  const cwd = sandbox(t);
+  const run = buildSite(cwd);
+  assert.equal(run.status, 0, run.stderr.toString());
+  const index = fs.readFileSync(path.join(cwd, 'dist/index.html'), 'utf8');
+  const services = index.indexOf('id="service-title"');
+  const catalog = index.indexOf('Reference catalog', services);
+  assert.ok(services >= 0 && catalog > services, 'market section boundaries');
+  assert.ok(/<a\b[^>]*\shref="schedule\.html"/.test(index.slice(services, catalog)), 'missing schedule link');
+});
+
+test('site schedule adds only a header link back to Market data', t => {
+  const cwd = sandbox(t);
+  const standalone = preview(cwd);
+  assert.equal(standalone.status, 0, standalone.stderr.toString());
+  assert.equal(createHash('sha256').update(standalone.stdout).digest('hex'),
+    '30ead8c47f1e5f9bf70c03479c39702e92ccc5e67313a6e47aca76724aef6bc9');
+  const run = buildSite(cwd);
+  assert.equal(run.status, 0, run.stderr.toString());
+  const file = path.join(cwd, 'dist/schedule.html');
+  assert.ok(fs.existsSync(file), 'missing site schedule');
+  const link = '<a href="index.html#market">← Market data</a>';
+  const expected = standalone.stdout.toString().replace('<span class="edition">', link + '$&');
+  assert.ok(fs.readFileSync(file).equals(Buffer.from(expected)), 'site schedule must match preview plus backlink');
+});
+
+test('default build rejects S1 drift before writing dist', t => {
+  const cwd = sandbox(t);
+  fs.appendFileSync(path.join(cwd, source), '// drift\n');
+  const run = buildSite(cwd);
+  assert.notEqual(run.status, 0, 'default build accepted changed S1 bytes');
+  assert.match(run.stderr.toString(), /Schedule source changed/);
+  assert.equal(fs.existsSync(path.join(cwd, 'dist')), false);
+});
