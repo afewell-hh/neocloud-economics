@@ -39,16 +39,23 @@
       </fieldset>
       <p id="error" role="alert"></p>
       <button id="short" type="button">Try a one-hour priority order</button>
-      <p class="note">This example replaces all inputs. Reset restores the original mix.</p>
+      <button id="gaps" type="button">Try two 80-host orders</button>
+      <p class="note">Each example replaces all inputs. Reset restores the original mix.</p>
       <a class="jump" href="#comparison">Jump to comparison ↓</a>
     </form>
     <div>
-      <h2 id="comparison" tabindex="-1">Demand coverage</h2>
-      <p class="rule">All orders must start now. Each needs whole hosts on one fabric. Multi-host orders go first, then singles. Declined orders cannot wait for hosts to free up.</p>
+      <h2 id="comparison" tabindex="-1">Demand coverage · Multi-host first</h2>
+      <p class="rule">All orders must start now. Each needs whole hosts on one fabric. These cards give multi-host orders priority. Declined orders cannot wait for hosts to free up.</p>
       <div id="status" aria-live="polite" aria-atomic="true"></div>
       <div id="results"></div>
     </div>
   </div>
+  <section id="policies" hidden aria-labelledby="policy-title">
+    <h2 id="policy-title" tabindex="-1">What changes if single-host orders go first?</h2>
+    <p>Keep the fleet and requests fixed. <strong>Pack singles</strong> fills one fabric before moving to the next.
+      <strong>Spread singles</strong> rotates through the fabrics one host at a time. Then each fabric takes as many whole multi-host orders as it can fit.</p>
+    <div id="policy-results" class="cards"></div>
+  </section>
   <section class="method">
     <h2>How to read the comparison</h2>
     <p>For each order, multiply hosts by 8 GPUs and by hours requested. The bars show shares of all orders and all requested GPU-hours in this batch. A short priority order can displace several longer orders.</p>
