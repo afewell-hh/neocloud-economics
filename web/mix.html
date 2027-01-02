@@ -44,8 +44,9 @@
       <a class="jump" href="#comparison">Jump to comparison ↓</a>
     </form>
     <div>
-      <h2 id="comparison" tabindex="-1">Demand coverage · Multi-host first</h2>
-      <p class="rule">All orders must start now. Each needs whole hosts on one fabric. These cards give multi-host orders priority. Declined orders cannot wait for hosts to free up.</p>
+      <h2 id="comparison" tabindex="-1">Hour 0 · Multi-host first</h2>
+      <p class="rule">All initial orders must start together. Each needs whole hosts on one fabric. These cards give multi-host orders priority. Declined orders cannot wait for hosts to free up.</p>
+      <a class="jump" href="#arrival-title" id="arrival-link">Test a later reservation ↓</a>
       <div id="status" aria-live="polite" aria-atomic="true"></div>
       <div id="results"></div>
     </div>
@@ -56,10 +57,31 @@
       <strong>Spread singles</strong> rotates through the fabrics one host at a time. Then each fabric takes as many whole multi-host orders as it can fit.</p>
     <div id="policy-results" class="cards"></div>
   </section>
+  <details class="method" id="arrival">
+    <summary id="arrival-title">Can you take a later reservation?</summary>
+    <p>Add one order to the initial batch above. Change its arrival time to see when enough hosts become free on a single fabric. The original bookings stay in place.</p>
+    <div class="example">
+      <button id="release-example" type="button">Try the hour 12 example</button>
+      <p>Replaces all inputs. At hour 0, 96 singles request 12 hours and two 80-host orders request 48 hours. Try arriving just before the singles finish, then at their release.</p>
+    </div>
+    <fieldset>
+      <legend>Later order</legend>
+      <div class="later-inputs">
+        <label>Arrival hour<input id="arrival-at" type="number" value="12" required></label>
+        <label>Hosts needed<input id="arrival-width" type="number" value="128" required></label>
+        <label>Duration in hours<input id="arrival-hours" type="number" value="48" required></label>
+      </div>
+    </fieldset>
+    <div id="boundaries" class="row"></div>
+    <p id="arrival-error" role="alert"></p>
+    <div id="arrival-status" aria-live="polite" aria-atomic="true"></div>
+    <div id="arrival-results" class="cards"></div>
+    <p>Each row shows free hosts just before the new order and total service across both batches. Orders ending at the arrival hour release their hosts first. Packing and multi-host placement start at fabric 1 and use the first fabric with space. Spreading rotates from fabric 1. The new order must start on arrival. No orders move or retry.</p>
+  </details>
   <section class="method">
     <h2>How to read the comparison</h2>
     <p>For each order, multiply hosts by 8 GPUs and by hours requested. The bars show shares of all orders and all requested GPU-hours in this batch. A short priority order can displace several longer orders.</p>
-    <p>Idle GPU-hours equal installed GPU-hours minus served GPU-hours through the longest requested duration, even if that request was declined. Idle time includes hours after shorter orders finish. There are no other arrivals, reservations or outages.</p>
+    <p>Idle GPU-hours in the initial comparison run through the longest requested duration, even if that request was declined. They include time after shorter orders finish. The separate later reservation check counts full durations for both batches. Neither comparison includes outages.</p>
     <p>These examples illustrate scheduling assumptions. They do not estimate customer demand, physical network performance or revenue. Inputs stay in this page. <a href="https://github.com/afewell-hh/neocloud-economics/issues/331#issuecomment-8297570577">Review the worked example</a>.</p>
   </section>
 </main>

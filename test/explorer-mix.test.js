@@ -177,3 +177,96 @@ test('P6: assign individual hosts in fabric order or round robin before fitting 
     }
   }
 });
+
+const {compareArrival} = require('../lib/explorer/mix');
+const batch = {...example, singles: 96, singleHours: 12, multi: 2, width: 80, multiHours: 48};
+const later = {at: 12, width: 128, hours: 48};
+
+for (const [name, at, priority, packed] of [
+  ['T1: no early release', 11, [[0, 0], null, 70656], [[32, 48], null, 39936]],
+  ['T2: singles expire before admission', 12, [[48, 48], null, 70656], [[128, 48], 1, 89088]],
+  ['T3: all expire without retrying declined orders', 48, [[128, 128], 1, 119808], [[128, 128], 1, 89088]]
+]) {
+  test(name, () => {
+    const row = (free, fabric, served) => ({free, fabric, served, denied: 119808 - served});
+    const small = row(at === 11 ? [0, 32, 64, 64] : [64, 64, 64, 64], null, 9216);
+    assert.deepEqual(compareArrival(batch, {...later, at}), {
+      requested: 119808,
+      multiFirst: [row(...priority), small],
+      packed: [row(...packed), small],
+      spread: [row(...priority), at === 11 ? row([40, 40, 40, 40], null, 9216) : small]
+    });
+  });
+}
+
+test('T4: packing recovers the lost 80-host booking after 30 hours of service', () => {
+  for (const hours of [29, 30]) {
+    const {multiFirst, packed, spread} = compareArrival(batch, {...later, hours});
+    assert.equal(packed[0].fabric, 1);
+    assert.deepEqual([multiFirst[0].served, packed[0].served, spread[0].served],
+      [70656, hours === 29 ? 69632 : 70656, 70656]);
+  }
+});
+
+test('T5: empty batch, full duration at the hour limit, oversize, swaps and validation', () => {
+  const empty = {...batch, singles: 0, multi: 0};
+  assert.deepEqual(compareArrival(empty, {at: 1, width: 1, hours: 1}).packed[0],
+    {free: [128, 128], fabric: 1, served: 8, denied: 0});
+  const full = {...batch, hosts: 4096, groupsA: 1, singles: 4096, singleHours: 730, multi: 0};
+  const result = compareArrival(full, {at: 730, width: 4096, hours: 730});
+  const demand = 4096 * 8 * 730;
+  assert.equal(result.requested, 2 * demand);
+  const swapped = compareArrival({...batch, groupsA: 4, groupsB: 2}, later);
+  const original = compareArrival(batch, later);
+  for (const key of ['multiFirst', 'packed', 'spread']) {
+    assert.deepEqual(result[key], [
+      {free: [4096], fabric: 1, served: 2 * demand, denied: 0},
+      {free: [1024, 1024, 1024, 1024], fabric: null, served: demand, denied: demand}
+    ]);
+    assert.deepEqual(swapped[key], original[key].slice().reverse());
+  }
+  for (const input of [null, {}, {...batch, groupsB: 3}, {...batch, width: 1}, {...batch, extra: 1}]) {
+    assert.throws(() => compareArrival(input, later), RangeError);
+  }
+  for (const order of [undefined, null, {}, {...later, extra: 0}]) {
+    assert.throws(() => compareArrival(empty, order), RangeError);
+  }
+  for (const key of Object.keys(later)) {
+    const missing = {...later};
+    delete missing[key];
+    assert.throws(() => compareArrival(empty, missing), RangeError);
+    for (const value of [0, key === 'width' ? 4097 : 731, '1', 1.5, NaN, Infinity, null]) {
+      assert.throws(() => compareArrival(empty, {...later, [key]: value}), RangeError);
+    }
+  }
+});
+
+test('T6: replay host expiry times for each priority and conserve requested GPU-hours', () => {
+  for (const [singleHours, multiHours] of [[3, 7], [7, 3]]) {
+    for (const [singles, width, at, nextWidth] of [[33, 15, 2, 2], [129, 80, 2, 40], [97, 40, 3, 32], [257, 17, 6, 1]]) {
+      const input = {...batch, singles, singleHours, multi: 5, width, multiHours};
+      const result = compareArrival(input, {at, width: nextWidth, hours: 9});
+      assert.equal(result.requested, 8 * (singles * singleHours + 5 * width * multiHours + nextWidth * 9));
+      for (const key of ['multiFirst', 'packed', 'spread']) {
+        for (const [i, groups] of [2, 4].entries()) {
+          const hosts = Array.from({length: groups}, () => []);
+          function reserve(count, size, hours) {
+            for (let n = 0; n < count; n++) {
+              const index = key === 'spread' && size === 1 ? n % groups
+                : hosts.findIndex(f => f.length + size <= 256 / groups);
+              if (index < 0 || hosts[index].length === 256 / groups) break;
+              hosts[index].push(...Array(size).fill(hours));
+            }
+          }
+          if (key === 'multiFirst') reserve(5, width, multiHours);
+          reserve(singles, 1, singleHours);
+          if (key !== 'multiFirst') reserve(5, width, multiHours);
+          const free = hosts.map(f => 256 / groups - f.filter(end => end > at).length);
+          const fabric = free.findIndex(count => count >= nextWidth) + 1 || null;
+          const served = 8 * hosts.flat().reduce((sum, end) => sum + end, fabric ? nextWidth * 9 : 0);
+          assert.deepEqual(result[key][i], {free, fabric, served, denied: result.requested - served});
+        }
+      }
+    }
+  }
+});

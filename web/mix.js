@@ -107,6 +107,88 @@ function clearComparison() {
   policyResults.replaceChildren();
 }
 
+const arrival = document.getElementById('arrival');
+const laterFields = Object.keys(arrivalLimits).map(key => {
+  const field = document.getElementById('arrival-' + key);
+  field.min = 1;
+  field.max = arrivalLimits[key];
+  field.setAttribute('aria-describedby', 'arrival-error');
+  field.oninput = updateArrival;
+  return {key, field};
+});
+const boundaries = document.getElementById('boundaries');
+const laterResults = document.getElementById('arrival-results');
+const laterStatus = document.getElementById('arrival-status');
+const laterError = document.getElementById('arrival-error');
+let initial;
+
+const policyNames = {multiFirst: 'Multi-host first', packed: 'Pack singles', spread: 'Spread singles'};
+
+function arrivalCard(data, index) {
+  const groups = index ? initial.groupsB : initial.groupsA;
+  function row(name, result) {
+    const decision = result.fabric ? 'Fits on fabric ' + result.fabric : 'Declined';
+    return `<div class="decision">
+      <div class="row"><strong>${name}</strong><span class="${result.fabric ? 'fits' : 'declined'}">${decision}</span></div>
+      <p>Free hosts by fabric</p>
+      <div class="inventory">${result.free.map(n => `<span>${fmt(n)}</span>`).join(' ')}</div>
+      <div class="row"><span>Total GPU-hours served</span><strong>${fmt(result.served)}</strong></div>
+    </div>`;
+  }
+  return `<article><div class="tag">Layout ${index ? 'B' : 'A'}</div>
+    <h3>${groups} × ${fmt(initial.hosts / groups)} hosts</h3>
+    ${Object.entries(policyNames).map(([key,name]) => row(name, data[key][index])).join('')}</article>`;
+}
+
+function updateArrival() {
+  const order = {};
+  let message = '';
+  for (const {key, field} of laterFields) {
+    if (field.validity.valid) field.removeAttribute('aria-invalid');
+    else {
+      field.setAttribute('aria-invalid', 'true');
+      message ||= field.labels[0].textContent + ' needs a whole number from 1 to ' + field.max + '.';
+    }
+    order[key] = field.valueAsNumber;
+  }
+  laterError.textContent = initial ? message : 'Correct the fleet and orders above to test a later reservation.';
+  if (!initial || message) {
+    laterResults.replaceChildren();
+    laterStatus.textContent = '';
+    return;
+  }
+  const data = compareArrival(initial, order);
+  const verdicts = ['A','B'].map((label, i) => {
+    const fits = Object.keys(policyNames).filter(key => data[key][i].fabric !== null);
+    const rules = fits.length === 3 ? 'all three policies' : fits.map(key => policyNames[key]).join(' and ');
+    return 'Layout ' + label + (fits.length ? ' fits the order under ' + rules : ' declines under all three policies');
+  });
+  laterStatus.textContent = `Hour ${order.at} · ${verdicts.join('. ')}. Both batches request ${fmt(data.requested)} GPU-hours in total.`;
+  laterResults.innerHTML = arrivalCard(data, 0) + arrivalCard(data, 1);
+}
+
+function setInitial(input) {
+  initial = input;
+  boundaries.replaceChildren();
+  if (input) {
+    const times = new Set();
+    for (const hours of [input.singles && input.singleHours, input.multi && input.multiHours]) {
+      if (hours > 1) times.add(hours - 1);
+      if (hours) times.add(hours);
+    }
+    for (const hour of [...times].sort((a,b) => a - b)) {
+      const button = document.createElement('button');
+      button.textContent = 'Hour ' + hour;
+      button.onclick = () => {
+        document.getElementById('arrival-at').value = hour;
+        updateArrival();
+      };
+      boundaries.append(button);
+    }
+  }
+  updateArrival();
+}
+
 function update() {
   const invalid = form.querySelector('input:invalid');
   for (const field of form.querySelectorAll('input')) {
@@ -115,6 +197,7 @@ function update() {
   }
   if (invalid) {
     clearComparison();
+    setInitial(null);
     statusLine.textContent = '';
     const group = invalid.closest('fieldset').querySelector('legend').textContent;
     error.textContent = group + ' · ' + invalid.labels[0].textContent +
@@ -123,6 +206,7 @@ function update() {
   }
   error.textContent = '';
   const input = Object.fromEntries([...new FormData(form)].map(([key,value]) => [key, Number(value)]));
+  setInitial(input);
   const comparison = comparePolicies(input);
   const data = comparison.base;
   if (!data.orders) {
@@ -142,7 +226,19 @@ function update() {
 
 form.oninput = update;
 form.onsubmit = event => event.preventDefault();
-form.onreset = () => setTimeout(update, 0);
+form.onreset = () => {
+  for (const {field} of laterFields) field.value = field.defaultValue;
+  setTimeout(update, 0);
+};
+document.getElementById('arrival-link').onclick = () => { arrival.open = true; };
+document.getElementById('release-example').onclick = () => {
+  form.reset();
+  form.elements.singles.value = 96;
+  form.elements.singleHours.value = 12;
+  form.elements.multi.value = 2;
+  form.elements.width.value = 80;
+  form.elements.multiHours.value = 48;
+};
 document.getElementById('short').onclick = () => {
   form.reset();
   form.elements.singles.value = 256;
