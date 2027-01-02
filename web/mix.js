@@ -594,3 +594,73 @@ function showPods() {
 
 podCase.onchange = podRetry.onchange = podSplit.onchange = showPods;
 showPods();
+
+// The two reference rings stay visible while readers change the workload below.
+function rankFigure(pattern, name, description) {
+  const {pods, cross} = compareTraffic(pattern, true).bFirst.wide;
+  const step = 360 / pods.length;
+  const marks = pods.map((pod, i) => {
+    const shape = pod === 0 ? '<rect class="rank-a" x="-3" y="-108" width="6" height="6"/>'
+      : '<circle class="rank-b" cy="-105" r="3"/>';
+    const tick = pod === pods[(i + 1) % pods.length] ? ''
+      : '<path class="crossing" d="M0 -99V-81" transform="rotate(' + step / 2 + ')"/>';
+    return `<g transform="rotate(${(i + 0.5) * step})">${shape}${tick}</g>`;
+  });
+  const count = cross[0] / endpointKiB;
+  return `<figure>
+    <svg viewBox="-115 -115 230 230" aria-hidden="true">
+      <circle r="90" fill="none" stroke="#dce3ee" stroke-width="2"/>
+      ${marks.join('')}
+      <text y="3" class="rank-number">${count}</text>
+      <text y="24">each way</text>
+    </svg>
+    <figcaption>
+      <h3>${name}</h3>
+      <p>${description}</p>
+      <strong>${count * 2} cross-pod sends</strong>
+      <span>${count} A → B · ${count} B → A</span>
+    </figcaption>
+  </figure>`;
+}
+
+function showTraffic() {
+  const pattern = document.querySelector('#ranks input[name=pattern]:checked').value;
+  const together = document.getElementById('phase-together').checked;
+  const {local, aFirst, bFirst} = compareTraffic(pattern, together);
+  const equal = pattern === 'equal';
+  const destination = equal ? 'equally among all other hosts in its booking' : 'to its successor in the selected ring';
+  document.getElementById('traffic-terms').textContent =
+    `On one rail each host has one endpoint. It sends ${fmt(endpointKiB)} KiB ${destination}. ` +
+    (equal ? 'That gives 63 KiB per peer for the 96-host customer and 95 KiB for the 64-host customer.' : '');
+
+  const message = equal
+    ? `Two splits send less across pods, but the busiest endpoint sends ${fmt(aFirst.maxSend)} KiB remotely versus ${fmt(bFirst.maxSend)} KiB with one split.`
+    : `One split sends ${fmt(bFirst.total[0])} KiB each way, ${pattern === 'grouped' ? 'half' : '16 times'} the payload of two splits.`;
+  document.getElementById('traffic-status').textContent = message +
+    ` With two splits, ${together ? 'simultaneous' : 'consecutive'} phases peak at ${fmt(aFirst.peak[0])} KiB/s each way.`;
+
+  function card(name, allocation, row) {
+    const percent = 100 * row.total[0] / rankScale;
+    return `<article>
+      <h3>${name}</h3>
+      <p>${allocation}</p>
+      <div class="metric"><strong>${fmt(row.total[0])} KiB</strong> each way</div>
+      <div class="track" aria-hidden="true"><div style="width:${percent}%"></div></div>
+      <dl>
+        <div><dt>Peak each way</dt><dd>${fmt(row.peak[0])} KiB/s</dd></div>
+        <div><dt>Most sent remotely by one endpoint</dt><dd>${fmt(row.maxSend)} KiB</dd></div>
+      </dl>
+    </article>`;
+  }
+  document.getElementById('traffic-results').innerHTML =
+    card('Local wait', '96 on A after an hour · 64 on B', local) +
+    card('Two splits', '95 A + 1 B · 1 A + 63 B', aFirst) +
+    card('One split', '32 A + 64 B · 64 on A', bFirst);
+}
+
+const rankScale = compareTraffic('alternating', true).bFirst.total[0];
+document.getElementById('rank-rings').innerHTML =
+  rankFigure('grouped', 'Grouped', '32 A ranks, then 64 B ranks.') +
+  rankFigure('alternating', 'Alternating', '32 A–B pairs, then 32 more B ranks.');
+for (const input of document.querySelectorAll('#ranks input')) input.onchange = showTraffic;
+showTraffic();

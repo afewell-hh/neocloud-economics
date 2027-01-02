@@ -175,6 +175,43 @@
       A split assumes both pods can serve the booking together. Check actual network paths and load before offering it.
       <a href="https://github.com/afewell-hh/neocloud-economics/issues/350#issuecomment-8303780998">Review the placement calculations</a>.</p>
   </details>
+  <details class="method" id="ranks">
+    <summary>How can rank order multiply cross-pod traffic by 32?</summary>
+    <p>Keep 32 hosts in pod A and 64 in pod B. Give each host one position, or rank, in a ring.
+      Each sends the same payload to the next rank clockwise. Change only the order.</p>
+    <div class="rank-key">
+      <span><i class="rank-a"></i>Pod A</span>
+      <span><i class="rank-b"></i>Pod B</span>
+      <span><i class="crossing"></i>Send across pods</span>
+    </div>
+    <div id="rank-rings"></div>
+    <p class="note">Start at the top. The final B sends back to the first A. Both diagrams show the 96-host booking in the one-split case below.</p>
+
+    <h3>Compare the same five bookings</h3>
+    <p>All three placements book 40,832 GPU-hours. We compare the 96-host and 64-host customers after the three earlier bookings end.
+      This independent example uses best fit with one late host, allows a one-hour wait and lets both customers use connected pods.</p>
+    <div class="traffic-controls">
+      <fieldset>
+        <legend>How each customer sends</legend>
+        <label><input type="radio" name="pattern" id="pattern-grouped" value="grouped" checked>Grouped ring</label>
+        <label><input type="radio" name="pattern" id="pattern-alternating" value="alternating">Alternating ring</label>
+        <label><input type="radio" name="pattern" id="pattern-equal" value="equal">Equal peer exchange</label>
+      </fieldset>
+      <fieldset>
+        <legend>One-second phases</legend>
+        <label><input type="radio" name="phase" id="phase-together" value="together" checked>Simultaneous</label>
+        <label><input type="radio" name="phase" id="phase-apart" value="apart">Consecutive</label>
+      </fieldset>
+    </div>
+    <p id="traffic-terms"></p>
+    <div id="traffic-status" role="status" aria-atomic="true"></div>
+    <p><strong>One rail · per direction</strong> &nbsp; A → B and B → A have equal values here. Each crossing counts once.
+      The bars use the same scale across all patterns.</p>
+    <div id="traffic-results"></div>
+    <p class="note">The two split bookings overlap for 23 hours. We model only one second of constant sending per customer at hour 13,
+      together or back to back. Payload excludes overhead. Actual network paths, congestion and job performance remain unmeasured.
+      <a href="https://github.com/afewell-hh/neocloud-economics/issues/353#issuecomment-8304842384">Check the traffic calculations</a>.</p>
+  </details>
   <section class="method">
     <h2>How to read the comparison</h2>
     <p>For each order, multiply hosts by 8 GPUs and by hours requested. The bars show shares of all orders and all requested GPU-hours in this batch. A short priority order can displace several longer orders.</p>
