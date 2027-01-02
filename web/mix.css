@@ -82,6 +82,12 @@ dd { font-weight:660 }
 .reason { background:var(--soft); padding:12px; border-radius:8px; margin-top:auto }
 .method { margin-top:22px }
 #arrival-title { cursor:pointer; color:#173dcc; font-size:1.15rem; font-weight:700; scroll-margin-top:14px }
+#steps { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(200px,100%),1fr)); gap:8px; margin-top:18px }
+#steps button { width:100%; color:var(--ink); background:var(--soft) }
+#steps button:hover { border-color:var(--blue) }
+#steps [aria-pressed=true] { background:var(--blue); color:white }
+#sequence-controls { margin-top:10px; justify-content:start }
+#sequence-controls button:disabled { cursor:default; background:var(--soft); color:var(--muted); border-color:var(--line) }
 .example { display:flex; align-items:center; flex-wrap:wrap; gap:12px; margin-top:14px; background:var(--soft); padding:12px; border-radius:10px }
 .example p { margin:0; flex:1 1 340px }
 .later-inputs { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(180px,100%),1fr)); gap:0 14px }

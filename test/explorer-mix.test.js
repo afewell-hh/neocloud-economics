@@ -270,3 +270,102 @@ test('T6: replay host expiry times for each priority and conserve requested GPU-
     }
   }
 });
+
+const {compareArrivals} = require('../lib/explorer/mix');
+const sequence = [later, ...[48, 49, 60].map(at => ({at, width: 128, hours: 24}))];
+
+test('Q1: successive orders change the lead twice as earlier bookings expire', () => {
+  const expected = [
+    [119808, [[48, 48], null, 70656], [[128, 48], 1, 89088]],
+    [144384, [[128, 128], 1, 95232], [[0, 128], 2, 113664]],
+    [168960, [[0, 128], 2, 119808], [[0, 0], null, 113664]],
+    [193536, [[0, 0], null, 119808], [[128, 0], 1, 138240]]
+  ].map(([requested, priority, packed]) => {
+    const row = (free, fabric, served) => ({free, fabric, served, denied: requested - served});
+    const small = row([64, 64, 64, 64], null, 9216);
+    return {requested, multiFirst: [row(...priority), small], packed: [row(...packed), small],
+      spread: [row(...priority), small]};
+  });
+  assert.deepEqual(compareArrivals(batch, sequence), expected);
+});
+
+test('Q2: replaying a prefix or editing future demand preserves earlier decisions', () => {
+  const steps = compareArrivals(batch, sequence);
+  assert.deepEqual(steps[0], compareArrival(batch, later));
+  for (let n = 1; n < sequence.length; n++) {
+    const prefix = sequence.slice(0, n);
+    assert.deepEqual(compareArrivals(batch, prefix), steps.slice(0, n));
+    const edited = compareArrivals(batch, [...prefix, {...sequence[n], width: 1, hours: 730}]);
+    assert.deepEqual(edited.slice(0, n), steps.slice(0, n));
+  }
+  const early = compareArrivals(batch, [...sequence.slice(0, 3), {...sequence[3], at: 59}]);
+  assert.deepEqual(early.slice(0, 3), steps.slice(0, 3));
+  for (const key of ['multiFirst', 'packed', 'spread']) {
+    const served = key === 'packed' ? 113664 : 119808;
+    assert.deepEqual(early[3][key][0], {free: [0, 0], fabric: null, served, denied: 193536 - served});
+  }
+});
+
+test('Q3: tied orders run in list order, declines occupy nothing and exact expiry frees hosts', () => {
+  const orders = [[1, 100], [1, 129], [1, 28], [2, 128], [3, 128]]
+    .map(([at, width]) => ({at, width, hours: 2}));
+  const steps = compareArrivals({...batch, singles: 0, multi: 0}, orders);
+  assert.deepEqual(steps.map(step => step.spread[0]), [
+    {free: [128, 128], fabric: 1, served: 1600, denied: 0},
+    {free: [28, 128], fabric: null, served: 1600, denied: 2064},
+    {free: [28, 128], fabric: 1, served: 2048, denied: 2064},
+    {free: [0, 128], fabric: 2, served: 4096, denied: 2064},
+    {free: [128, 0], fabric: 1, served: 6144, denied: 2064}
+  ]);
+  assert.notEqual(steps[1].spread[0].free, steps[2].spread[0].free);
+  assert.notEqual(steps[0].spread[0].free, steps[0].packed[0].free);
+});
+
+test('Q4: validate dense ordered lists and conserve full durations through eight steps', () => {
+  const orders = Array(8).fill({at: 730, width: 64, hours: 730});
+  for (const invalid of [null, later, [], [later, , later], [later, null], [later, {...later, extra: 1}],
+    [later, {...later, hours: 0}], [sequence[1], later], [...orders, orders[0]]]) {
+    assert.throws(() => compareArrivals(batch, invalid), RangeError);
+  }
+  assert.throws(() => compareArrivals({...batch, groupsA: 3}, orders), RangeError);
+  const steps = compareArrivals(batch, orders);
+  const swapped = compareArrivals({...batch, groupsA: 4, groupsB: 2}, orders);
+  assert.equal(steps.length, 8);
+  for (const [i, step] of steps.entries()) {
+    assert.equal(step.requested, 70656 + (i + 1) * 64 * 8 * 730);
+    for (const key of ['multiFirst', 'packed', 'spread']) {
+      assert.deepEqual(swapped[i][key], step[key].slice().reverse());
+      for (const row of step[key]) assert.equal(row.served + row.denied, step.requested);
+    }
+  }
+  assert.equal(steps[7].multiFirst[0].served, 70656 + 256 * 8 * 730);
+});
+
+test('Q5: replay individual host expiry times across overlapping orders', () => {
+  const orders = [[1, 7, 60], [12, 40, 4], [13, 9, 35], [16, 48, 2], [48, 64, 12],
+    [48, 1, 1], [49, 32, 3], [61, 128, 6]].map(([at, width, hours]) => ({at, width, hours}));
+  const steps = compareArrivals(batch, orders);
+  // Initial occupied hosts by fabric, split by expiry at hours 12 and 48.
+  for (const [key, singles, multi] of [
+    ['multiFirst', [48, 48], [80, 80]], ['packed', [96, 0], [0, 80]], ['spread', [48, 48], [80, 80]],
+    ['multiFirst', [64, 32, 0, 0], [0, 0, 0, 0]], ['packed', [64, 32, 0, 0], [0, 0, 0, 0]],
+    ['spread', [24, 24, 24, 24], [0, 0, 0, 0]]
+  ]) {
+    const hosts = singles.map((count, i) => Array(256 / singles.length).fill(0)
+      .fill(12, 0, count).fill(48, count, count + multi[i]));
+    let served = hosts.flat().reduce((sum, end) => sum + 8 * end, 0);
+    let requested = 70656;
+    for (const [i, {at, width, hours}] of orders.entries()) {
+      const free = hosts.map(group => group.filter(end => end <= at).length);
+      const fabric = free.findIndex(count => count >= width) + 1 || null;
+      if (fabric) {
+        const group = hosts[fabric - 1];
+        for (let n = 0; n < width; n++) group[group.findIndex(end => end <= at)] = at + hours;
+        served += 8 * width * hours;
+      }
+      requested += 8 * width * hours;
+      assert.deepEqual(steps[i][key][singles.length === 2 ? 0 : 1],
+        {free, fabric, served, denied: requested - served});
+    }
+  }
+});
