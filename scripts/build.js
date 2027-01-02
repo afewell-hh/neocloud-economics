@@ -1,21 +1,25 @@
 const fs=require('node:fs');
 const read=x=>fs.readFileSync(x,'utf8');
 
-// Local review only. Nothing from this path goes into the Pages build.
-if (process.argv[2] === '--schedule-preview') {
+function schedulePage(navigation) {
   const source = fs.readFileSync('lib/explorer/schedule.js');
   const hash = require('node:crypto').createHash('sha256').update(source).digest('hex');
   if (hash !== 'd0f0c7ced3f7247ae34e7cae625d9f22b3fa86a5df7ac497cd3d23cbf3dc89ba') {
     throw new Error('Schedule source changed. Review browser compatibility before rebuilding.');
   }
-  const html = read('web/schedule.html')
+  return read('web/schedule.html')
+    .replace('<!--navigation-->', navigation)
     .replace('/*styles*/', () => read('web/schedule.css'))
     .replace('/*source*/', () => source.toString())
     .replace('/*reader*/', () => read('web/schedule.js'));
-  process.stdout.write(html);
+}
+
+if (process.argv[2] === '--schedule-preview') {
+  process.stdout.write(schedulePage(''));
   return;
 }
 
+const schedule = schedulePage('<a href="index.html#market">← Market data</a>');
 const {book,validateAll}=require('./catalog');
 validateAll();
 const catalog=JSON.stringify(book).replaceAll('<','\\u003c');
@@ -32,6 +36,7 @@ const script=shared+'const OUTLOOK='+inline(rows)+';\n'+read('web/procurement.js
 new (require('node:vm').Script)(script);
 const html=read('web/index.html').replace('/*styles*/',()=>read('web/style.css')).replace('/*code*/',()=>script);
 fs.mkdirSync('dist/releases',{recursive:true});
+fs.writeFileSync('dist/schedule.html',schedule);
 fs.writeFileSync('dist/index.html',html);
 fs.writeFileSync('dist/release.json',JSON.stringify({snapshot:book.version,path:'releases/'+book.version+'.json',model:'model.js',sha256:engine},null,2));
 fs.copyFileSync('economy/model.js','dist/model.js');
