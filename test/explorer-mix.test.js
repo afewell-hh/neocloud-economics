@@ -591,3 +591,75 @@ test('E5: check release timing against individual host end times through eight o
     }
   }
 });
+
+const {compareTurnaround} = require('../lib/explorer/mix');
+
+test('T1: turnaround changes fixed-start admissions at the exact host thresholds', () => {
+  for (const width of [96, 128]) {
+    for (let held = 0; held <= 80; held++) {
+      const {best, expiry} = compareTurnaround(width, held);
+      for (const steps of [best, expiry]) {
+        const timing = steps === expiry;
+        const first = timing ? 128 : 96;
+        const second = timing ? 32 : 64;
+        const accepted = first - held >= width;
+        const booked = 10112 + (accepted ? width * 24 * 8 : 0);
+        const final = timing && accepted ? null : timing ? 1 : 2;
+        for (const key of ['multiFirst', 'packed', 'spread']) {
+          const third = steps[2][key][0];
+          const fourth = steps[3][key][0];
+          assert.deepEqual(third.free, [first - held, second]);
+          assert.equal(third.fabric, accepted ? 1 : null);
+          assert.equal(third.served, booked);
+          assert.deepEqual(fourth.free, [first - (accepted ? width : 0), second]);
+          assert.equal(fourth.fabric, final);
+          assert.equal(fourth.served, booked + (final ? 64 * 24 * 8 : 0));
+        }
+      }
+    }
+  }
+});
+
+test('T2: reveal holds at hour three only on accepted openings and never bill them', () => {
+  for (const width of [96, 128]) {
+    const control = compareExpiry(initial, reservations.with(2, {...reservations[2], width}));
+    assert.deepEqual(compareTurnaround(width, 0), {...control, unavailable: [0, 0]});
+    for (let held = 1; held <= 80; held++) {
+      const result = compareTurnaround(width, held);
+      assert.deepEqual(result.unavailable, [8 * held, 0]);
+      for (const rule of ['best', 'expiry']) {
+        const steps = result[rule];
+        assert.deepEqual(steps.slice(0, 2), control[rule].slice(0, 2));
+        assert.deepEqual(steps.map(step => step.requested), control[rule].map(step => step.requested));
+        for (const key of ['multiFirst', 'packed', 'spread']) {
+          assert.deepEqual(steps.map(step => step[key][1]), control[rule].map(step => step[key][1]));
+          for (const step of steps) {
+            const {served, denied} = step[key][0];
+            assert.equal(served + denied, step.requested);
+          }
+          const timing = rule === 'expiry';
+          const fits = timing && width === 96 && held <= 32;
+          assert.deepEqual(steps[2][key][0].clearAt, [timing ? 4 : 12, 12]);
+          assert.deepEqual(steps[2][key][0].added, [fits ? 23 : null, null]);
+          assert.deepEqual(steps[3][key][0].clearAt, [fits ? 27 : timing ? 4 : 12, 12]);
+          assert.deepEqual(steps[3][key][0].added, timing ? [fits ? null : 24, null] : [16, 16]);
+        }
+      }
+    }
+  }
+});
+
+test('T3: validate turnaround inputs and isolate repeated runs', () => {
+  for (const width of [undefined, null, '96', 95, 96.5, 127, 129, NaN]) {
+    assert.throws(() => compareTurnaround(width, 0), RangeError);
+  }
+  for (const held of [undefined, null, false, '1', -1, 0.5, 81, NaN, Infinity]) {
+    assert.throws(() => compareTurnaround(96, held), RangeError);
+  }
+  const run = compareTurnaround(96, 1);
+  const expected = structuredClone(run);
+  run.unavailable[0] = 0;
+  run.best[2].packed[0].free[0] = 0;
+  run.expiry[2].spread[0].added[0] = null;
+  assert.deepEqual(compareTurnaround(96, 1), expected);
+});
