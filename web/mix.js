@@ -1,5 +1,7 @@
 const form = document.getElementById('mix');
 const results = document.getElementById('results');
+const policies = document.getElementById('policies');
+const policyResults = document.getElementById('policy-results');
 const statusLine = document.getElementById('status');
 const error = document.getElementById('error');
 const fmt = n => n.toLocaleString('en-US');
@@ -70,6 +72,41 @@ function card(input, data, layout, index) {
   </article>`;
 }
 
+function policyCard({base, packed, spread}, index) {
+  const first = base.layouts[index];
+  const pack = packed[index];
+  const rotate = spread[index];
+  const label = index ? 'B' : 'A';
+  function row(name, layout) {
+    return `<tr><th scope="row">${name}</th>
+      <td>${fmt(layout.singles + layout.multi)}<small>${fmt(layout.multi)} multi-host</small></td>
+      <td>${fmt(layout.served)}</td></tr>`;
+  }
+  const free = layout => layout.free.map(n => `<span>${fmt(n)}</span>`).join(' ');
+  const difference = Math.abs(pack.multi - rotate.multi);
+  const finding = difference
+    ? `${pack.multi > rotate.multi ? 'Packing' : 'Spreading'} admits ${fmt(difference)} more multi-host ${difference === 1 ? 'order' : 'orders'} than ${pack.multi > rotate.multi ? 'spreading' : 'packing'}.`
+    : 'Packing and spreading serve the same mix.';
+  return `<article>
+    <div class="tag">Layout ${label}</div>
+    <table>
+      <caption>${first.groups} × ${fmt(first.capacity)} hosts · Work served</caption>
+      <thead><tr><th scope="col">Policy</th><th scope="col">Orders</th><th scope="col">GPU-hours</th></tr></thead>
+      <tbody>${row('Multi-host first', first)}${row('Pack singles', pack)}${row('Spread singles', rotate)}</tbody>
+    </table>
+    <p>Free hosts after singles, before multi-host orders. Each number represents one fabric.</p>
+    <dl><div><dt>Pack singles</dt><dd>${free(pack)}</dd></div>
+        <div><dt>Spread singles</dt><dd>${free(rotate)}</dd></div></dl>
+    <p class="reason">${finding}</p>
+  </article>`;
+}
+
+function clearComparison() {
+  results.replaceChildren();
+  policies.hidden = true;
+  policyResults.replaceChildren();
+}
+
 function update() {
   const invalid = form.querySelector('input:invalid');
   for (const field of form.querySelectorAll('input')) {
@@ -77,7 +114,7 @@ function update() {
     else field.setAttribute('aria-invalid', 'true');
   }
   if (invalid) {
-    results.replaceChildren();
+    clearComparison();
     statusLine.textContent = '';
     const group = invalid.closest('fieldset').querySelector('legend').textContent;
     error.textContent = group + ' · ' + invalid.labels[0].textContent +
@@ -86,14 +123,18 @@ function update() {
   }
   error.textContent = '';
   const input = Object.fromEntries([...new FormData(form)].map(([key,value]) => [key, Number(value)]));
-  const data = compareMix(input);
+  const comparison = comparePolicies(input);
+  const data = comparison.base;
   if (!data.orders) {
-    results.replaceChildren();
+    clearComparison();
     statusLine.textContent = 'No orders. Increase either order count to compare demand coverage.';
     return;
   }
-  results.innerHTML = `<div class="cards">${data.layouts.map((layout,i) => card(input,data,layout,i)).join('')}</div>
+  results.innerHTML = `<a class="jump" href="#policy-title">Compare admission policies ↓</a>
+    <div class="cards">${data.layouts.map((layout,i) => card(input,data,layout,i)).join('')}</div>
     <p class="note">Each layout has ${fmt(data.installed)} installed GPU-hours over the ${data.horizon}-hour window.</p>`;
+  policyResults.innerHTML = data.layouts.map((_, i) => policyCard(comparison, i)).join('');
+  policies.hidden = false;
   statusLine.textContent = data.layouts.map((layout,i) =>
     'Layout ' + (i ? 'B' : 'A') + ' serves ' + share(layout.singles + layout.multi, data.orders) +
     ' of orders and ' + share(layout.served, data.requested) + ' of requested GPU-hours.').join(' ');
@@ -107,5 +148,11 @@ document.getElementById('short').onclick = () => {
   form.elements.singles.value = 256;
   form.elements.singleHours.value = 730;
   form.elements.multiHours.value = 1;
+};
+document.getElementById('gaps').onclick = () => {
+  form.reset();
+  form.elements.singles.value = 96;
+  form.elements.multi.value = 2;
+  form.elements.width.value = 80;
 };
 update();
