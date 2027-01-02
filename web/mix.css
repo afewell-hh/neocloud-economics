@@ -44,7 +44,7 @@ fieldset { margin:18px 0 0; border:0; padding:0; min-width:0 }
 legend { padding:12px 0 0; border-top:1px solid var(--line); width:100%; font-weight:750 }
 :focus-visible { outline:3px solid #244ccc; outline-offset:3px }
 [aria-invalid=true] { border-color:#a63312 }
-#error:not(:empty) { color:#992e09; margin-top:12px }
+#error:not(:empty),#arrival-error:not(:empty) { color:#992e09; margin-top:12px }
 .note { font-size:.86rem; margin-top:10px }
 .jump { display:inline-block; margin-top:14px }
 .rule,.method p { margin-top:8px }
@@ -61,10 +61,10 @@ legend { padding:12px 0 0; border-top:1px solid var(--line); width:100%; font-we
 #policy-results thead { background:var(--soft) }
 #policy-results small { color:var(--muted); display:block }
 #policy-results dl { margin-top:8px }
-#policy-results dd { display:flex; gap:4px; flex-wrap:wrap }
-#policy-results dd span { padding:1px 6px; border-radius:4px; color:var(--accent); background:var(--soft) }
+#policy-results dd,.inventory { display:flex; gap:4px; flex-wrap:wrap }
+#policy-results dd span,.inventory span { padding:1px 6px; border-radius:4px; color:var(--accent); background:var(--soft) }
 #policy-results .reason { margin-top:auto }
-#status:not(:empty) {
+#status:not(:empty),#arrival-status:not(:empty) {
   background:#e8efff; border-left:4px solid var(--blue); margin:16px 0;
   border-radius:0 10px 10px 0; padding:12px 16px; font-weight:620;
 }
@@ -81,6 +81,17 @@ dl div { border-top:1px solid var(--line); display:flex; flex-wrap:wrap; gap:3px
 dd { font-weight:660 }
 .reason { background:var(--soft); padding:12px; border-radius:8px; margin-top:auto }
 .method { margin-top:22px }
+#arrival-title { cursor:pointer; color:#173dcc; font-size:1.15rem; font-weight:700; scroll-margin-top:14px }
+.example { display:flex; align-items:center; flex-wrap:wrap; gap:12px; margin-top:14px; background:var(--soft); padding:12px; border-radius:10px }
+.example p { margin:0; flex:1 1 340px }
+.later-inputs { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(180px,100%),1fr)); gap:0 14px }
+#boundaries { margin-top:12px; justify-content:start }
+.decision { border-top:1px solid var(--line); padding-top:14px; margin-top:14px }
+.decision p { font-size:.85rem }
+.decision .fits { color:#006550; background:#e2f6ed }
+.decision .declined { color:#92330f; background:#fff1e4 }
+.decision .row:first-child span { font-weight:650; padding:3px 8px; border-radius:6px }
+.inventory { margin:4px 0 10px; font-weight:650 }
 footer.wrap { padding:22px 0 36px }
 @media(max-width:1050px) {
   .workspace { grid-template-columns:1fr }
