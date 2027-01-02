@@ -110,3 +110,15 @@ test('default build rejects S1 drift before writing dist', t => {
   assert.match(run.stderr.toString(), /Schedule source changed/);
   assert.equal(fs.existsSync(path.join(cwd, 'dist')), false);
 });
+
+test('U1: default build embeds the mix model and links both ways with Market data', t => {
+  const cwd = sandbox(t);
+  const run = buildSite(cwd);
+  assert.equal(run.status, 0, run.stderr.toString());
+  const page = fs.readFileSync(path.join(cwd, 'dist/mix.html'));
+  const model = fs.readFileSync(path.join(cwd, 'lib/explorer/mix.js'));
+  assert.ok(model.length && page.includes(model), 'missing exact mix model bytes');
+  const index = fs.readFileSync(path.join(cwd, 'dist/index.html'), 'utf8');
+  assert.ok(/<a\b[^>]*\shref=["']mix\.html["']/i.test(index), 'missing mix link');
+  assert.ok(/<a\b[^>]*\shref=["']index\.html#market["']/i.test(page), 'missing Market data link');
+});
