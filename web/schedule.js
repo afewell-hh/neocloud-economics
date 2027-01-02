@@ -331,6 +331,50 @@ function details(data) {
     ${ledgerTable}</section>`;
 }
 
+// Only the two examples where all hosts are available at the last start.
+// The jobs overlap at hour 1 and their combined width exceeds either fabric.
+function splitCheck(data) {
+  const total = 120;
+  const layouts = data.offers.map(offer => {
+    const [large, small] = offer.fabrics.map(f => f.installedHosts);
+    return {large, small, label: large+' + '+small};
+  });
+  const bands = [];
+  for (let hosts = total / 2; hosts < total; hosts++) {
+    const fit = layouts.find(f => hosts <= f.large && total - hosts <= f.small);
+    if (bands.length && bands.at(-1).fit === fit) bands.at(-1).end = hosts;
+    else bands.push({start:hosts, end:hosts, fit});
+  }
+
+  const panel = document.createElement('details');
+  panel.id = 'split-check';
+  panel.innerHTML = `<summary>Which layout fits? Try two jobs totaling 120 hosts</summary>
+    <p>One 80-host job fits on the 95-host fabric. Add a 40-host job and the second fabric has only 31 hosts.
+      Neither 63-host fabric can take the 80-host job.</p>
+    <p>Keep demand fixed at 120 hosts × 8 GPUs × 365 hours = 350,400 GPU-hours.
+      Both jobs must be running by hour 1, when maintenance ends. Each needs its own fabric because no fabric holds all 120 hosts.</p>
+    <label for="larger-job">Hosts in the larger job</label>
+    <input id="larger-job" type="range" min="${total / 2}" max="${total - 1}" step="1" value="${data.offers[0].orders[0].hosts}">
+    <p id="split-result" aria-live="polite" aria-atomic="true"></p>
+    <p>Which layout fits both jobs by larger job size?</p>
+    <ul>${bands.map(b => `<li>${b.start}–${b.end} hosts<strong>${b.fit?.label ?? 'Neither'}</strong></li>`).join('')}</ul>
+    <p>This check leaves the original schedule and billing unchanged.</p>`;
+  const slider = panel.querySelector('input');
+  const items = panel.querySelectorAll('li');
+  function update() {
+    const hosts = slider.valueAsNumber;
+    const index = bands.findIndex(b => hosts <= b.end);
+    const {fit} = bands[index];
+    items.forEach((item,i) => item.classList.toggle('current', i === index));
+    const verdict = fit ? 'Only '+fit.label : 'Neither layout';
+    panel.querySelector('#split-result').textContent =
+      `${hosts} + ${total - hosts} hosts. ${verdict} can finish both jobs by hour ${data.deadlineHours}.`;
+  }
+  slider.oninput = update;
+  update();
+  return panel;
+}
+
 function render(data) {
   const root = document.createElement('div');
   const title = headline(data);
@@ -340,6 +384,7 @@ function render(data) {
       <span>Host counts only · physical delivery unverified</span></div>
     <p class="verdict">${title}</p>
     <div class="grid">${data.offers.map(o => overview(data,o)).join('')}</div>`;
+  if (data.caseId === 'deadline' || data.caseId === 'wide') root.append(splitCheck(data));
   root.append(timeline(data));
   if (failures) root.insertAdjacentHTML('beforeend',
     `<section class="failure"><h3>Why orders went unserved</h3>${failures}</section>`);

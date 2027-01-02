@@ -92,7 +92,7 @@ test('site schedule adds only a header link back to Market data', t => {
   const standalone = preview(cwd);
   assert.equal(standalone.status, 0, standalone.stderr.toString());
   assert.equal(createHash('sha256').update(standalone.stdout).digest('hex'),
-    '30ead8c47f1e5f9bf70c03479c39702e92ccc5e67313a6e47aca76724aef6bc9');
+    'ec071ebb3535a8be56ebb9e26ee6cf3d15034a87025013781ac943267a5b7aa6');
   const run = buildSite(cwd);
   assert.equal(run.status, 0, run.stderr.toString());
   const file = path.join(cwd, 'dist/schedule.html');

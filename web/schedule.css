@@ -81,6 +81,22 @@ h3 { font-size:1.25rem; letter-spacing:-.02em }
 .marks b { position:absolute; height:100%; border-left:1px dashed #233454 }
 .legend { font-size:.8rem; margin-top:6px }
 section { margin-top:18px }
+#split-check {
+  margin-top:18px; padding:16px; border:1px solid #c9d7fb;
+  border-radius:15px; background:white;
+}
+#split-check summary { font-weight:680; color:#173dcc; cursor:pointer }
+#split-check p { margin-top:12px; font-size:.94rem }
+#split-check label { display:block; margin-top:18px; font-weight:650 }
+#split-check input { display:block; width:100%; margin:6px 0; height:44px; accent-color:var(--blue) }
+#split-check #split-result { font-size:1.12rem; color:var(--ink); font-weight:700; margin:0 }
+#split-check ul {
+  list-style:none; padding:0; margin:8px 0 0; display:grid; gap:8px;
+  grid-template-columns:repeat(auto-fit,minmax(min(100%,116px),1fr));
+}
+#split-check li { background:var(--soft); border-radius:8px; padding:8px; font-size:.9rem }
+#split-check li.current { background:#173bda; color:white }
+#split-check strong { display:block; font-size:1.05rem }
 .controls { gap:6px }
 .controls button { width:44px; font-size:1.25rem; padding:5px }
 .controls select { font-weight:600 }
