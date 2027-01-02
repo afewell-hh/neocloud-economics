@@ -144,6 +144,37 @@
       Check the arithmetic for <a href="https://github.com/afewell-hh/neocloud-economics/issues/344#issuecomment-8302880934">fixed starts</a>
       and <a href="https://github.com/afewell-hh/neocloud-economics/issues/347#issuecomment-8303569659">one hour of flexibility</a>.</p>
   </details>
+  <details class="method" id="pods">
+    <summary>Should you split a booking across pods or wait an hour?</summary>
+    <p>Two pods have 128 hosts each. One customer needs 96 hosts at hour 3. Another needs 64 at hour 4.
+      Both need 24 hours. Compare three ways to place the same requests in this independent example.</p>
+    <div class="pod-controls">
+      <label>Starting placement<select id="pod-case">
+        <option value="best">Best fit · 1 late host</option>
+        <option value="timing">Release timing · 33 late</option>
+        <option value="shortage">Best fit · 65 late</option>
+      </select></label>
+      <label><input type="checkbox" id="pod-retry" checked>Let the 96-host customer wait one hour</label>
+      <label><input type="checkbox" id="pod-split">Let the 64-host customer use both connected pods</label>
+    </div>
+    <p>Try one pod first. If that fails, the 96-host customer accepts a split on connected pods.
+      The 64-host request always goes before a retry at hour 4. A retry requires permission to run until hour 28.</p>
+    <div class="pod-key">
+      <strong>One mark per host</strong>
+      <span><i class="free"></i>Free</span><span><i class="busy"></i>Earlier bookings</span>
+      <span><i class="held"></i>Turnaround</span><span><i class="wide"></i>96-host booking</span>
+    </div>
+    <div class="pod-opening">
+      <div><h3>Hour 3</h3><p>Before the 96-host request</p></div>
+      <div id="pod-start"></div>
+    </div>
+    <p id="pod-dispatch"></p>
+    <div id="pod-status" role="status" aria-atomic="true"></div>
+    <div id="pod-results"></div>
+    <p class="note">Each grid groups hosts by status within a pod. Totals include three earlier bookings of 10,112 GPU-hours combined, at 8 GPUs per host.
+      A split assumes both pods can serve the booking together. Check actual network paths and load before offering it.
+      <a href="https://github.com/afewell-hh/neocloud-economics/issues/350#issuecomment-8303780998">Review the placement calculations</a>.</p>
+  </details>
   <section class="method">
     <h2>How to read the comparison</h2>
     <p>For each order, multiply hosts by 8 GPUs and by hours requested. The bars show shares of all orders and all requested GPU-hours in this batch. A short priority order can displace several longer orders.</p>

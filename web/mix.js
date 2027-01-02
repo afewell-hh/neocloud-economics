@@ -518,3 +518,79 @@ function showTurnaround() {
 
 holdPriority.onchange = holdLayout.onchange = holdWidth.onchange = heldField.oninput = showTurnaround;
 showTurnaround();
+
+const podCase = document.getElementById('pod-case');
+const podRetry = document.getElementById('pod-retry');
+const podSplit = document.getElementById('pod-split');
+
+function podMap(name, free, held, wide) {
+  const busy = 128 - free - held - wide;
+  const counts = [busy + ' earlier'];
+  if (held) counts.push(held + ' in turnaround');
+  if (wide) counts.push(wide + ' of 96');
+  const marks = Object.entries({busy, held, wide, free}).map(([kind, n]) =>
+    ('<i class="' + kind + '"></i>').repeat(n)).join('');
+  return `<div class="pod-map">
+    <div class="pod-count"><strong>Pod ${name} · ${free} free</strong><span>${counts.join(' · ')}</span></div>
+    <div class="pod-grid" aria-hidden="true">${marks}</div>
+  </div>`;
+}
+
+function showPods() {
+  const data = comparePods(podCase.value, podRetry.checked, podSplit.checked);
+  const {held, free3, local, aFirst, bFirst} = data;
+  document.getElementById('pod-start').innerHTML =
+    podMap('A', free3[0], held, 0) + podMap('B', free3[1], 0, 0);
+  const rule = podCase.value === 'timing'
+    ? 'Release timing picks the pod that adds the fewest hours until it clears.'
+    : 'Best fit picks the tightest space that works.';
+  document.getElementById('pod-dispatch').textContent =
+    `${rule} At hour 4, ${held === 1 ? 'one host returns' : held + ' hosts return'} to A. The grids below show free hosts before the 64-host request.`;
+
+  let summary;
+  if (free3[0] + free3[1] < 96) {
+    summary = 'Only 95 hosts are free at hour 3, even across both pods. ' +
+      (local.wide.start ? 'Waiting lets all three strategies serve both customers locally.'
+        : 'With fixed starts, all three decline the 96-host request.');
+  } else {
+    const a = aFirst.next.start
+      ? 'Filling A first requires two simultaneous split bookings from hour 4 to hour 27.'
+      : `Filling A first leaves ${aFirst.free4.join(' + ')} free. Neither pod can take 64 alone.`;
+    const b = local.wide.start
+      ? 'Filling B first serves both customers and starts the 96-host booking an hour earlier than waiting.'
+      : 'Filling B first adds a booking compared with local placement.';
+    const wait = local.wide.wait && !local.wide.start ? ' The local retry fails after an hour of waiting.' : '';
+    summary = a + ' ' + b + wait;
+  }
+  document.getElementById('pod-status').textContent = summary;
+
+  function allocation(customer) {
+    if (!customer.start) return customer.wait ? 'Waited 1 h · declined' : 'Declined';
+    const [a, b] = customer.hosts;
+    const where = a && b ? `A ${a} + B ${b}` : `${a ? 'A' : 'B'} ${a || b}`;
+    return `${customer.wait ? 'Waited 1 h · ' : ''}Hour ${customer.start} · ${where}`;
+  }
+  function card(name, row) {
+    const {wide, next, free4, accepted, served} = row;
+    const early = wide.start === 3;
+    const action = early ? `A ${wide.hosts[0]} + B ${wide.hosts[1]} at hour 3`
+      : wide.wait ? 'Try again at hour 4' : 'Decline at hour 3';
+    const swap = accepted === local.accepted && !!wide.start !== !!local.wide.start;
+    return `<article>
+      <div class="tag">Hour 4 · ${row === local ? 'Local only' : 'Connected pods'}</div>
+      <h3>${name}</h3>
+      <p>96 hosts · ${action}</p>
+      ${podMap('A', free4[0], 0, early ? wide.hosts[0] : 0)}
+      ${podMap('B', free4[1], 0, early ? wide.hosts[1] : 0)}
+      <dl><div><dt>64 hosts</dt><dd>${allocation(next)}</dd></div>
+        <div><dt>96 hosts</dt><dd>${allocation(wide)}</dd></div></dl>
+      ${swap ? '<p>The 96-host customer takes the place of the 64-host customer. The count stays the same.</p>' : ''}
+      <div class="pod-total"><strong>${fmt(served)} GPU-hours</strong> · ${accepted} of 5 booked</div>
+    </article>`;
+  }
+  document.getElementById('pod-results').innerHTML =
+    card('Keep each booking local', local) + card('Fill A first on splits', aFirst) + card('Fill B first on splits', bFirst);
+}
+
+podCase.onchange = podRetry.onchange = podSplit.onchange = showPods;
+showPods();
