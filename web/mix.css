@@ -88,6 +88,8 @@ dd { font-weight:660 }
 #hold-buttons button { min-width:44px }
 #hold-buttons [aria-pressed=true] { background:var(--blue); color:white }
 #hold-results dl { margin-bottom:0 }
+#turnaround .later-inputs { grid-template-columns:repeat(auto-fit,minmax(min(225px,100%),1fr)) }
+#hold-results .metric { margin-top:10px }
 #steps { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(200px,100%),1fr)); gap:8px; margin-top:18px }
 #steps button { width:100%; color:var(--ink); background:var(--soft) }
 #steps button:hover { border-color:var(--blue) }
