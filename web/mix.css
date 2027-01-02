@@ -100,6 +100,7 @@ dd { font-weight:660 }
 .fit-inventory div { background:var(--soft); padding:8px; border-radius:6px }
 .fit-inventory .chosen { background:var(--accent); color:white }
 .fit-inventory dt { font-size:.84rem }
+.fit-inventory .timing { width:100%; font-size:.86rem; font-weight:500 }
 .decision { border-top:1px solid var(--line); padding-top:14px; margin-top:14px }
 .decision p { font-size:.85rem }
 .decision .fits { color:#006550; background:#e2f6ed }

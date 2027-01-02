@@ -130,31 +130,42 @@ let selected = 0;
 
 const policyNames = {multiFirst: 'Multi-host first', packed: 'Pack singles', spread: 'Spread singles'};
 const compareFit = document.getElementById('compare-fit');
+const fitMode = document.getElementById('fit-mode');
 const fitLayout = document.getElementById('fit-layout');
 const fitPolicy = document.getElementById('fit-policy');
 for (const [key, name] of Object.entries(policyNames)) fitPolicy.add(new Option(name, key));
-for (const control of [compareFit, fitLayout, fitPolicy]) control.onchange = updateArrival;
+for (const control of [compareFit, fitMode, fitLayout, fitPolicy]) control.onchange = updateArrival;
 
 function showFits(order) {
-  const {first, best} = compareFits(initial, orders);
+  const timing = fitMode.value === 'expiry';
+  const histories = timing ? compareExpiry(initial, orders) : compareFits(initial, orders);
+  const [left, right] = timing ? [histories.best, histories.expiry] : [histories.first, histories.best];
+  const [leftName, rightName] = timing ? ['Best fit', 'Release timing'] : ['First fit', 'Best fit'];
   const index = Number(fitLayout.value);
   const groups = index ? initial.groupsB : initial.groupsA;
   const pick = history => history[selected][fitPolicy.value][index];
-  const a = pick(first);
-  const b = pick(best);
+  const a = pick(left);
+  const b = pick(right);
   const decision = result => result.fabric ? 'Fabric ' + result.fabric : 'Declined';
   const difference = b.served - a.served;
   const lead = difference
-    ? `${difference > 0 ? 'Best fit' : 'First fit'} has accepted ${fmt(Math.abs(difference))} more GPU-hours.`
+    ? `${difference > 0 ? rightName : leftName} has accepted ${fmt(Math.abs(difference))} more GPU-hours.`
     : 'Both rules have accepted the same number of GPU-hours.';
   const action = row => row.fabric ? 'uses fabric ' + row.fabric : 'declines';
-  laterStatus.textContent = `Order ${selected+1} · Hour ${order.at} · ${groups} × ${fmt(initial.hosts / groups)} hosts. First fit ${action(a)}. Best fit ${action(b)}. ${lead} Requests total ${fmt(first[selected].requested)} GPU-hours.`;
+  laterStatus.textContent = `Order ${selected+1} · Hour ${order.at} · ${groups} × ${fmt(initial.hosts / groups)} hosts. ${leftName} ${action(a)}. ${rightName} ${action(b)}. ${lead} Requests total ${fmt(left[selected].requested)} GPU-hours.`;
 
   function card(name, result) {
     const spaces = result.free.map((before, i) => {
       const chosen = result.fabric === i+1;
       const after = chosen ? before - order.width : before;
-      return `<div class="${chosen ? 'chosen' : ''}"><dt>Fabric ${i+1}</dt><dd>${fmt(before)} → ${fmt(after)}</dd></div>`;
+      let detail = '';
+      if (timing) {
+        const clear = result.clearAt[i];
+        const added = result.added[i];
+        const score = added === null ? 'Doesn’t fit' : `If placed here: +${added} h`;
+        detail = `<dd class="timing">Clear hour ${clear} → ${chosen ? clear + added : clear}<br>${score}</dd>`;
+      }
+      return `<div class="${chosen ? 'chosen' : ''}"><dt>Fabric ${i+1}</dt><dd>${fmt(before)} → ${fmt(after)}</dd>${detail}</div>`;
     });
     return `<article>
       <div class="row"><h3>${name}</h3><strong>${decision(result)}</strong></div>
@@ -164,7 +175,7 @@ function showFits(order) {
       <div class="row"><span>GPU-hours declined to date</span><strong>${fmt(result.denied)}</strong></div>
     </article>`;
   }
-  laterResults.innerHTML = card('First fit', a) + card('Best fit', b);
+  laterResults.innerHTML = card(leftName, a) + card(rightName, b);
 }
 
 function arrivalCard(data, index) {
@@ -226,6 +237,8 @@ removeOrder.onclick = () => {
 };
 
 function updateArrival() {
+  document.getElementById('first-rule').hidden = fitMode.value === 'expiry';
+  document.getElementById('expiry-rule').hidden = fitMode.value !== 'expiry';
   document.getElementById('fit-options').hidden = !compareFit.checked;
   const order = orders[selected];
   for (const {key, field} of laterFields) order[key] = field.valueAsNumber;
@@ -339,6 +352,7 @@ form.oninput = update;
 form.onsubmit = event => event.preventDefault();
 form.onreset = () => {
   compareFit.checked = false;
+  fitMode.selectedIndex = 0;
   fitLayout.selectedIndex = 0;
   fitPolicy.selectedIndex = 0;
   orders = [defaultOrder()];
@@ -359,21 +373,28 @@ document.getElementById('sequence-example').onclick = () => {
   releaseExample();
   for (const at of [48, 49, 60]) orders.push({at, width: 128, hours: 24});
 };
-document.getElementById('fit-example').onclick = () => {
+function placementExample(mode, sequence) {
   form.reset();
   form.elements.singles.value = 0;
   form.elements.width.value = 80;
   form.elements.multiHours.value = 3;
-  orders = [
-    {at: 1, width: 96, hours: 4},
-    {at: 3, width: 32, hours: 12},
-    {at: 4, width: 128, hours: 24},
-    {at: 5, width: 128, hours: 12}
-  ];
+  orders = sequence;
+  fitMode.value = mode;
   compareFit.checked = true;
-  // The reset handler recomputes both histories after the preset is loaded.
   loadOrder(1);
-};
+}
+document.getElementById('fit-example').onclick = () => placementExample('first', [
+  {at: 1, width: 96, hours: 4},
+  {at: 3, width: 32, hours: 12},
+  {at: 4, width: 128, hours: 24},
+  {at: 5, width: 128, hours: 12}
+]);
+document.getElementById('expiry-example').onclick = () => placementExample('expiry', [
+  {at: 1, width: 64, hours: 11},
+  {at: 2, width: 32, hours: 10},
+  {at: 3, width: 128, hours: 24},
+  {at: 4, width: 64, hours: 24}
+]);
 document.getElementById('short').onclick = () => {
   form.reset();
   form.elements.singles.value = 256;

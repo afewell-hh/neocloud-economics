@@ -470,3 +470,124 @@ test('F5: best fit matches individual host expiry times across eight arrivals', 
     }
   }
 });
+
+const {compareExpiry} = require('../lib/explorer/mix');
+const opening = {...initial, singleHours: 730};
+const reservations = [[1, 64, 11], [2, 32, 10], [3, 128, 24], [4, 64, 24]]
+  .map(([at, width, hours]) => ({at, width, hours}));
+
+test('E1: adding no time to fabric two leaves fabric one clear at hour three', () => {
+  const {best, expiry} = compareExpiry(opening, reservations);
+  for (const steps of [best, expiry]) {
+    assert.deepEqual(steps.map(step => step.requested), [7552, 10112, 34688, 46976]);
+    for (const key of ['multiFirst', 'packed', 'spread']) {
+      assert.deepEqual(steps.map(step => step[key][1].served), [5632, 8192, 8192, 20480]);
+      const rows = steps.map(step => step[key][0]);
+      assert.deepEqual(rows.map(r => [r.free, r.clearAt, r.added, r.fabric, r.served]), [
+        [[48, 128], [3, 1], [null, 11], 2, 7552],
+        [[48, 64], [3, 12], [9, 0], steps === best ? 1 : 2, 10112],
+        ...(steps === best ? [
+          [[96, 64], [12, 12], [null, null], null, 10112],
+          [[96, 64], [12, 12], [16, 16], 2, 22400]
+        ] : [
+          [[128, 32], [3, 12], [24, null], 1, 34688],
+          [[0, 32], [27, 12], [null, null], null, 34688]
+        ])
+      ]);
+    }
+  }
+});
+
+test('E2: editing only the third width reverses the result without changing the prefix', () => {
+  const original = compareExpiry(opening, reservations);
+  const prefix = compareExpiry(opening, reservations.slice(0, 2));
+  const edited = compareExpiry(opening, reservations.with(2, {...reservations[2], width: 96}));
+  for (const rule of ['best', 'expiry']) {
+    assert.deepEqual(original[rule].slice(0, 2), prefix[rule]);
+    assert.deepEqual(edited[rule].slice(0, 2), prefix[rule]);
+    assert.equal(edited[rule][3].requested, 40832);
+    assert.equal(edited[rule][3].multiFirst[1].served, 20480);
+  }
+  assert.deepEqual(edited.best[3].multiFirst[0], {free: [0, 64], clearAt: [27, 12],
+    added: [null, 16], fabric: 2, served: 40832, denied: 0});
+  assert.deepEqual(edited.expiry[3].multiFirst[0], {free: [32, 32], clearAt: [27, 12],
+    added: [null, null], fabric: null, served: 28544, denied: 12288});
+});
+
+test('E3: break equal extensions by free space then index, releasing before same-hour admissions', () => {
+  const orders = [[1, 48, 19], [1, 96, 9], [1, 16, 1], [1, 129, 730], [10, 128, 2], [21, 1, 1]]
+    .map(([at, width, hours]) => ({at, width, hours}));
+  const {expiry} = compareExpiry({...opening, multi: 0}, orders);
+  const rows = expiry.map(step => step.packed[0]);
+  assert.deepEqual(rows.map(r => r.fabric), [1, 2, 2, null, 2, 1]);
+  assert.deepEqual(rows[2].clearAt, [20, 10]);
+  assert.deepEqual(rows[2].added, [0, 0]);
+  assert.deepEqual(rows[4].free, [80, 128]);
+  assert.deepEqual(rows[4].clearAt, [20, 10]);
+  assert.deepEqual(rows[5].clearAt, [21, 21]);
+});
+
+test('E4: preserve bounds, independent arrays, layout swaps, best fit and GPU-hour totals', () => {
+  for (const invalid of [null, [], [later, , later], [later, bookings[0]], Array(9).fill(later),
+    [null], [{...later, extra: 1}]]) assert.throws(() => compareExpiry(opening, invalid), RangeError);
+  for (const input of [{...opening, groupsA: 3}, {...opening, extra: 1}]) {
+    assert.throws(() => compareExpiry(input, reservations), RangeError);
+  }
+  for (const [key, max] of [['at', 730], ['width', 4096], ['hours', 730]]) {
+    for (const value of [0, 1.5, '1', max + 1]) {
+      assert.throws(() => compareExpiry(opening, [{...later, [key]: value}]), RangeError);
+    }
+  }
+  const result = compareExpiry(opening, reservations);
+  const swapped = compareExpiry({...opening, groupsA: 4, groupsB: 2}, reservations);
+  const {best} = compareFits(opening, reservations);
+  const seen = new Set();
+  for (const rule of ['best', 'expiry']) {
+    for (const [i, step] of result[rule].entries()) {
+      for (const key of ['multiFirst', 'packed', 'spread']) {
+        assert.deepEqual(swapped[rule][i][key], step[key].slice().reverse());
+        for (const [j, {clearAt, added, ...row}] of step[key].entries()) {
+          if (rule === 'best') assert.deepEqual(row, best[i][key][j]);
+          assert.equal(row.served + row.denied, step.requested);
+          for (const vector of [row.free, clearAt, added]) {
+            assert.ok(!seen.has(vector));
+            seen.add(vector);
+          }
+        }
+      }
+    }
+  }
+});
+
+test('E5: check release timing against individual host end times through eight orders', () => {
+  const orders = [[1, 7, 60], [12, 40, 4], [13, 9, 35], [16, 48, 2], [48, 64, 12],
+    [48, 1, 1], [49, 32, 3], [730, 4096, 730]].map(([at, width, hours]) => ({at, width, hours}));
+  const {expiry} = compareExpiry(batch, orders);
+  // Initial hosts by fabric with end times 12 and 48 respectively, as in Q5.
+  for (const [key, singles, multi] of [
+    ['multiFirst', [48, 48], [80, 80]], ['packed', [96, 0], [0, 80]], ['spread', [48, 48], [80, 80]],
+    ['multiFirst', [64, 32, 0, 0], [0, 0, 0, 0]], ['packed', [64, 32, 0, 0], [0, 0, 0, 0]],
+    ['spread', [24, 24, 24, 24], [0, 0, 0, 0]]
+  ]) {
+    const hosts = singles.map((count, i) => Array(256 / singles.length).fill(0)
+      .fill(12, 0, count).fill(48, count, count + multi[i]));
+    let served = hosts.flat().reduce((sum, end) => sum + 8 * end, 0);
+    let requested = 70656;
+    for (const [i, {at, width, hours}] of orders.entries()) {
+      const free = hosts.map(group => group.filter(end => end <= at).length);
+      const clearAt = hosts.map(group => Math.max(at, ...group));
+      const added = clearAt.map((end, j) => free[j] < width ? null : Math.max(end, at + hours) - end);
+      const [choice] = hosts.map((_, j) => j).filter(j => added[j] !== null)
+        .sort((a, b) => added[a] - added[b] || free[a] - free[b] || a - b);
+      const fabric = choice === undefined ? null : choice + 1;
+      if (fabric) {
+        hosts[choice].sort((a, b) => a - b).fill(at + hours, 0, width);
+        served += width * 8 * hours;
+      }
+      requested += width * 8 * hours;
+      assert.equal(expiry[i].requested, requested);
+      assert.deepEqual(expiry[i][key][singles.length === 2 ? 0 : 1],
+        {free, clearAt, added, fabric, served, denied: requested - served});
+    }
+  }
+});
