@@ -129,6 +129,43 @@ let orders = [defaultOrder()];
 let selected = 0;
 
 const policyNames = {multiFirst: 'Multi-host first', packed: 'Pack singles', spread: 'Spread singles'};
+const compareFit = document.getElementById('compare-fit');
+const fitLayout = document.getElementById('fit-layout');
+const fitPolicy = document.getElementById('fit-policy');
+for (const [key, name] of Object.entries(policyNames)) fitPolicy.add(new Option(name, key));
+for (const control of [compareFit, fitLayout, fitPolicy]) control.onchange = updateArrival;
+
+function showFits(order) {
+  const {first, best} = compareFits(initial, orders);
+  const index = Number(fitLayout.value);
+  const groups = index ? initial.groupsB : initial.groupsA;
+  const pick = history => history[selected][fitPolicy.value][index];
+  const a = pick(first);
+  const b = pick(best);
+  const decision = result => result.fabric ? 'Fabric ' + result.fabric : 'Declined';
+  const difference = b.served - a.served;
+  const lead = difference
+    ? `${difference > 0 ? 'Best fit' : 'First fit'} has accepted ${fmt(Math.abs(difference))} more GPU-hours.`
+    : 'Both rules have accepted the same number of GPU-hours.';
+  const action = row => row.fabric ? 'uses fabric ' + row.fabric : 'declines';
+  laterStatus.textContent = `Order ${selected+1} · Hour ${order.at} · ${groups} × ${fmt(initial.hosts / groups)} hosts. First fit ${action(a)}. Best fit ${action(b)}. ${lead} Requests total ${fmt(first[selected].requested)} GPU-hours.`;
+
+  function card(name, result) {
+    const spaces = result.free.map((before, i) => {
+      const chosen = result.fabric === i+1;
+      const after = chosen ? before - order.width : before;
+      return `<div class="${chosen ? 'chosen' : ''}"><dt>Fabric ${i+1}</dt><dd>${fmt(before)} → ${fmt(after)}</dd></div>`;
+    });
+    return `<article>
+      <div class="row"><h3>${name}</h3><strong>${decision(result)}</strong></div>
+      <p>Free hosts before → after this order</p>
+      <dl class="fit-inventory">${spaces.join('')}</dl>
+      <div class="row"><span>GPU-hours accepted to date</span><strong>${fmt(result.served)}</strong></div>
+      <div class="row"><span>GPU-hours declined to date</span><strong>${fmt(result.denied)}</strong></div>
+    </article>`;
+  }
+  laterResults.innerHTML = card('First fit', a) + card('Best fit', b);
+}
 
 function arrivalCard(data, index) {
   const groups = index ? initial.groupsB : initial.groupsA;
@@ -146,12 +183,16 @@ function arrivalCard(data, index) {
     ${Object.entries(policyNames).map(([key,name]) => row(name, data[key][index])).join('')}</article>`;
 }
 
-function selectOrder(index) {
+function loadOrder(index) {
   selected = index;
   for (const {key, field} of laterFields) {
     const value = orders[index][key];
     field.value = Number.isFinite(value) ? value : '';
   }
+}
+
+function selectOrder(index) {
+  loadOrder(index);
   updateArrival();
 }
 
@@ -185,6 +226,7 @@ removeOrder.onclick = () => {
 };
 
 function updateArrival() {
+  document.getElementById('fit-options').hidden = !compareFit.checked;
   const order = orders[selected];
   for (const {key, field} of laterFields) order[key] = field.valueAsNumber;
   showSteps();
@@ -210,6 +252,7 @@ function updateArrival() {
     laterStatus.textContent = '';
     return;
   }
+  if (compareFit.checked) return showFits(order);
   const data = compareArrivals(initial, orders)[selected];
   const verdicts = ['A','B'].map((label, i) => {
     const fits = Object.keys(policyNames).filter(key => data[key][i].fabric !== null);
@@ -295,9 +338,11 @@ function update() {
 form.oninput = update;
 form.onsubmit = event => event.preventDefault();
 form.onreset = () => {
+  compareFit.checked = false;
+  fitLayout.selectedIndex = 0;
+  fitPolicy.selectedIndex = 0;
   orders = [defaultOrder()];
-  selected = 0;
-  for (const {field} of laterFields) field.value = field.defaultValue;
+  loadOrder(0);
   setTimeout(update, 0);
 };
 document.getElementById('arrival-link').onclick = () => { arrival.open = true; };
@@ -313,6 +358,21 @@ document.getElementById('release-example').onclick = releaseExample;
 document.getElementById('sequence-example').onclick = () => {
   releaseExample();
   for (const at of [48, 49, 60]) orders.push({at, width: 128, hours: 24});
+};
+document.getElementById('fit-example').onclick = () => {
+  form.reset();
+  form.elements.singles.value = 0;
+  form.elements.width.value = 80;
+  form.elements.multiHours.value = 3;
+  orders = [
+    {at: 1, width: 96, hours: 4},
+    {at: 3, width: 32, hours: 12},
+    {at: 4, width: 128, hours: 24},
+    {at: 5, width: 128, hours: 12}
+  ];
+  compareFit.checked = true;
+  // The reset handler recomputes both histories after the preset is loaded.
+  loadOrder(1);
 };
 document.getElementById('short').onclick = () => {
   form.reset();

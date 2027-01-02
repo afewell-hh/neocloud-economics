@@ -59,12 +59,16 @@
   </section>
   <details class="method" id="arrival">
     <summary id="arrival-title">Which later reservations can you accept?</summary>
-    <p>Start with the batch above. Each new order gets the first fabric with enough free hosts.
+    <p>Start with the batch above. By default each new order gets the first fabric with enough free hosts.
       Earlier decisions stay fixed when you edit a later order. Requests arriving together run in the order listed.</p>
     <div class="example">
       <button id="release-example" type="button">Try the hour 12 example</button>
       <button id="sequence-example" type="button">Try four arrivals</button>
       <p>Both examples replace all inputs. At hour 0, 96 singles request 12 hours and two 80-host orders request 48 hours. In the four-order example, change the last arrival from hour 60 to 59.</p>
+    </div>
+    <div class="example">
+      <button id="fit-example" type="button">Try first fit vs. best fit</button>
+      <p>Replaces all inputs. Start at order 2 and see where 32 hosts go. Check order 4, then change order 3 from 128 to 96 hosts and check order 4 again.</p>
     </div>
     <div id="steps" role="group" aria-label="Select a reservation to edit and inspect"></div>
     <div class="row" id="sequence-controls">
@@ -81,6 +85,19 @@
       </div>
     </fieldset>
     <div id="boundaries" class="row"></div>
+    <div id="fit-settings">
+      <label class="fit-toggle"><input id="compare-fit" type="checkbox" aria-controls="fit-options">Compare first fit and best fit</label>
+      <div id="fit-options" hidden>
+        <p>Both rules accept every order that fits. First fit picks the first available fabric with enough hosts.
+          Best fit picks the tightest space that works, breaking ties by fabric number. Each replays the later orders independently from the same starting batch.</p>
+        <div class="pair">
+          <label>Layout<select id="fit-layout">
+            <option value="0">Layout A</option><option value="1">Layout B</option>
+          </select></label>
+          <label>Hour 0 policy<select id="fit-policy"></select></label>
+        </div>
+      </div>
+    </div>
     <p id="arrival-error" role="alert"></p>
     <div id="arrival-status" aria-live="polite" aria-atomic="true"></div>
     <div id="arrival-results" class="cards"></div>

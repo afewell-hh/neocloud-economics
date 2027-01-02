@@ -369,3 +369,104 @@ test('Q5: replay individual host expiry times across overlapping orders', () => 
     }
   }
 });
+
+const {compareFits} = require('../lib/explorer/mix');
+const initial = {...example, singles: 0, width: 80, multiHours: 3};
+const bookings = [[1, 96, 4], [3, 32, 12], [4, 128, 24], [5, 128, 12]]
+  .map(([at, width, hours]) => ({at, width, hours}));
+
+test('F1: best fit preserves a whole fabric for the longer booking', () => {
+  const {first, best} = compareFits(initial, bookings);
+  assert.deepEqual(first, compareArrivals(initial, bookings));
+  for (const steps of [first, best]) {
+    assert.deepEqual(steps.map(step => step.requested), [4992, 8064, 32640, 44928]);
+    for (const key of ['multiFirst', 'packed', 'spread']) {
+      const rows = steps.map(step => step[key][0]);
+      assert.deepEqual(rows.map(r => [r.free, r.fabric, r.served]), [
+        [[48, 128], 2, 4992], [[128, 32], steps === best ? 2 : 1, 8064],
+        ...(steps === best ? [[[128, 0], 1, 32640], [[0, 96], null, 32640]]
+          : [[[96, 32], null, 8064], [[96, 128], 2, 20352]])
+      ]);
+      assert.deepEqual(steps.map(step => step[key][1].served), [0, 3072, 3072, 3072]);
+    }
+  }
+});
+
+test('F2: reducing order three to 96 hosts reverses the advantage', () => {
+  const orders = bookings.with(2, {...bookings[2], width: 96});
+  const {first, best} = compareFits(initial, orders);
+  assert.deepEqual(first, compareArrivals(initial, orders));
+  assert.deepEqual(first[3].multiFirst[0], {free: [0, 128], fabric: 2, served: 38784, denied: 0});
+  assert.deepEqual(best[3].multiFirst[0], {free: [32, 96], fabric: null, served: 26496, denied: 12288});
+  for (const steps of [first, best]) assert.equal(steps[3].multiFirst[1].served, 3072);
+});
+
+test('F3: release before ties, take the lowest index and leave declines unallocated', () => {
+  const orders = [[1, 128], [1, 128], [3, 129], [3, 128], [3, 128]]
+    .map(([at, width]) => ({at, width, hours: 2}));
+  const fits = compareFits({...initial, multi: 0}, orders);
+  for (const steps of [fits.first, fits.best]) {
+    assert.deepEqual(steps.map(step => step.packed[0].fabric), [1, 2, null, 1, 2]);
+    assert.deepEqual(steps[4].packed[0], {free: [0, 128], fabric: 2, served: 8192, denied: 2064});
+  }
+});
+
+test('F4: validate both replays and keep independent snapshots across prefixes and layout swaps', () => {
+  const fits = compareFits(initial, bookings);
+  const prefix = compareFits(initial, bookings.slice(0, 2));
+  const swapped = compareFits({...initial, groupsA: 4, groupsB: 2}, bookings);
+  const seen = new Set();
+  for (const rule of ['first', 'best']) {
+    assert.deepEqual(fits[rule].slice(0, 2), prefix[rule]);
+    for (const [i, step] of fits[rule].entries()) {
+      for (const key of ['multiFirst', 'packed', 'spread']) {
+        assert.deepEqual(swapped[rule][i][key], step[key].slice().reverse());
+        for (const row of step[key]) {
+          assert.equal(row.served + row.denied, step.requested);
+          assert.ok(!seen.has(row.free));
+          seen.add(row.free);
+        }
+      }
+    }
+  }
+  assert.throws(() => compareFits({...initial, groupsA: 3}, bookings), RangeError);
+  for (const invalid of [null, [], [later, , later], [later, bookings[0]], Array(9).fill(later),
+    [null], [{...later, extra: 1}]]) assert.throws(() => compareFits(initial, invalid), RangeError);
+  for (const [key, max] of [['at', 730], ['width', 4096], ['hours', 730]]) {
+    for (const value of [0, 1.5, '1', max + 1]) {
+      assert.throws(() => compareFits(initial, [{...later, [key]: value}]), RangeError);
+    }
+  }
+});
+
+test('F5: best fit matches individual host expiry times across eight arrivals', () => {
+  const orders = [[1, 7, 60], [12, 40, 4], [13, 9, 35], [16, 48, 2], [48, 64, 12],
+    [48, 1, 1], [49, 32, 3], [730, 4096, 730]].map(([at, width, hours]) => ({at, width, hours}));
+  const {first, best} = compareFits(batch, orders);
+  assert.deepEqual(first, compareArrivals(batch, orders));
+  // Q5's initial single and wide host counts expire at hours 12 and 48.
+  for (const [key, singles, multi] of [
+    ['multiFirst', [48, 48], [80, 80]], ['packed', [96, 0], [0, 80]], ['spread', [48, 48], [80, 80]],
+    ['multiFirst', [64, 32, 0, 0], [0, 0, 0, 0]], ['packed', [64, 32, 0, 0], [0, 0, 0, 0]],
+    ['spread', [24, 24, 24, 24], [0, 0, 0, 0]]
+  ]) {
+    const hosts = singles.map((count, i) => Array(256 / singles.length).fill(0)
+      .fill(12, 0, count).fill(48, count, count + multi[i]));
+    let served = hosts.flat().reduce((sum, end) => sum + 8 * end, 0);
+    let requested = 70656;
+    for (const [i, {at, width, hours}] of orders.entries()) {
+      const free = hosts.map(group => group.filter(end => end <= at).length);
+      const tightest = Math.min(...free.filter(count => count >= width));
+      const fabric = free.indexOf(tightest) + 1 || null;
+      if (fabric) {
+        const group = hosts[fabric - 1];
+        for (let n = 0; n < width; n++) group[group.findIndex(end => end <= at)] = at + hours;
+        served += width * 8 * hours;
+      }
+      requested += width * 8 * hours;
+      assert.equal(best[i].requested, requested);
+      assert.deepEqual(best[i][key][singles.length === 2 ? 0 : 1],
+        {free, fabric, served, denied: requested - served});
+    }
+  }
+});

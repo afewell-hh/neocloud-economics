@@ -92,6 +92,14 @@ dd { font-weight:660 }
 .example p { margin:0; flex:1 1 340px }
 .later-inputs { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(180px,100%),1fr)); gap:0 14px }
 #boundaries { margin-top:12px; justify-content:start }
+#fit-settings { margin-top:16px; border-top:1px solid var(--line) }
+.fit-toggle { display:flex; gap:10px; align-items:center; min-height:44px; cursor:pointer }
+#compare-fit { margin:0; flex:none; width:20px; height:20px; min-height:0; accent-color:var(--blue) }
+#fit-options .pair { grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr)) }
+.fit-inventory { display:grid; gap:6px; grid-template-columns:repeat(auto-fit,minmax(min(170px,100%),1fr)); margin:12px 0 }
+.fit-inventory div { background:var(--soft); padding:8px; border-radius:6px }
+.fit-inventory .chosen { background:var(--accent); color:white }
+.fit-inventory dt { font-size:.84rem }
 .decision { border-top:1px solid var(--line); padding-top:14px; margin-top:14px }
 .decision p { font-size:.85rem }
 .decision .fits { color:#006550; background:#e2f6ed }
