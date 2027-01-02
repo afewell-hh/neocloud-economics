@@ -212,3 +212,33 @@ footer.wrap { padding:22px 0 36px }
   #rank-rings { grid-template-columns:1fr }
   .traffic-controls label { display:flex; margin:0 }
 }
+
+#locality h3 { margin:24px 0 8px }
+#locality .cards { margin-top:14px }
+#locality article { padding:16px; border-radius:12px }
+#locality dl { margin:10px 0 0 }
+#locality dd { margin-left:auto }
+#locality fieldset { margin-top:12px }
+#locality label { display:flex; align-items:center; gap:8px; min-height:44px; margin:0 }
+#locality input { flex:none; width:18px; height:18px; min-height:0; margin:0; accent-color:var(--blue) }
+.leaf-strip { display:flex; flex-wrap:wrap; justify-content:space-between; gap:4px 10px; margin-top:12px }
+.leaf-strip > div { background:var(--green); width:100%; height:10px; border-radius:4px; overflow:hidden }
+.leaf-strip > div > div { background:var(--blue); height:100% }
+.locality-selection { padding:16px; background:var(--soft); border-radius:12px; gap:24px }
+.locality-selection > div { min-width:0 }
+#locality-status { border-left:4px solid var(--blue); background:#e8efff; padding:10px 14px }
+.locality-results article:has(.tag:not([hidden])) { border-color:var(--blue) }
+.locality-results article > strong { margin-top:16px }
+.locality-results dl div:last-child { font-weight:700 }
+@media(max-width:760px) {
+  #locality .cards { grid-template-columns:1fr }
+}
+@media print {
+  #locality { break-before:page; padding:0; border:none; line-height:1.35 }
+  #locality dl div { padding:4px 0 }
+  #locality article { padding:10px }
+  #locality fieldset { display:none }
+  #locality .cards { grid-template-columns:repeat(2,minmax(0,1fr)); break-inside:avoid }
+  #locality h3 { break-after:avoid; margin-top:14px }
+  #locality-ring,footer { break-inside:avoid }
+}

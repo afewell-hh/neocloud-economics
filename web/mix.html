@@ -212,6 +212,77 @@
       together or back to back. Payload excludes overhead. Actual network paths, congestion and job performance remain unmeasured.
       <a href="https://github.com/afewell-hh/neocloud-economics/issues/353#issuecomment-8304842384">Check the traffic calculations</a>.</p>
   </details>
+  <details class="method" id="locality">
+    <summary>Can the same 64 hosts share one leaf on each rail?</summary>
+    <p>In <strong>Local wait</strong>, the 96-host tenant stays in pod A. No messages cross pods.
+      Within that pod, two hosts can still connect to different leaf switches on the same rail.
+      The ring diagram above shows a separate split booking.</p>
+    <p class="note">Fixed synthetic example, independent of the editor. Count one second at hour 13,
+      with one endpoint per active host per rail. We exclude the 64-host tenant in pod B.</p>
+
+    <h3>1. What the provider assigns</h3>
+    <p>Each pod has two leaves per rail with 64 hosts each. When the opening booking ends at hour 3,
+      one host returns late. Only 95 hosts are free in A. At hour 4 that host returns, the next tenant
+      takes the remaining 64 in B and the waiting tenant retries and takes all 96 free hosts in A.</p>
+    <p>Earlier bookings determine the split. Compare two histories on one rail. Fill the first leaf
+      before using the second. Unused hosts stay reserved and nobody moves.</p>
+    <div id="locality-grants" class="cards"></div>
+    <p id="locality-ledger" class="note"></p>
+
+    <h3>2. Which hosts can the tenant use together?</h3>
+    <p>Return to the 64 + 32 grant. Assume the tenant has permission to pick 64 physical hosts for one job
+      across eight rails. On each rail we call the leaf with 64 assigned hosts the first leaf.
+      The second has 32.</p>
+    <p id="locality-maps"></p>
+    <p class="note">The tenant holds IDs 0–95. On rails 1–4, IDs 0–63 share a leaf.
+      On rails 5–8, swap the odd IDs from 1 to 31 with IDs 64–79. These are two wiring maps for
+      the same hosts. The job cannot choose a different set on each rail.</p>
+    <fieldset>
+      <legend>Which 16 join the shared 48?</legend>
+      <label><input name="locality-choice" type="radio" value="first" checked>All 16 from First map only</label>
+      <label><input name="locality-choice" type="radio" value="balanced">8 from First map only and 8 from Second map only</label>
+    </fieldset>
+    <div class="cards locality-selection">
+      <div>
+        <strong>Larger group · selected / assigned</strong>
+        <dl id="locality-members"></dl>
+      </div>
+      <div>
+        <strong>64 selected · first leaf + second leaf</strong>
+        <div id="locality-splits"></div>
+      </div>
+    </div>
+    <p id="locality-status" role="status" aria-atomic="true"></p>
+
+    <h3>Where does the traffic go?</h3>
+    <p id="locality-budget"></p>
+    <p>Count KiB from the first leaf to the second. The reverse is equal.
+      Replicating sends the full budget on every rail. Striping divides a single budget evenly
+      across eight rails, sending one eighth as much to the same peers.</p>
+    <div class="cards locality-results">
+      <article id="locality-first"></article>
+      <article id="locality-balanced"></article>
+    </div>
+    <p>Keeping four rails local minimizes total crossings. Taking all 16 from the second map alone
+      ties that result. Splitting the additions evenly minimizes the busiest rail, while raising the total.</p>
+
+    <h3>3. Back to one rail · all 96 active</h3>
+    <p id="locality-ring"></p>
+    <p>With equal exchange, each host sends 63 KiB to each of its 95 peers regardless of rank order.
+      Compare the two original grants. The reverse direction carries the same amount.
+      We compare individual senders on both leaves.</p>
+    <div id="locality-senders" class="cards"></div>
+    <p>The 64 + 32 grant lowers total cross-leaf traffic, yet each host on the smaller side sends
+      to 64 remote peers instead of 48.</p>
+    <p class="note">For the two maps above, a shared ring order can group both maps at once.
+      Cycle through Both maps → First map only → Neither → Second map only → Both maps, skipping empty
+      groups. Other maps may require different orders.</p>
+    <p class="note">These are logical sends. Check placement rights, wiring, actual routes, timed peer
+      traffic and measured workload performance before drawing conclusions about congestion, speed or cost.
+      The <a href="https://github.com/afewell-hh/neocloud-economics/issues/356">one-rail worksheet</a>
+      adds both directions in its subset table.
+      <a href="https://github.com/afewell-hh/neocloud-economics/issues/357">Check the eight-rail calculations</a>.</p>
+  </details>
   <section class="method">
     <h2>How to read the comparison</h2>
     <p>For each order, multiply hosts by 8 GPUs and by hours requested. The bars show shares of all orders and all requested GPU-hours in this batch. A short priority order can displace several longer orders.</p>
