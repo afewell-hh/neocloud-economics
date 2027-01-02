@@ -114,6 +114,29 @@
       Totals include the full duration of bookings accepted through this step, including the initial batch.
       Packing starts at fabric 1. Spreading rotates from fabric 1. No orders wait, move or retry.</p>
   </details>
+  <details class="method" id="turnaround">
+    <summary>Can one late host change which bookings fit?</summary>
+    <p>This separate example leaves your inputs above untouched. Try holding back one host, then compare 32 with 33.</p>
+    <p>Each host has 8 GPUs. At hour 0 a customer requests 80 hosts for 3 hours. At hour 1 another requests 64 hosts until hour 12.
+      At hour 2 both rules place 32 more hosts until hour 12, before anyone knows about a delay.</p>
+    <div class="later-inputs">
+      <label>Fabric layout<select id="hold-layout">
+        <option value="0">2 × 128 hosts</option><option value="1">4 × 64 hosts</option>
+      </select></label>
+      <label>Hour 3 request<select id="hold-width">
+        <option value="96">96 hosts</option><option value="128">128 hosts</option>
+      </select></label>
+      <label id="held-label">Hosts still in turnaround<input id="held" type="number" min="0" max="80" required value="0" aria-describedby="hold-error"></label>
+    </div>
+    <div class="row" id="hold-buttons" role="group" aria-label="Set hosts still in turnaround"><span>Hold back</span></div>
+    <p id="hold-error" role="alert"></p>
+    <p>If accepted, the opening booking ends at hour 3. Only then do we learn how many hosts need an extra hour before reuse.
+      They return before the 64-host request at hour 4. The requests at hours 3 and 4 each need 24 hours on one fabric and cannot wait or retry.</p>
+    <div id="hold-status" role="status" aria-atomic="true"></div>
+    <div id="hold-results" class="cards"></div>
+    <p>Totals count the full duration of all accepted bookings. Turnaround is unbilled in this example.
+      <a href="https://github.com/afewell-hh/neocloud-economics/issues/344#issuecomment-8302880934">Check the arithmetic</a>.</p>
+  </details>
   <section class="method">
     <h2>How to read the comparison</h2>
     <p>For each order, multiply hosts by 8 GPUs and by hours requested. The bars show shares of all orders and all requested GPU-hours in this batch. A short priority order can displace several longer orders.</p>

@@ -389,12 +389,7 @@ document.getElementById('fit-example').onclick = () => placementExample('first',
   {at: 4, width: 128, hours: 24},
   {at: 5, width: 128, hours: 12}
 ]);
-document.getElementById('expiry-example').onclick = () => placementExample('expiry', [
-  {at: 1, width: 64, hours: 11},
-  {at: 2, width: 32, hours: 10},
-  {at: 3, width: 128, hours: 24},
-  {at: 4, width: 64, hours: 24}
-]);
+document.getElementById('expiry-example').onclick = () => placementExample('expiry', timingOrders(128));
 document.getElementById('short').onclick = () => {
   form.reset();
   form.elements.singles.value = 256;
@@ -408,3 +403,74 @@ document.getElementById('gaps').onclick = () => {
   form.elements.width.value = 80;
 };
 update();
+
+// Keep the handback example independent of the editable fleet and order history.
+const holdLayout = document.getElementById('hold-layout');
+const holdWidth = document.getElementById('hold-width');
+const heldField = document.getElementById('held');
+const holdButtons = document.getElementById('hold-buttons');
+for (const n of [0, 1, 32, 33, 80]) {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.textContent = n;
+  button.dataset.held = n;
+  button.onclick = () => {
+    heldField.value = n;
+    showTurnaround();
+  };
+  holdButtons.append(button);
+}
+
+function showTurnaround() {
+  const layout = Number(holdLayout.value);
+  const width = Number(holdWidth.value);
+  const declined = layout === 1;
+  const held = declined ? 0 : heldField.valueAsNumber;
+  const status = document.getElementById('hold-status');
+  const results = document.getElementById('hold-results');
+  document.getElementById('held-label').hidden = holdButtons.hidden = declined;
+  const invalid = !declined && !heldField.validity.valid;
+  heldField.setAttribute('aria-invalid', invalid);
+  for (const button of holdButtons.querySelectorAll('button')) {
+    button.setAttribute('aria-pressed', held === Number(button.dataset.held));
+  }
+  document.getElementById('hold-error').textContent = invalid ? 'Enter a whole number from 0 to 80.' : '';
+  if (invalid) {
+    status.textContent = '';
+    results.replaceChildren();
+    return;
+  }
+
+  const run = compareTurnaround(width, held);
+  const control = held ? compareTurnaround(width, 0) : run;
+  const row = (rule, hour) => run[rule][hour - 1].multiFirst[layout];
+  const best = row('best', 4).served;
+  const timing = row('expiry', 4).served;
+  const outcome = best === timing ? 'Both rules book ' + fmt(best) + ' GPU-hours.'
+    : (best > timing ? 'Best fit' : 'Release timing') + ' books ' + fmt(Math.abs(best - timing)) + ' more GPU-hours.';
+  const reason = declined ? 'A 64-host fabric cannot take the opening or the hour 3 request. There is no hold.'
+    : `At hour 3, fabric 1 has ${row('best', 3).free[0]} hosts free under best fit and ${row('expiry', 3).free[0]} under release timing. The order needs ${width} together.`;
+  status.textContent = `${reason} ${outcome} Turnaround uses ${run.unavailable[layout]} GPU-hours of capacity.`;
+
+  function card(rule, name, policy) {
+    function admission(hour) {
+      const {free, fabric} = row(rule, hour);
+      return `<div><dt>Hour ${hour} · ${free.join(' + ')} free</dt><dd>${fabric ? 'Fabric ' + fabric : 'Declined'}</dd></div>`;
+    }
+    const base = control[rule][3].multiFirst[layout].served;
+    const split = !row(rule, 4).fabric && row(rule, 4).free.reduce((sum, n) => sum + n, 0) >= 64;
+    return `<article><h3>${name}</h3>
+      <p>${policy} At hour 2 it picks fabric ${row(rule, 2).fabric}.</p>
+      <dl>${admission(3)}${admission(4)}
+        <div><dt>Booked GPU-hours</dt><dd>${fmt(row(rule, 4).served)}</dd></div>
+        <div><dt>With immediate reuse</dt><dd>${fmt(base)}</dd></div>
+      </dl>
+      ${split ? '<p>At hour 4, 64 hosts are free across the fleet. Neither fabric has 64 together.</p>' : ''}
+    </article>`;
+  }
+  results.innerHTML = card('best', 'Best fit', 'Chooses the tightest space that fits.')
+    + card('expiry', 'Release timing', 'Adds the fewest hours until a fabric clears.');
+}
+
+holdLayout.onchange = holdWidth.onchange = heldField.oninput = showTurnaround;
+showTurnaround();

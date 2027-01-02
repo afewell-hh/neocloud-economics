@@ -44,7 +44,7 @@ fieldset { margin:18px 0 0; border:0; padding:0; min-width:0 }
 legend { padding:12px 0 0; border-top:1px solid var(--line); width:100%; font-weight:750 }
 :focus-visible { outline:3px solid #244ccc; outline-offset:3px }
 [aria-invalid=true] { border-color:#a63312 }
-#error:not(:empty),#arrival-error:not(:empty) { color:#992e09; margin-top:12px }
+#error:not(:empty),#arrival-error:not(:empty),#hold-error:not(:empty) { color:#992e09; margin-top:12px }
 .note { font-size:.86rem; margin-top:10px }
 .jump { display:inline-block; margin-top:14px }
 .rule,.method p { margin-top:8px }
@@ -64,7 +64,7 @@ legend { padding:12px 0 0; border-top:1px solid var(--line); width:100%; font-we
 #policy-results dd,.inventory { display:flex; gap:4px; flex-wrap:wrap }
 #policy-results dd span,.inventory span { padding:1px 6px; border-radius:4px; color:var(--accent); background:var(--soft) }
 #policy-results .reason { margin-top:auto }
-#status:not(:empty),#arrival-status:not(:empty) {
+#status:not(:empty),#arrival-status:not(:empty),#hold-status:not(:empty) {
   background:#e8efff; border-left:4px solid var(--blue); margin:16px 0;
   border-radius:0 10px 10px 0; padding:12px 16px; font-weight:620;
 }
@@ -81,7 +81,13 @@ dl div { border-top:1px solid var(--line); display:flex; flex-wrap:wrap; gap:3px
 dd { font-weight:660 }
 .reason { background:var(--soft); padding:12px; border-radius:8px; margin-top:auto }
 .method { margin-top:22px }
-#arrival-title { cursor:pointer; color:#173dcc; font-size:1.15rem; font-weight:700; scroll-margin-top:14px }
+.method summary { cursor:pointer; color:#173dcc; font-size:1.15rem; font-weight:700; scroll-margin-top:14px }
+#held-label[hidden],#hold-buttons[hidden] { display:none }
+#hold-buttons { justify-content:start; margin-top:12px; gap:6px }
+#hold-buttons span { font-weight:600 }
+#hold-buttons button { min-width:44px }
+#hold-buttons [aria-pressed=true] { background:var(--blue); color:white }
+#hold-results dl { margin-bottom:0 }
 #steps { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(200px,100%),1fr)); gap:8px; margin-top:18px }
 #steps button { width:100%; color:var(--ink); background:var(--soft) }
 #steps button:hover { border-color:var(--blue) }
@@ -115,6 +121,7 @@ footer.wrap { padding:22px 0 36px }
   form > label,.pair { align-self:end }
 }
 @media(max-width:660px) {
+  #hold-buttons span { width:100% }
   form { display:block }
   .cards { grid-template-columns:1fr }
   form,article,.method { padding:16px }
