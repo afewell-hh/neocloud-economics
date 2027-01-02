@@ -664,3 +664,85 @@ document.getElementById('rank-rings').innerHTML =
   rankFigure('alternating', 'Alternating', '32 A–B pairs, then 32 more B ranks.');
 for (const input of document.querySelectorAll('#ranks input')) input.onchange = showTraffic;
 showTraffic();
+
+function setupLocality() {
+  const root = document.getElementById('locality');
+  const part = id => root.querySelector('#locality-' + id);
+  const data = compareLocality();
+  const pair = values => values.join(' + ');
+  const kib = value => fmt(value) + ' KiB';
+  const rows = items => items.map(([label,value]) =>
+    `<div><dt>${label}</dt><dd>${value}</dd></div>`).join('');
+  function strip(label, counts) {
+    const width = 100 * counts[0] / (counts[0] + counts[1]);
+    return `<div class="leaf-strip"><span>${label}</span><b>${pair(counts)}</b>
+      <div aria-hidden="true"><div style="width:${width}%"></div></div></div>`;
+  }
+
+  const histories = [data.packed,data.spread];
+  part('grants').innerHTML = histories.map((row,i) => `<article>
+    <strong>${i ? 'Earlier 32 split evenly' : 'Earlier 32 on one leaf'}</strong>
+    ${strip('Assigned',row.grant)}
+    ${strip('64 active',row.active64)}
+    ${strip('65 active',row.active65)}
+  </article>`).join('');
+  part('ledger').textContent = `Both histories book ${fmt(data.bookedGpuHours)} GPU-hours across ${data.accepted} bookings. ` +
+    '(80 × 3 + 64 × 11 + 32 × 10 + 64 × 24 + 96 × 24) host-hours × 8 GPUs. The hold is unbilled.';
+  const {aligned,renamed,exchanged} = data.common;
+  part('maps').innerHTML = `With identical membership, <strong>${aligned} hosts</strong> can stay together.
+    Renaming the leaves still gives ${renamed}. Exchange 16 hosts between leaves on the last four rails
+    and the largest shared group drops to <strong>${exchanged} hosts</strong>.`;
+  part('budget').textContent = `Each active host sends ${kib(data.senderKiB)} per rail in one second, ` +
+    `divided equally among 63 peers (${kib(data.senderKiB/63)} each).`;
+
+  function metrics(title, payload) {
+    return `<strong>${title}</strong><dl>${rows([
+      ['Each of rails 1–4', kib(payload.each[0])],
+      ['Each of rails 5–8', kib(payload.each[1])],
+      ['Busiest rail', kib(payload.worst)],
+      ['All eight rails', kib(payload.sum)]
+    ])}</dl>`;
+  }
+  const choices = ['first','balanced'];
+  for (const name of choices) {
+    const choice = data[name];
+    part(name).innerHTML = `<div class="row"><strong>${name === 'first' ? '16 from first map only' : '8 from each map only'}</strong>
+      <span class="tag" hidden>Selected</span></div>
+      <p>Rails 1–4 · ${pair(choice.splits[0])}<br>Rails 5–8 · ${pair(choice.splits[1])}</p>
+      ${metrics('Replicated · '+kib(data.senderKiB)+' per rail',choice.replicated)}
+      ${metrics('Striped · '+kib(data.senderKiB)+' shared',choice.striped)}`;
+  }
+  function showSelection() {
+    const key = root.querySelector('input:checked').value;
+    const {selected,splits,replicated} = data[key];
+    const names = ['Both maps','First map only','Second map only','Neither'];
+    part('members').innerHTML = rows(names.map((name,i) => [name, `${selected[i]} / ${data.assigned[i]}`]));
+    part('splits').innerHTML = strip('Rails 1–4',splits[0]) + strip('Rails 5–8',splits[1]);
+    for (const name of choices) part(name).querySelector('.tag').hidden = name !== key;
+    part('status').textContent = `Rails 1–4 use ${pair(splits[0])} hosts. Rails 5–8 use ${pair(splits[1])}. ` +
+      `Replicated one-way traffic reaches ${kib(replicated.worst)} on the busiest rail and ${kib(replicated.sum)} across all eight.`;
+  }
+  for (const input of root.querySelectorAll('input')) input.onchange = showSelection;
+  showSelection();
+
+  const {alternating,grouped} = data.ring96;
+  part('ring').textContent = `With 64 + 32, each host sends ${kib(data.senderKiB)} to the next in a ring. ` +
+    `The last sends to the first. Alternating 32 pairs then appending 32 hosts on the first leaf gives ` +
+    `${alternating.sends} crossings each way (${kib(alternating.oneWay)}). Grouping by leaf gives ` +
+    `${grouped.sends} each way (${kib(grouped.oneWay)}).`;
+  part('senders').innerHTML = histories.map(({grant,equal96}) => `<article>
+    <strong>${pair(grant)} hosts</strong>
+    <dl>${rows([['First leaf → second',kib(equal96.oneWay)],
+      ['Most sent across by one host',kib(equal96.maxSender)]])}</dl></article>`).join('');
+
+  let openBeforePrint;
+  window.addEventListener('beforeprint', () => {
+    openBeforePrint ??= root.open;
+    root.open = true;
+  });
+  window.addEventListener('afterprint', () => {
+    if (openBeforePrint !== undefined) root.open = openBeforePrint;
+    openBeforePrint = undefined;
+  });
+}
+setupLocality();
