@@ -735,3 +735,110 @@ test('Q3: require an explicit queue policy and valid turnaround inputs, isolate 
   run.expiry[1].next.fabric = null;
   assert.deepEqual(compareWindow(96, 33, 'new'), expected);
 });
+
+const {comparePods} = require('../lib/explorer/mix');
+
+test('P1: filling B first starts the wide job earlier, filling A first needs two concurrent splits', () => {
+  const run = comparePods('best', true, false);
+  assert.deepEqual(run, {
+    held: 1, free3: [95, 64],
+    local: {
+      free4: [96, 64], wide: {start: 4, hosts: [96, 0], wait: 1},
+      next: {start: 4, hosts: [0, 64], wait: 0}, remaining: [0, 0],
+      accepted: 5, served: 40832, denied: 0
+    },
+    aFirst: {
+      free4: [1, 63], wide: {start: 3, hosts: [95, 1], wait: 0},
+      next: {start: null, hosts: [0, 0], wait: 0}, remaining: [1, 63],
+      accepted: 4, served: 28544, denied: 12288
+    },
+    bFirst: {
+      free4: [64, 0], wide: {start: 3, hosts: [32, 64], wait: 0},
+      next: {start: 4, hosts: [64, 0], wait: 0}, remaining: [0, 0],
+      accepted: 5, served: 40832, denied: 0
+    }
+  });
+  assert.deepEqual(comparePods('best', true, true), {...run, aFirst: {
+    ...run.aFirst, next: {start: 4, hosts: [1, 63], wait: 0}, remaining: [0, 0],
+    accepted: 5, served: 40832, denied: 0
+  }});
+});
+
+test('P2: timing can substitute one booking, while 95 total hosts cannot start 96', () => {
+  for (const retry of [false, true]) {
+    const {local, aFirst, bFirst} = comparePods('timing', retry, false);
+    assert.deepEqual(local, {
+      free4: [128, 32], wide: {start: null, hosts: [0, 0], wait: Number(retry)},
+      next: {start: 4, hosts: [64, 0], wait: 0}, remaining: [64, 32],
+      accepted: 4, served: 22400, denied: 18432
+    });
+    assert.deepEqual(aFirst.wide.hosts, [95, 1]);
+    assert.deepEqual(aFirst.remaining, [33, 31]);
+    assert.equal(aFirst.accepted, local.accepted);
+    assert.equal(aFirst.served - local.served, 6144);
+    assert.deepEqual(bFirst.wide.hosts, [64, 32]);
+    assert.equal(bFirst.accepted, 5);
+    const shortage = comparePods('shortage', retry, true);
+    assert.deepEqual(shortage.free3, [31, 64]);
+    assert.deepEqual(shortage.aFirst, shortage.local);
+    assert.deepEqual(shortage.bFirst, shortage.local);
+    assert.equal(shortage.local.wide.start, retry ? 4 : null);
+  }
+});
+
+test('P3: conserve hosts and GPU-hours across all pod policies, isolate runs and reject coercion', () => {
+  const seen = new Set();
+  function checkFresh(value) {
+    if (!value || typeof value !== 'object') return;
+    assert.ok(!seen.has(value));
+    seen.add(value);
+    Object.values(value).forEach(checkFresh);
+  }
+  for (const [scenario, held, rule] of [['best', 1, 'best'], ['timing', 33, 'expiry'], ['shortage', 65, 'best']]) {
+    for (const retry of [false, true]) {
+      const control = compareWindow(96, held, retry ? 'new' : 'fixed')[rule][0];
+      for (const splitNext of [false, true]) {
+        const run = comparePods(scenario, retry, splitNext);
+        checkFresh(run);
+        checkFresh(comparePods(scenario, retry, splitNext));
+        assert.equal(run.held, held);
+        assert.deepEqual(run.free3, compareTurnaround(96, held)[rule][2].multiFirst[0].free);
+        for (const [key, width] of [['wide', 96], ['next', 64]]) {
+          const {start, wait, fabric} = control[key];
+          assert.deepEqual(run.local[key], {start, wait, hosts: [1, 2].map(i => fabric === i ? width : 0)});
+        }
+        if (scenario === 'shortage') {
+          assert.deepEqual(run.aFirst, run.local);
+          assert.deepEqual(run.bFirst, run.local);
+        } else {
+          assert.deepEqual(run.aFirst.wide, {start: 3, hosts: [95, 1], wait: 0});
+          assert.deepEqual(run.bFirst.wide, {start: 3, hosts: [96 - run.free3[1], run.free3[1]], wait: 0});
+          assert.equal(run.aFirst.next.start, splitNext ? 4 : null);
+          assert.equal(run.bFirst.next.start, 4);
+        }
+        for (const row of [run.local, run.aFirst, run.bFirst]) {
+          const {wide, next, free4, remaining} = row;
+          assert.equal(wide.hosts[0] + wide.hosts[1], wide.start ? 96 : 0);
+          assert.equal(next.hosts[0] + next.hosts[1], next.start ? 64 : 0);
+          assert.equal(next.wait, 0);
+          assert.equal(next.start, next.hosts.some(Boolean) ? 4 : null);
+          assert.deepEqual(free4, run.free3.map((n, i) =>
+            n + (i === 0 ? held : 0) - (wide.start === 3 ? wide.hosts[i] : 0)));
+          assert.deepEqual(remaining, free4.map((n, i) =>
+            n - next.hosts[i] - (wide.start === 4 ? wide.hosts[i] : 0)));
+          assert.ok([...remaining, ...wide.hosts, ...next.hosts].every(n => Number.isInteger(n) && n >= 0));
+          assert.equal(row.accepted, 3 + Boolean(wide.start) + Boolean(next.start));
+          assert.equal(row.served, 10112 + ((wide.start ? 96 : 0) + (next.start ? 64 : 0)) * 24 * 8);
+          assert.equal(row.denied, 40832 - row.served);
+        }
+      }
+    }
+  }
+  for (const bad of [undefined, null, 0, 1, 'true', 'false', [], {}]) {
+    assert.throws(() => comparePods('best', bad, false), RangeError);
+    assert.throws(() => comparePods('best', true, bad), RangeError);
+  }
+  for (const bad of [undefined, null, false, 1, 'Best', 'best ', ['best'], 'expiry', 'unknown']) {
+    assert.throws(() => comparePods(bad, true, false), RangeError);
+  }
+});
